@@ -1,0 +1,47 @@
+[SKILL: Spring Boot Backend]
+
+Stack: Spring Boot, Spring Security, JWT, Spring Data JPA, Hibernate, MySQL, Lombok, DTO, Validation.
+
+Rules:
+
+- Controller chỉ nhận request, validate, gọi service, trả response.
+
+- Service chứa business logic, quản lý transaction.
+
+- Repository chỉ truy cập DB.
+
+- Không expose Entity trực tiếp — dùng DTO Request/Response.
+
+- Response luôn chuẩn hóa: {success, message, data, timestamp}.
+
+- Không hardcode secret key.
+
+- Dùng BCrypt hashing, JWT stateless.
+
+- Tránh N+1 query, EAGER vô tội vạ.
+
+- Anti-pattern: business logic trong Controller, return Entity trực tiếp.
+
+
+
+TASK T-014: Promotion Module
+
+Yêu cầu:
+
+1. Entity Promotion: id, code (unique), type (PERCENTAGE, FIXED_AMOUNT), value, minOrderValue, maxDiscount, usageLimit, usedCount, validFrom, validTo, isActive.
+
+2. Service applyPromotion(bookingId, code):
+
+   - Validate code tồn tại, còn hạn, usedCount < usageLimit.
+
+   - Tính discount: PERCENTAGE → min(value% * total, maxDiscount); FIXED → value.
+
+   - @Transactional + optimistic lock trên usedCount để tránh race condition.
+
+3. POST /api/v1/bookings/{id}/apply-voucher
+
+4. CRUD /api/v1/admin/promotions (ADMIN)
+
+
+
+Output: Entity + Service với race condition handling + endpoints.
