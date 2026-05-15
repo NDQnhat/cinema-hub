@@ -1,0 +1,25 @@
+[SKILL: Spring Boot Backend]
+Stack: Spring Boot, Spring Security, JWT, Spring Data JPA, Hibernate, MySQL, Lombok, DTO, Validation.
+Rules:
+- Controller chỉ nhận request, validate, gọi service, trả response.
+- Service chứa business logic, quản lý transaction.
+- Repository chỉ truy cập DB.
+- Không expose Entity trực tiếp — dùng DTO Request/Response.
+- Response luôn chuẩn hóa: {success, message, data, timestamp}.
+- Không hardcode secret key.
+- Dùng BCrypt hashing, JWT stateless.
+- Tránh N+1 query, EAGER vô tội vạ.
+- Anti-pattern: business logic trong Controller, return Entity trực tiếp.
+
+TASK T-005: Movie Domain Entities
+Yêu cầu:
+1. Entity Movie: id, title, description, duration (phút), releaseDate, ageLimit, posterUrl, trailerUrl, status (COMING_SOON, NOW_SHOWING, ENDED), country.
+2. Entity Genre: id, name, slug.
+3. Entity Actor: id, fullName, avatarUrl, bio.
+4. Entity Director: id, fullName, avatarUrl.
+5. Movie <-> Genre: ManyToMany, FetchType.LAZY.
+6. Movie <-> Actor: ManyToMany với extra field (character name) → MovieActor entity.
+7. Movie -> Director: ManyToOne.
+8. Tránh N+1: dùng @EntityGraph hoặc JOIN FETCH trong repository.
+
+Output: Entities + Repository + JPQL query lấy movie kèm genres, actors.

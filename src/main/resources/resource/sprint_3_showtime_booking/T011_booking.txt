@@ -1,0 +1,59 @@
+[SKILL: Spring Boot Backend]
+
+Stack: Spring Boot, Spring Security, JWT, Spring Data JPA, Hibernate, MySQL, Lombok, DTO, Validation.
+
+Rules:
+
+- Controller chỉ nhận request, validate, gọi service, trả response.
+
+- Service chứa business logic, quản lý transaction.
+
+- Repository chỉ truy cập DB.
+
+- Không expose Entity trực tiếp — dùng DTO Request/Response.
+
+- Response luôn chuẩn hóa: {success, message, data, timestamp}.
+
+- Không hardcode secret key.
+
+- Dùng BCrypt hashing, JWT stateless.
+
+- Tránh N+1 query, EAGER vô tội vạ.
+
+- Anti-pattern: business logic trong Controller, return Entity trực tiếp.
+
+
+
+TASK T-011: Booking Flow
+
+Entities:
+
+1. Booking: id, user, showtime, status (PENDING, CONFIRMED, PAID, CANCELLED, EXPIRED), totalAmount, createdAt.
+
+2. BookingItem: id, booking, showtimeSeat, price (snapshot giá tại thời điểm đặt).
+
+3. PricingMatrix: id, roomType, seatType, dayType (WEEKDAY/WEEKEND/HOLIDAY), timeSlot, price.
+
+
+
+Flow:
+
+POST /api/v1/bookings/create → hold seats + tạo Booking PENDING
+
+POST /api/v1/bookings/{id}/confirm → xác nhận trước thanh toán
+
+POST /api/v1/bookings/{id}/cancel → release seats, set CANCELLED
+
+
+
+Business rules:
+
+- Chỉ owner mới cancel được booking của mình.
+
+- Booking PENDING quá 10 phút tự EXPIRED (Scheduled).
+
+- Lưu snapshot giá vào BookingItem (không reference PricingMatrix để tránh sai khi giá thay đổi).
+
+
+
+Output: Entities + Service + 3 endpoints + pricing calculation logic.
