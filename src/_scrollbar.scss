@@ -1,0 +1,75 @@
+/* ==============================
+   GLOBAL SCROLLBAR CUSTOM
+   Áp dụng cho toàn bộ trình duyệt
+=================================*/
+
+/* Chrome / Edge / Safari */
+::-webkit-scrollbar {
+    width: 10px;
+}
+
+::-webkit-scrollbar-track {
+    background: #0f172a;
+}
+
+::-webkit-scrollbar-thumb {
+    background: red;
+    border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: red;
+}
+
+/* Firefox */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: #dc2626 #0f172a;
+}
+
+/* Smooth scroll toàn site */
+html {
+    scroll-behavior: smooth;
+}
+
+
+/* ==============================
+   BREAKPOINT SYSTEM — ONE FILE
+=================================*/
+
+$mobile: 480px;
+$tablet: 768px;
+$desktop: 1200px;
+
+/* Mobile */
+@media (max-width: #{$mobile}) {
+    body {
+        font-size: 14px;
+    }
+
+    ::-webkit-scrollbar {
+        width: 6px;
+    }
+}
+
+/* Tablet */
+@media (min-width: #{$mobile + 1}) and (max-width: #{$tablet}) {
+    body {
+        font-size: 16px;
+    }
+
+    ::-webkit-scrollbar {
+        width: 8px;
+    }
+}
+
+/* Desktop */
+@media (min-width: #{$tablet + 1}) {
+    body {
+        font-size: 18px;
+    }
+
+    ::-webkit-scrollbar {
+        width: 10px;
+    }
+}
