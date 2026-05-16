@@ -1,0 +1,71 @@
+BÁO CÁO KẾT QUẢ REVIEW TỔNG THỂ HỆ THỐNG — PRODUCTION REVIEW
+===========================================================================
+
+TỔNG QUAN:
+- Tổng số Feature yêu cầu (feature.txt): 16 modules
+- Tổng số Sprint đã triển khai: 5
+- Tổng số Task đã triển khai: 22 (T-001 → T-022)
+- Tổng số REST API endpoints: ~25
+- Tổng số Service classes: 12
+- Tổng số Entity classes: 38
+- Tổng số Repository: 19
+- Tổng số Controller: 2 (AuthController, MovieController)
+- Feature Completion Percentage: 52%
+
+===========================================================================
+KẾT QUẢ REVIEW CHI TIẾT:
+===========================================================================
+
+1. ĐÃ TRIỂN KHAI FILE:
+   - rest-full-api.md: Tài liệu REST API đầy đủ với sample request/response, 
+     validation rules, JWT flow, error codes, pagination format
+   - Business comments: Đã bổ sung comment tiếng Việt theo business purpose 
+     cho toàn bộ Controller, Service (12 file)
+
+2. VẤN ĐỀ PHÁT HIỆN:
+   a) 8 Controller thiếu (Booking, Payment, Combo, Promotion, Membership, Review, Staff, Admin)
+   b) AdminAnalyticsServiceImpl — 4 methods đều là stub trả List.of()
+   c) ReviewServiceImpl — dùng findAll().stream() gây N+1 / full table scan
+   d) 12+ Dead Entity không ai reference (Hall, CinemaBranch, SeatHold, SeatType, TicketScan...)
+   e) Payment webhook thiếu signature verification — bảo mật nghiêm trọng
+   f) DB password hardcoded fallback trong application.properties
+   g) Service trả Object/Entity thay vì DTO (vi phạm Clean Architecture rule)
+   h) 0% Test Coverage — không có unit test nào
+
+3. BẢO MẬT:
+   ✅ JWT Stateless + BCrypt + Token Rotation + @PreAuthorize
+   ❌ Webhook không verify signature
+   ❌ Actuator endpoint public
+   ❌ Không có rate limiting
+
+4. KIẾN TRÚC:
+   ✅ Clean 3-layer (Controller → Service → Repository)
+   ✅ Pessimistic Lock cho seat booking
+   ✅ Optimistic Lock cho promotion
+   ✅ @Transactional đúng chuẩn
+   ⚠️ @Scheduled + @Transactional trên cùng method có thể gây long-running transaction
+
+5. ĐIỂM TỔNG: 6.1/10
+   - Architecture: 8/10
+   - Security: 6/10
+   - Data Integrity: 9/10
+   - API Completeness: 4/10
+   - Test Coverage: 1/10
+   - Documentation: 8/10
+
+===========================================================================
+FILE ĐÃ TẠO / CẬP NHẬT:
+===========================================================================
+
+- rest-full-api.md (API Documentation)
+- production_review_report.md (Artifact — báo cáo review chi tiết)
+- AuthController.java (thêm business comments)
+- AuthServiceImpl.java (thêm business comments)
+- BookingServiceImpl.java (thêm business comments)
+- SeatServiceImpl.java (thêm business comments)
+- PaymentServiceImpl.java (thêm business comments)
+- PromotionServiceImpl.java (thêm business comments)
+- ComboServiceImpl.java (thêm business comments)
+- MembershipServiceImpl.java (thêm business comments)
+- ReviewServiceImpl.java (thêm business comments)
+- StaffServiceImpl.java (thêm business comments)

@@ -1,8 +1,9 @@
 package com.ptit.movie.entity.enums;
 
 public enum ShowtimeStatus {
-    OPEN,
-    CLOSED,
+    SCHEDULED,
+    ONGOING,
+    ENDED,
     CANCELLED
 }
 

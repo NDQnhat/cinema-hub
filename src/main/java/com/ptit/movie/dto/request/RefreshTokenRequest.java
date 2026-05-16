@@ -1,13 +1,9 @@
 package com.ptit.movie.dto.request;
 
-import java.time.LocalDateTime;
+import jakarta.validation.constraints.NotBlank;
 
 public record RefreshTokenRequest(
-        Long userId,
-        String tokenHash,
-        String deviceInfo,
-        String ipAddress,
-        LocalDateTime expiresAt
-) {
-}
+    @NotBlank(message = "Refresh token is required")
+    String refreshToken
+) {}
 

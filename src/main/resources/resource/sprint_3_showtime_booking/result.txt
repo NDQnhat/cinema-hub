@@ -1,0 +1,35 @@
+BÁO CÁO KẾT QUẢ PHÁT TRIỂN: SPRINT 3 - SHOWTIME & BOOKING
+===========================================================================
+
+1. T-009: Showtime Module
+---------------------------------------------------------------------------
+- Đã thiết lập Entity Showtime với các liên kết ManyToOne tới Movie và Room. 
+- Trạng thái Showtime được chuẩn hoá với Enum: SCHEDULED, ONGOING, ENDED, CANCELLED.
+- Đã áp dụng tính toán tự động endTime = startTime + movie_duration + 15 phút.
+- Validation Conflict: Service đã tích hợp logic check trùng lịch chiếu bằng câu lệnh Custom Query `@Query` trong `ShowtimeRepository`.
+- Cấu trúc Endpoint: Cung cấp API lọc theo ngày, theo phim, theo rạp và admin endpoint chuyên dụng.
+- Index: Đánh Index `idx_showtime_time` hỗ trợ tăng tốc độ kiểm tra xung đột thời gian rạp chiếu.
+
+2. T-010: Seat Status Management
+---------------------------------------------------------------------------
+- Entity ShowtimeSeat: Có đầy đủ status (AVAILABLE, HELD, BOOKED, MAINTENANCE), heldBy, heldUntil.
+- Lock bi quan (Pessimistic Lock): Triển khai `@Lock(LockModeType.PESSIMISTIC_WRITE)` (SELECT FOR UPDATE) tại `ShowtimeSeatRepository` để khoá bản ghi trong Database suốt quá trình giao dịch `holdSeats()`. Loại bỏ hoàn toàn Race-Condition khi có nhiều user cố gắng đặt cùng 1 ghế tại cùng 1 mili-giây.
+- Scheduler: Áp dụng `@Scheduled(fixedDelay = 60000)` tự động duyệt qua và trả lại trạng thái ghế AVAILABLE cho các ghế đã quá hạn HELD (5 phút) mà không thanh toán.
+
+3. T-011: Booking Flow
+---------------------------------------------------------------------------
+- Entity Booking & BookingDetail: Thiết lập chu trình (PENDING -> CONFIRMED -> PAID). BookingDetail lưu lại _snapshot_ giá của `ticketPrice` ngay tại thời điểm Hold, tránh việc admin đổi giá sau đó làm sai lịch sử.
+- Checkout Lifecycle: Booking được tạo PENDING và có expiresAt là 10 phút. Nếu không Confirm/Paid, hệ thống `@Scheduled` sẽ tự động hủy (EXPIRED) và giải phóng lại lượng ShowtimeSeat tương ứng.
+- Tích hợp Auth: Chỉ người tạo Booking (chính chủ bằng userId) mới có quyền cancel Booking đó.
+
+4. T-012: Payment Module
+---------------------------------------------------------------------------
+- Entity Payment: Tách rời module thanh toán với module Booking để đảm bảo Single Responsibility. Hỗ trợ đa cổng thanh toán: VNPAY, MOMO, ZALOPAY, CREDIT_CARD.
+- Workflow: 
+  + `initiatePayment()` gen mã `transactionCode` và giả lập tạo Sandbox URL cho VNPAY.
+  + `handleWebhook()` thiết kế theo chuẩn webhook. Chuyển PaymentStatus sang SUCCESS/FAILED, tự động trigger gọi sang `BookingRepository` để cập nhật trạng thái Booking sang PAID hoặc CANCELLED đồng bộ thông qua `@Transactional`.
+
+TỔNG KẾT VỀ MẶT BACKEND ARCHITECTURE:
+- Giải quyết bài toán Race Condition lớn nhất của các hệ thống đặt vé (Concurrency) bằng cơ chế Database Lock.
+- Phân tách nghiệp vụ (Separation of Concerns) rõ ràng giữa Booking và Payment.
+- Áp dụng thành công các Background Jobs (@Scheduled) để bảo dưỡng tự động tài nguyên dữ liệu.

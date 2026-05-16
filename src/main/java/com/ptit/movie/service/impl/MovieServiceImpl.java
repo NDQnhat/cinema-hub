@@ -1,0 +1,151 @@
+package com.ptit.movie.service.impl;
+
+import com.ptit.movie.dto.request.MovieCreateRequest;
+import com.ptit.movie.dto.response.MovieResponseDTO;
+import com.ptit.movie.dto.response.PagedResponse;
+import com.ptit.movie.entity.Actor;
+import com.ptit.movie.entity.Director;
+import com.ptit.movie.entity.Genre;
+import com.ptit.movie.entity.Movie;
+import com.ptit.movie.entity.MovieActor;
+import com.ptit.movie.entity.enums.MovieStatus;
+import com.ptit.movie.mapper.MovieMapper;
+import com.ptit.movie.repository.ActorRepository;
+import com.ptit.movie.repository.DirectorRepository;
+import com.ptit.movie.repository.GenreRepository;
+import com.ptit.movie.repository.MovieRepository;
+import com.ptit.movie.repository.specification.MovieSpecification;
+import com.ptit.movie.service.MovieService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class MovieServiceImpl implements MovieService {
+
+    private final MovieRepository movieRepository;
+    private final GenreRepository genreRepository;
+    private final ActorRepository actorRepository;
+    private final DirectorRepository directorRepository;
+    private final MovieMapper movieMapper;
+
+    @Override
+    @Transactional(readOnly = true)
+    @org.springframework.cache.annotation.Cacheable(value = "movies", key = "'movies::status::' + (#status != null ? #status : 'ALL') + '::page::' + #pageable.pageNumber + '::size::' + #pageable.pageSize")
+    public PagedResponse<MovieResponseDTO> getMovies(MovieStatus status, Pageable pageable) {
+        Page<Movie> moviePage;
+        if (status != null) {
+            moviePage = movieRepository.findByStatus(status, pageable);
+        } else {
+            moviePage = movieRepository.findAll(pageable);
+        }
+        Page<MovieResponseDTO> dtoPage = moviePage.map(movieMapper::toResponseDTO);
+        return new PagedResponse<>(dtoPage);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public MovieResponseDTO getMovieById(Long id) {
+        Movie movie = movieRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Movie not found with id: " + id));
+        return movieMapper.toResponseDTO(movie);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PagedResponse<MovieResponseDTO> getComingSoonMovies(Pageable pageable) {
+        return getMovies(MovieStatus.COMING_SOON, pageable);
+    }
+
+    @Override
+    @Transactional
+    public MovieResponseDTO createMovie(MovieCreateRequest request) {
+        Movie movie = new Movie();
+        mapRequestToMovie(request, movie);
+        movie = movieRepository.save(movie);
+        return movieMapper.toResponseDTO(movie);
+    }
+
+    @Override
+    @Transactional
+    @org.springframework.cache.annotation.CacheEvict(value = "movies", allEntries = true)
+    public MovieResponseDTO updateMovie(Long id, MovieCreateRequest request) {
+        Movie movie = movieRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Movie not found with id: " + id));
+        mapRequestToMovie(request, movie);
+        movie = movieRepository.save(movie);
+        return movieMapper.toResponseDTO(movie);
+    }
+
+    @Override
+    @Transactional
+    public void deleteMovie(Long id) {
+        if (!movieRepository.existsById(id)) {
+            throw new RuntimeException("Movie not found with id: " + id);
+        }
+        movieRepository.deleteById(id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PagedResponse<MovieResponseDTO> searchMovies(String keyword, Integer genreId, String country, Integer year, Pageable pageable) {
+        Page<Movie> moviePage = movieRepository.findAll(
+                MovieSpecification.filterMovies(keyword, genreId, country, year),
+                pageable
+        );
+        Page<MovieResponseDTO> dtoPage = moviePage.map(movieMapper::toResponseDTO);
+        return new PagedResponse<>(dtoPage);
+    }
+
+    private void mapRequestToMovie(MovieCreateRequest request, Movie movie) {
+        movie.setTitle(request.getTitle());
+        if (movie.getSlug() == null) {
+            movie.setSlug(request.getTitle().toLowerCase().replace(" ", "-") + "-" + System.currentTimeMillis());
+        }
+        movie.setDescription(request.getDescription());
+        movie.setDurationMinutes(request.getDurationMinutes());
+        movie.setReleaseDate(request.getReleaseDate());
+        movie.setAgeLimit(request.getAgeLimit());
+        movie.setPosterUrl(request.getPosterUrl());
+        movie.setTrailerUrl(request.getTrailerUrl());
+        movie.setStatus(request.getStatus());
+        movie.setCountry(request.getCountry());
+        movie.setIs3d(false);
+
+        if (request.getDirectorId() != null) {
+            Director director = directorRepository.findById(request.getDirectorId())
+                    .orElseThrow(() -> new RuntimeException("Director not found"));
+            movie.setDirector(director);
+        }
+
+        if (request.getGenreIds() != null && !request.getGenreIds().isEmpty()) {
+            List<Genre> genres = genreRepository.findAllById(request.getGenreIds());
+            movie.setGenres(new HashSet<>(genres));
+        }
+
+        if (request.getActorIds() != null && !request.getActorIds().isEmpty()) {
+            List<Actor> actors = actorRepository.findAllById(request.getActorIds());
+            Set<MovieActor> movieActors = actors.stream().map(actor -> {
+                MovieActor ma = new MovieActor();
+                ma.setMovie(movie);
+                ma.setActor(actor);
+                return ma;
+            }).collect(Collectors.toSet());
+            
+            if (movie.getActors() != null) {
+                movie.getActors().clear();
+                movie.getActors().addAll(movieActors);
+            } else {
+                movie.setActors(movieActors);
+            }
+        }
+    }
+}

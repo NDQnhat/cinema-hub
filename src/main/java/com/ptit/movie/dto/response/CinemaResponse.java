@@ -1,15 +1,17 @@
 package com.ptit.movie.dto.response;
 
-import java.time.LocalDateTime;
+import java.math.BigDecimal;
 
 public record CinemaResponse(
         Long id,
         String name,
-        String slug,
-        String logoUrl,
-        String description,
+        String address,
+        String city,
+        String phone,
+        String parkingInfo,
+        BigDecimal latitude,
+        BigDecimal longitude,
         Boolean isActive,
-        LocalDateTime createdAt
+        Integer roomCount
 ) {
 }
-

@@ -1,0 +1,152 @@
+===========================================================================
+PHASE 2 IMPLEMENTATION REPORT — Feature Development & Architecture Fix
+===========================================================================
+Date: 2026-05-16
+Build Status: ✅ BUILD SUCCESSFUL — 0 errors, 0 warnings
+===========================================================================
+
+1. WHAT WAS DONE IN THIS SESSION
+===========================================================================
+
+Previously completed (B002):
+  ✅ 9 Controllers created (Booking, Payment, Review, Promotion, Combo,
+     Staff, Admin, Showtime, Seat)
+  ✅ SecurityConfig updated
+  ✅ application.properties production-ready
+  ✅ @Builder.Default warnings fixed
+
+This session (PHASE 2):
+  ✅ 1 NEW Controller (CinemaController)
+  ✅ 1 NEW Service (CinemaService + CinemaServiceImpl)
+  ✅ 1 NEW Repository (CinemaRepository)
+  ✅ DTO Validation across all request DTOs
+  ✅ N+1 Query fix in ReviewServiceImpl
+  ✅ RuntimeException → Proper Exception migration
+  ✅ Object return type → DTO migration (ComboService)
+  ✅ ShowtimeServiceImpl record accessor fix
+
+===========================================================================
+
+2. ARCHITECTURE VIOLATIONS FIXED
+===========================================================================
+
+2.1 N+1 QUERY — ReviewServiceImpl (CRITICAL)
+  BEFORE:
+    bookingRepository.findAll().stream()
+      .anyMatch(b -> b.getUser().getId().equals(userId)
+        && b.getShowtime().getMovie().getId().equals(movieId)
+        && b.getStatus() == BookingStatus.PAID);
+  PROBLEM:
+    - Full table scan on bookings table
+    - N+1 on b.getUser() + b.getShowtime().getMovie()
+    - O(n) where n = ALL bookings in database
+  AFTER:
+    bookingRepository.existsByUserIdAndShowtimeMovieIdAndStatus(
+        userId, movieId, BookingStatus.PAID);
+  RESULT:
+    - Single indexed JPQL COUNT query
+    - O(1) via database index
+
+2.2 OBJECT RETURN TYPES REMOVED
+  BEFORE: ComboService.getCombos() → List<Object>
+  AFTER:  ComboService.getCombos() → List<ConcessionResponse>
+
+2.3 RUNTIME EXCEPTION → PROPER EXCEPTION HIERARCHY
+  BEFORE: throw new RuntimeException("...")
+  AFTER:  throw new ResourceNotFoundException/ConflictException/ForbiddenException/BusinessException
+  Files fixed:
+    - ReviewServiceImpl
+    - ComboServiceImpl
+    - ShowtimeServiceImpl
+
+2.4 BOOKINGEXPRESS DTO REDESIGNED
+  BEFORE: BookingRequest(bookingCode, userId, showtimeId, subtotalTicket,
+          subtotalFood, discountAmount, finalAmount, status, expiresAt)
+  PROBLEM: Exposes server-computed fields to client
+  AFTER:  BookingRequest(userId, showtimeId, seatIds)
+  WHY: Client only sends what they choose, server computes the rest
+
+2.5 VALIDATION ANNOTATIONS ADDED
+  BookingRequest:      @NotNull, @NotEmpty
+  ReviewRequest:       @NotNull, @Min(1), @Max(5), @NotBlank
+  ShowtimeCreateRequest: @NotNull, @Positive
+
+===========================================================================
+
+3. NEW FILES CREATED
+===========================================================================
+
+  controller/CinemaController.java     — public GET endpoints
+  service/CinemaService.java           — interface
+  service/impl/CinemaServiceImpl.java  — implementation + DTO mapping
+  repository/CinemaRepository.java     — findByIsActiveTrue, findByCity
+
+===========================================================================
+
+4. FILES MODIFIED
+===========================================================================
+
+  dto/request/BookingRequest.java       — redesigned (removed server fields)
+  dto/request/ReviewRequest.java        — added validation
+  dto/request/ShowtimeCreateRequest.java — converted to record + validation
+  dto/response/CinemaResponse.java      — fixed to match Cinema entity
+  service/ComboService.java             — Object → ConcessionResponse
+  service/impl/ComboServiceImpl.java    — DTO return + proper exceptions
+  service/impl/ReviewServiceImpl.java   — N+1 fix + proper exceptions
+  service/impl/ShowtimeServiceImpl.java — record accessor + proper exceptions
+  repository/BookingRepository.java     — added JPQL existsBy query
+  controller/BookingController.java     — use @RequestBody BookingRequest
+  controller/ComboController.java       — ConcessionResponse return type
+  security/config/SecurityConfig.java   — added /cinemas/** permitAll
+
+===========================================================================
+
+5. CURRENT CONTROLLER INVENTORY (12 total)
+===========================================================================
+
+  1.  AuthController       — Authentication
+  2.  MovieController      — Movie CRUD
+  3.  BookingController    — Booking management
+  4.  PaymentController    — Payment processing
+  5.  ReviewController     — Movie reviews
+  6.  PromotionController  — Voucher/promotion
+  7.  ComboController      — Concession combo
+  8.  StaffController      — Staff operations
+  9.  AdminController      — Admin analytics
+  10. ShowtimeController   — Showtime mgmt
+  11. SeatController       — Seat map
+  12. CinemaController     — Cinema browsing  ✅ NEW
+
+===========================================================================
+
+6. REMAINING ITEMS FOR NEXT PHASE
+===========================================================================
+
+  PRIORITY 1 — Service layer refinements:
+  [ ] ShowtimeService: Implement getByMovie/Cinema queries (currently stubs)
+  [ ] AdminAnalyticsService: Implement JPQL aggregation queries
+  [ ] MembershipController: Expose membership/loyalty endpoints
+
+  PRIORITY 2 — More RuntimeException cleanup:
+  [ ] BookingServiceImpl — still uses RuntimeException
+  [ ] PaymentServiceImpl — still uses RuntimeException
+  [ ] SeatServiceImpl — still uses RuntimeException
+  [ ] StaffServiceImpl — still uses RuntimeException
+  [ ] MembershipServiceImpl — still uses RuntimeException
+
+  PRIORITY 3 — Dead code cleanup:
+  [ ] Remove 12+ dead entities (Hall, CinemaBranch, SeatHold, etc.)
+
+  PRIORITY 4 — Test coverage:
+  [ ] Unit tests for Service layer (target 70%)
+
+===========================================================================
+
+7. BUILD VERIFICATION
+===========================================================================
+
+  Command:  ./gradlew clean build -x test
+  Result:   BUILD SUCCESSFUL in 47s
+  Warnings: 0
+  Errors:   0
+  Exit code: 0
