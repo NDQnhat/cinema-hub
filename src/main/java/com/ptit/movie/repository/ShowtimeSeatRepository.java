@@ -1,0 +1,25 @@
+package com.ptit.movie.repository;
+
+import com.ptit.movie.entity.ShowtimeSeat;
+import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Repository
+public interface ShowtimeSeatRepository extends JpaRepository<ShowtimeSeat, Long> {
+    
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM ShowtimeSeat s WHERE s.showtime.id = :showtimeId AND s.seat.id IN :seatIds")
+    List<ShowtimeSeat> findWithLockByShowtimeIdAndSeatIdIn(@Param("showtimeId") Long showtimeId, @Param("seatIds") List<Long> seatIds);
+
+    List<ShowtimeSeat> findByStatusAndHeldUntilBefore(ShowtimeSeatStatus status, LocalDateTime heldUntil);
+
+    List<ShowtimeSeat> findByShowtimeId(Long showtimeId);
+}

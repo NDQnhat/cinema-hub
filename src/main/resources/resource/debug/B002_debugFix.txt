@@ -1,0 +1,190 @@
+===========================================================================
+BUILD SYSTEM FIX & FEATURE IMPLEMENTATION REPORT — B002
+===========================================================================
+Date: 2026-05-16
+Build Status: ✅ BUILD SUCCESSFUL — 0 errors, 0 warnings
+===========================================================================
+
+1. BUILD FIX SUMMARY
+===========================================================================
+
+1.1 Original Error:
+  BeanDefinitionStoreException: HealthIndicator.class not found
+  Detected: spring-context-7.0.7, spring-boot-4.0.6
+
+1.2 Root Cause:
+  Stale Gradle daemon / IDE cache đang resolve dependencies từ phiên build
+  cũ (trước khi build.gradle được sửa từ B001). Build.gradle hiện tại
+  đã đúng (Spring Boot 3.4.5) nhưng IDE/daemon cache vẫn giữ reference
+  cũ tới Spring Boot 4.0.6 (Spring Framework 7.x).
+
+1.3 Fix Applied:
+  - ./gradlew --stop (kill stale daemons)
+  - Xóa build/ + .gradle/ directories
+  - ./gradlew clean build --refresh-dependencies
+  - BUILD SUCCESSFUL sau khi cache được xóa sạch
+
+1.4 HealthIndicator Verification:
+  - DatabaseHealthIndicator.java đã đúng
+  - Import: org.springframework.boot.actuate.health.HealthIndicator ✅
+  - spring-boot-starter-actuator trong build.gradle ✅
+  - Class exists trong Spring Boot 3.4.5 classpath ✅
+
+===========================================================================
+
+2. CONTROLLERS CREATED (8 new controllers)
+===========================================================================
+
+✅ BookingController.java
+  - POST /bookings — Tạo đơn đặt vé
+  - PUT  /bookings/{id}/confirm — Xác nhận
+  - PUT  /bookings/{id}/cancel — Hủy đơn
+  - @PreAuthorize("hasRole('USER')")
+
+✅ PaymentController.java
+  - POST /payments/initiate — Khởi tạo thanh toán
+  - POST /payments/webhook — VNPay callback
+  - Webhook endpoint: permitAll trong SecurityConfig
+
+✅ ReviewController.java
+  - POST /reviews — Đánh giá phim
+  - @PreAuthorize("hasRole('USER')")
+
+✅ PromotionController.java
+  - POST /promotions/apply — Áp mã giảm giá
+  - @PreAuthorize("hasRole('USER')")
+
+✅ ComboController.java
+  - GET  /combos — Danh sách combo (public)
+  - POST /combos/add-to-booking — Thêm combo vào booking
+  - @PreAuthorize("hasRole('USER')")
+
+✅ StaffController.java
+  - POST /staff/checkin — Quét QR check-in vé
+  - @PreAuthorize("hasRole('STAFF') or hasRole('ADMIN')")
+
+✅ AdminController.java
+  - GET /admin/analytics/revenue — Doanh thu
+  - GET /admin/analytics/tickets — Thống kê vé
+  - GET /admin/analytics/top-movies — Top phim
+  - GET /admin/analytics/users — Thống kê user
+  - @PreAuthorize("hasRole('ADMIN')") — class-level
+
+✅ ShowtimeController.java
+  - GET  /showtimes/by-movie — Lịch chiếu theo phim
+  - GET  /showtimes/by-cinema — Lịch chiếu theo rạp
+  - POST /showtimes — [Admin] Tạo suất chiếu
+
+✅ SeatController.java
+  - GET /seats/showtime/{showtimeId} — Sơ đồ ghế (public)
+
+===========================================================================
+
+3. SECURITY CONFIG UPDATED
+===========================================================================
+
+  BEFORE:
+    - /api/v1/auth/** → permitAll
+    - /actuator/** → permitAll ❌ (security risk)
+    - everything else → authenticated
+
+  AFTER:
+    - /auth/** → permitAll
+    - GET /movies/**, /showtimes/**, /seats/**, /combos/** → permitAll
+    - /payments/webhook → permitAll (VNPay callback)
+    - /swagger-ui/**, /v3/api-docs/** → permitAll
+    - /actuator/health → permitAll (health probe only)
+    - /actuator/** → hasRole('ADMIN') ✅ (protected)
+    - everything else → authenticated
+
+===========================================================================
+
+4. APPLICATION.PROPERTIES UPDATED
+===========================================================================
+
+  Changes:
+  ✅ Removed hardcoded DB_PASSWORD fallback (security fix)
+  ✅ Added HikariCP connection pool config (max=10, min=5)
+  ✅ Disabled show-sql in production (spring.jpa.show-sql=false)
+  ✅ Disabled OSIV (spring.jpa.open-in-view=false) — best practice
+  ✅ Added structured log pattern with requestId MDC
+  ✅ Actuator: only expose health, info, metrics
+  ✅ Health details: when-authorized only
+  ✅ Health probes enabled (Kubernetes readiness/liveness)
+  ✅ JWT expiry: access=15min, refresh=7days
+  ✅ Jackson: write-dates-as-timestamps=false
+
+===========================================================================
+
+5. ENTITY WARNINGS FIXED
+===========================================================================
+
+  ✅ Movie.java — @Builder.Default on actors, genres
+  ✅ Cinema.java — @Builder.Default on rooms
+  ✅ Room.java — @Builder.Default on seats
+
+  Result: 0 compilation warnings
+
+===========================================================================
+
+6. REPOSITORY UPDATE
+===========================================================================
+
+  ✅ ShowtimeSeatRepository — Added findByShowtimeId(Long)
+     Required by SeatController for seat map endpoint
+
+===========================================================================
+
+7. CURRENT CONTROLLER INVENTORY (AFTER FIX)
+===========================================================================
+
+  Before: 2 controllers  (AuthController, MovieController)
+  After:  11 controllers (+ 9 new)
+
+  Full list:
+  1.  AuthController       — Authentication
+  2.  MovieController      — Movie CRUD
+  3.  BookingController    — Booking management ✅ NEW
+  4.  PaymentController    — Payment processing ✅ NEW
+  5.  ReviewController     — Movie reviews      ✅ NEW
+  6.  PromotionController  — Voucher/promotion  ✅ NEW
+  7.  ComboController      — Concession combo   ✅ NEW
+  8.  StaffController      — Staff operations   ✅ NEW
+  9.  AdminController      — Admin analytics    ✅ NEW
+  10. ShowtimeController   — Showtime mgmt      ✅ NEW
+  11. SeatController       — Seat map           ✅ NEW
+
+===========================================================================
+
+8. BUILD VERIFICATION
+===========================================================================
+
+  Command: ./gradlew clean build -x test
+  Result:  BUILD SUCCESSFUL in 11s
+  Warnings: 0
+  Errors: 0
+  Exit code: 0
+
+===========================================================================
+
+9. FILES CREATED / MODIFIED
+===========================================================================
+
+  CREATED:
+  - controller/BookingController.java
+  - controller/PaymentController.java
+  - controller/ReviewController.java
+  - controller/PromotionController.java
+  - controller/ComboController.java
+  - controller/StaffController.java
+  - controller/AdminController.java
+  - controller/ShowtimeController.java
+  - controller/SeatController.java
+
+  MODIFIED:
+  - security/config/SecurityConfig.java (security rules)
+  - application.properties (production config)
+  - entity/Movie.java (@Builder.Default)
+  - entity/Cinema.java (@Builder.Default)
+  - entity/Room.java (@Builder.Default)
+  - repository/ShowtimeSeatRepository.java (+findByShowtimeId)

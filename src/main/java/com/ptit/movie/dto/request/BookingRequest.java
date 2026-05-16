@@ -1,19 +1,18 @@
 package com.ptit.movie.dto.request;
 
-import com.ptit.movie.entity.enums.BookingStatus;
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+
+import java.util.List;
 
 public record BookingRequest(
-        String bookingCode,
+        @NotNull(message = "userId is required")
         Long userId,
+
+        @NotNull(message = "showtimeId is required")
         Long showtimeId,
-        BigDecimal subtotalTicket,
-        BigDecimal subtotalFood,
-        BigDecimal discountAmount,
-        BigDecimal finalAmount,
-        BookingStatus status,
-        LocalDateTime expiresAt
+
+        @NotEmpty(message = "seatIds must not be empty")
+        List<Long> seatIds
 ) {
 }
-

@@ -1,6 +1,5 @@
 package com.ptit.movie.entity;
 
-import com.ptit.movie.entity.enums.AgeRating;
 import com.ptit.movie.entity.enums.MovieStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -9,7 +8,16 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.FetchType;
+import java.util.Set;
+import java.util.HashSet;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -53,18 +61,28 @@ public class Movie {
     @Column(length = 50)
     private String subtitle;
 
-    @Column(length = 200)
-    private String director;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "director_id")
+    private Director director;
 
-    @Column(columnDefinition = "TEXT")
-    private String cast;
+    @OneToMany(mappedBy = "movie", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private Set<MovieActor> actors = new HashSet<>();
+
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+        name = "movie_genres_mapping",
+        joinColumns = @JoinColumn(name = "movie_id"),
+        inverseJoinColumns = @JoinColumn(name = "genre_id")
+    )
+    @Builder.Default
+    private Set<Genre> genres = new HashSet<>();
 
     @Column(length = 100)
     private String country;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "age_rating", nullable = false)
-    private AgeRating ageRating;
+    @Column(name = "age_limit", nullable = false)
+    private Integer ageLimit;
 
     @Column(name = "poster_url", length = 500)
     private String posterUrl;

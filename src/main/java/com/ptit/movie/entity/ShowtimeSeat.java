@@ -60,5 +60,11 @@ public class ShowtimeSeat {
 
     @Column(name = "booked_at")
     private LocalDateTime bookedAt;
+
+    @Column(name = "held_by")
+    private Long heldBy;
+
+    @Column(name = "held_until")
+    private LocalDateTime heldUntil;
 }
 

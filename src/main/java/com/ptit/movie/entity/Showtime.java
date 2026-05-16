@@ -44,8 +44,8 @@ public class Showtime {
     private Movie movie;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "hall_id", nullable = false)
-    private Hall hall;
+    @JoinColumn(name = "room_id", nullable = false)
+    private Room room;
 
     @Column(name = "start_time", nullable = false)
     private LocalDateTime startTime;

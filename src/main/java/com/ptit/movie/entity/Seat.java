@@ -20,7 +20,7 @@ import lombok.Setter;
 @Table(
         name = "seats",
         uniqueConstraints = {
-                @UniqueConstraint(name = "uq_hall_seat", columnNames = {"hall_id", "seat_row", "seat_number"})
+                @UniqueConstraint(name = "uq_room_seat", columnNames = {"room_id", "seat_row", "seat_number"})
         }
 )
 @Getter
@@ -35,21 +35,17 @@ public class Seat {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "hall_id", nullable = false)
-    private Hall hall;
+    @JoinColumn(name = "room_id", nullable = false)
+    private Room room;
 
-    @Column(name = "seat_row", nullable = false, length = 2)
-    private String seatRow;
+    @Column(name = "seat_row", nullable = false, length = 5)
+    private String row;
 
     @Column(name = "seat_number", nullable = false)
     private Integer seatNumber;
 
-    @Column(name = "seat_code", nullable = false, length = 10)
-    private String seatCode;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "seat_type_id", nullable = false)
-    private SeatType seatType;
+    @Column(name = "seat_type", nullable = false, length = 50)
+    private String seatType;
 
     @Column(name = "is_active")
     private Boolean isActive;

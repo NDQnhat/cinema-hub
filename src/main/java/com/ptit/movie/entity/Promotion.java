@@ -55,6 +55,9 @@ public class Promotion {
     @Column(name = "used_count")
     private Integer usedCount;
 
+    @jakarta.persistence.Version
+    private Long version;
+
     @Column(name = "start_time", nullable = false)
     private LocalDateTime startTime;
 

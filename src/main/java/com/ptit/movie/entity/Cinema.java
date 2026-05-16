@@ -13,8 +13,15 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.Set;
+import java.util.HashSet;
+import java.math.BigDecimal;
+import jakarta.persistence.OneToMany;
+
 @Entity
-@Table(name = "cinemas")
+@Table(name = "cinemas", indexes = {
+    @jakarta.persistence.Index(name = "idx_cinema_city", columnList = "city")
+})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -29,19 +36,29 @@ public class Cinema {
     @Column(nullable = false, length = 200)
     private String name;
 
-    @Column(nullable = false, unique = true, length = 220)
-    private String slug;
+    @Column(nullable = false, length = 400)
+    private String address;
 
-    @Column(name = "logo_url", length = 500)
-    private String logoUrl;
+    @Column(nullable = false, length = 100)
+    private String city;
 
-    @Column(columnDefinition = "TEXT")
-    private String description;
+    @Column(length = 30)
+    private String phone;
+
+    @Column(name = "parking_info", columnDefinition = "TEXT")
+    private String parkingInfo;
+
+    @Column(precision = 10, scale = 8)
+    private BigDecimal latitude;
+
+    @Column(precision = 11, scale = 8)
+    private BigDecimal longitude;
 
     @Column(name = "is_active")
     private Boolean isActive;
 
-    @Column(name = "created_at")
-    private LocalDateTime createdAt;
+    @OneToMany(mappedBy = "cinema", cascade = jakarta.persistence.CascadeType.PERSIST, fetch = jakarta.persistence.FetchType.LAZY)
+    @lombok.Builder.Default
+    private Set<Room> rooms = new HashSet<>();
 }
 
