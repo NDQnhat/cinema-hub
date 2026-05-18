@@ -11,7 +11,6 @@ export default function App() {
   return (
     <Routes>
       <Route element={<MainLayout />}>
-        {/* 404 Not Found - must be last */}
         <Route path="*" element={<NotFoundPage />} />
 
         {/* 403 Access denied */}
