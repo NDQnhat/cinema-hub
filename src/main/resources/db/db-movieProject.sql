@@ -1,6 +1,8 @@
 -- ============================================================
 -- DATABASE: CINEMA_BOOKING_ENTERPRISE
 -- ============================================================
+
+drop DATABASE cinema_booking_enterprise;
 CREATE DATABASE IF NOT EXISTS cinema_booking_enterprise
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
