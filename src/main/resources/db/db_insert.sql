@@ -58,7 +58,7 @@ INSERT IGNORE INTO role_permissions (role_id, permission_id) VALUES
 -- Hash BCrypt ($2a$10$...): $2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6
 -- ============================================================
 INSERT INTO users (id, email, phone, password_hash, full_name, date_of_birth, gender, is_active, created_at) VALUES
--- id=1 | email: admin@cineplex.vn | pass: 123456
+-- id=1 | email: admin@cineplex.vn | pass: 12345678
 (1, 'admin@cineplex.vn', '0901000001', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Hệ Thống Admin', '1990-01-01', 'MALE', 1, NOW()),
 -- id=2 | email: manager.hn@cineplex.vn | pass: 123456
 (2, 'manager.hn@cineplex.vn', '0901000002', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Quản Lý Hà Nội', '1992-05-15', 'FEMALE', 1, NOW()),
@@ -119,32 +119,32 @@ INSERT INTO users (id, email, phone, password_hash, full_name, date_of_birth, ge
 -- 5. USER_ROLES
 -- ============================================================
 INSERT INTO user_roles (user_id, role_id) VALUES
-                                              (1,1),
-                                              (2,2),
-                                              (3,3),
-                                              (4, 4),
-                                              (5, 4),
-                                              (6, 4),
-                                              (7, 4),
-                                              (8, 4),
-                                              (9, 4),
-                                              (10, 4),
-                                              (11, 4),
-                                              (12, 4),
-                                              (13, 4),
-                                              (14, 4),
-                                              (15, 4),
-                                              (16, 4),
-                                              (17, 4),
-                                              (18, 4),
-                                              (19, 4),
-                                              (20, 4),
-                                              (21, 4),
-                                              (22, 4),
-                                              (23, 4),
-                                              (24, 4)
-    ON DUPLICATE KEY UPDATE
-                         role_id = VALUES(role_id);
+(1,1),
+(2,2),
+(3,3),
+(4, 4),
+(5, 4),
+(6, 4),
+(7, 4),
+(8, 4),
+(9, 4),
+(10, 4),
+(11, 4),
+(12, 4),
+(13, 4),
+(14, 4),
+(15, 4),
+(16, 4),
+(17, 4),
+(18, 4),
+(19, 4),
+(20, 4),
+(21, 4),
+(22, 4),
+(23, 4),
+(24, 4)
+ON DUPLICATE KEY UPDATE
+role_id = VALUES(role_id);
 
 -- ============================================================
 -- 6. CINEMAS
