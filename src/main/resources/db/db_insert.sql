@@ -55,57 +55,57 @@ INSERT IGNORE INTO role_permissions (role_id, permission_id) VALUES
 -- ============================================================
 -- 4. USERS
 -- Mật khẩu tất cả user: 123456
--- Hash BCrypt ($2a$10$...): $2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6
+-- Hash BCrypt ($2a$10$...): $2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti
 -- ============================================================
 INSERT INTO users (id, email, phone, password_hash, full_name, date_of_birth, gender, is_active, created_at) VALUES
 -- id=1 | email: admin@cineplex.vn | pass: 12345678
-(1, 'admin@cineplex.vn', '0901000001', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Hệ Thống Admin', '1990-01-01', 'MALE', 1, NOW()),
+(1, 'admin@cineplex.vn', '0901000001', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Hệ Thống Admin', '1990-01-01', 'MALE', 1, NOW()),
 -- id=2 | email: manager.hn@cineplex.vn | pass: 123456
-(2, 'manager.hn@cineplex.vn', '0901000002', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Quản Lý Hà Nội', '1992-05-15', 'FEMALE', 1, NOW()),
+(2, 'manager.hn@cineplex.vn', '0901000002', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Quản Lý Hà Nội', '1992-05-15', 'FEMALE', 1, NOW()),
 -- id=3 | email: staff.cgv@cineplex.vn | pass: 123456
-(3, 'staff.cgv@cineplex.vn', '0901000003', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Nhân Viên CGV', '1998-10-20', 'MALE', 1, NOW()),
+(3, 'staff.cgv@cineplex.vn', '0901000003', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Nhân Viên CGV', '1998-10-20', 'MALE', 1, NOW()),
 -- id=4 | email: user4@gmail.com | pass: 123456
-(4, 'user4@gmail.com', '0912345604', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 4', '1995-02-14', 'MALE', 1, NOW()),
+(4, 'user4@gmail.com', '0912345604', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 4', '1995-02-14', 'MALE', 1, NOW()),
 -- id=5 | email: user5@gmail.com | pass: 123456
-(5, 'user5@gmail.com', '0912345605', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 5', '1995-02-14', 'MALE', 1, NOW()),
+(5, 'user5@gmail.com', '0912345605', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 5', '1995-02-14', 'MALE', 1, NOW()),
 -- id=6 | email: user6@gmail.com | pass: 123456
-(6, 'user6@gmail.com', '0912345606', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 6', '1995-02-14', 'MALE', 1, NOW()),
+(6, 'user6@gmail.com', '0912345606', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 6', '1995-02-14', 'MALE', 1, NOW()),
 -- id=7 | email: user7@gmail.com | pass: 123456
-(7, 'user7@gmail.com', '0912345607', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 7', '1995-02-14', 'MALE', 1, NOW()),
+(7, 'user7@gmail.com', '0912345607', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 7', '1995-02-14', 'MALE', 1, NOW()),
 -- id=8 | email: user8@gmail.com | pass: 123456
-(8, 'user8@gmail.com', '0912345608', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 8', '1995-02-14', 'MALE', 1, NOW()),
+(8, 'user8@gmail.com', '0912345608', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 8', '1995-02-14', 'MALE', 1, NOW()),
 -- id=9 | email: user9@gmail.com | pass: 123456
-(9, 'user9@gmail.com', '0912345609', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 9', '1995-02-14', 'MALE', 1, NOW()),
+(9, 'user9@gmail.com', '0912345609', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 9', '1995-02-14', 'MALE', 1, NOW()),
 -- id=10 | email: user10@gmail.com | pass: 123456
-(10, 'user10@gmail.com', '0912345610', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 10', '1995-02-14', 'MALE', 1, NOW()),
+(10, 'user10@gmail.com', '0912345610', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 10', '1995-02-14', 'MALE', 1, NOW()),
 -- id=11 | email: user11@gmail.com | pass: 123456
-(11, 'user11@gmail.com', '0912345611', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 11', '1995-02-14', 'MALE', 1, NOW()),
+(11, 'user11@gmail.com', '0912345611', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 11', '1995-02-14', 'MALE', 1, NOW()),
 -- id=12 | email: user12@gmail.com | pass: 123456
-(12, 'user12@gmail.com', '0912345612', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 12', '1995-02-14', 'MALE', 1, NOW()),
+(12, 'user12@gmail.com', '0912345612', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 12', '1995-02-14', 'MALE', 1, NOW()),
 -- id=13 | email: user13@gmail.com | pass: 123456
-(13, 'user13@gmail.com', '0912345613', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 13', '1995-02-14', 'MALE', 1, NOW()),
+(13, 'user13@gmail.com', '0912345613', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 13', '1995-02-14', 'MALE', 1, NOW()),
 -- id=14 | email: user14@gmail.com | pass: 123456
-(14, 'user14@gmail.com', '0912345614', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 14', '1995-02-14', 'MALE', 1, NOW()),
+(14, 'user14@gmail.com', '0912345614', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 14', '1995-02-14', 'MALE', 1, NOW()),
 -- id=15 | email: user15@gmail.com | pass: 123456
-(15, 'user15@gmail.com', '0912345615', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 15', '1995-02-14', 'MALE', 1, NOW()),
+(15, 'user15@gmail.com', '0912345615', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 15', '1995-02-14', 'MALE', 1, NOW()),
 -- id=16 | email: user16@gmail.com | pass: 123456
-(16, 'user16@gmail.com', '0912345616', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 16', '1995-02-14', 'MALE', 1, NOW()),
+(16, 'user16@gmail.com', '0912345616', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 16', '1995-02-14', 'MALE', 1, NOW()),
 -- id=17 | email: user17@gmail.com | pass: 123456
-(17, 'user17@gmail.com', '0912345617', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 17', '1995-02-14', 'MALE', 1, NOW()),
+(17, 'user17@gmail.com', '0912345617', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 17', '1995-02-14', 'MALE', 1, NOW()),
 -- id=18 | email: user18@gmail.com | pass: 123456
-(18, 'user18@gmail.com', '0912345618', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 18', '1995-02-14', 'MALE', 1, NOW()),
+(18, 'user18@gmail.com', '0912345618', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 18', '1995-02-14', 'MALE', 1, NOW()),
 -- id=19 | email: user19@gmail.com | pass: 123456
-(19, 'user19@gmail.com', '0912345619', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 19', '1995-02-14', 'MALE', 1, NOW()),
+(19, 'user19@gmail.com', '0912345619', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 19', '1995-02-14', 'MALE', 1, NOW()),
 -- id=20 | email: user20@gmail.com | pass: 123456
-(20, 'user20@gmail.com', '0912345620', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 20', '1995-02-14', 'MALE', 1, NOW()),
+(20, 'user20@gmail.com', '0912345620', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 20', '1995-02-14', 'MALE', 1, NOW()),
 -- id=21 | email: user21@gmail.com | pass: 123456
-(21, 'user21@gmail.com', '0912345621', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 21', '1995-02-14', 'MALE', 1, NOW()),
+(21, 'user21@gmail.com', '0912345621', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 21', '1995-02-14', 'MALE', 1, NOW()),
 -- id=22 | email: user22@gmail.com | pass: 123456
-(22, 'user22@gmail.com', '0912345622', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 22', '1995-02-14', 'MALE', 1, NOW()),
+(22, 'user22@gmail.com', '0912345622', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 22', '1995-02-14', 'MALE', 1, NOW()),
 -- id=23 | email: user23@gmail.com | pass: 123456
-(23, 'user23@gmail.com', '0912345623', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 23', '1995-02-14', 'MALE', 1, NOW()),
+(23, 'user23@gmail.com', '0912345623', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 23', '1995-02-14', 'MALE', 1, NOW()),
 -- id=24 | email: user24@gmail.com | pass: 123456
-(24, 'user24@gmail.com', '0912345624', '$2a$10$B.bJ1wB.N4n/qZ3jN.53w.mO6PqN6O6A44/u.aU/fA24/8k0l2fG6', 'Khách Hàng 24', '1995-02-14', 'MALE', 1, NOW())
+(24, 'user24@gmail.com', '0912345624', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 24', '1995-02-14', 'MALE', 1, NOW())
     ON DUPLICATE KEY UPDATE
                          email         = VALUES(email),
                          phone         = VALUES(phone),
