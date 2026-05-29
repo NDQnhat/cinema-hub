@@ -1,4 +1,4 @@
-package com.ptit.movie.controller;
+package com.ptit.movie.controller.client;
 
 import com.ptit.movie.dto.request.ShowtimeCreateRequest;
 import com.ptit.movie.dto.response.ApiResponse;
@@ -41,15 +41,5 @@ public class ShowtimeController {
             @RequestParam LocalDate date) {
         return ResponseEntity.ok(ApiResponse.success(
                 showtimeService.getShowtimesByCinemaAndDate(cinemaId, date), "Success"));
-    }
-
-    // [ADMIN] Tạo suất chiếu mới
-    @Operation(summary = "[Admin] Tạo suất chiếu")
-    @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<Object>> createShowtime(@Valid @RequestBody ShowtimeCreateRequest request) {
-        Object showtime = showtimeService.createShowtime(request);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(showtime, "Tạo suất chiếu thành công"));
     }
 }

@@ -1,4 +1,4 @@
-package com.ptit.movie.controller;
+package com.ptit.movie.controller.client;
 
 import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.CinemaResponse;

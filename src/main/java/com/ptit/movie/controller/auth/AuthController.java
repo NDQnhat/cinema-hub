@@ -1,4 +1,4 @@
-package com.ptit.movie.controller;
+package com.ptit.movie.controller.auth;
 
 import com.ptit.movie.dto.request.LoginRequest;
 import com.ptit.movie.dto.request.RefreshTokenRequest;
