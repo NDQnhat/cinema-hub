@@ -1,4 +1,4 @@
-package com.ptit.movie.controller;
+package com.ptit.movie.controller.staff;
 
 import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.service.StaffService;
