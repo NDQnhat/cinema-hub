@@ -1,5 +1,6 @@
 package com.ptit.movie.service.impl;
 
+import com.ptit.movie.dto.response.BookingResponse;
 import com.ptit.movie.entity.Booking;
 import com.ptit.movie.entity.BookingDetail;
 import com.ptit.movie.entity.Showtime;
@@ -7,12 +8,14 @@ import com.ptit.movie.entity.ShowtimeSeat;
 import com.ptit.movie.entity.User;
 import com.ptit.movie.entity.enums.BookingStatus;
 import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
+import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.BookingDetailRepository;
 import com.ptit.movie.repository.ShowtimeRepository;
 import com.ptit.movie.repository.ShowtimeSeatRepository;
 import com.ptit.movie.repository.UserRepository;
 import com.ptit.movie.service.BookingService;
+import com.ptit.movie.service.EmailService;
 import com.ptit.movie.service.SeatService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -35,6 +38,7 @@ public class BookingServiceImpl implements BookingService {
     private final UserRepository userRepository;
     private final ShowtimeSeatRepository showtimeSeatRepository;
     private final SeatService seatService;
+    private final EmailService emailService;
 
     // Tạo đơn đặt vé — hold ghế, snapshot giá, đặt thời hạn thanh toán 10 phút
     @Override
@@ -78,6 +82,8 @@ public class BookingServiceImpl implements BookingService {
             bookingDetailRepository.save(item);
         }
 
+        emailService.sendBookingCreatedEmail(booking);
+
         return booking;
     }
 
@@ -105,14 +111,7 @@ public class BookingServiceImpl implements BookingService {
         booking.setStatus(BookingStatus.CANCELLED);
         bookingRepository.save(booking);
 
-        List<BookingDetail> items = bookingDetailRepository.findByBookingId(bookingId);
-        List<ShowtimeSeat> seats = items.stream().map(BookingDetail::getShowtimeSeat).collect(Collectors.toList());
-        for (ShowtimeSeat seat : seats) {
-            seat.setStatus(ShowtimeSeatStatus.AVAILABLE);
-            seat.setHeldBy(null);
-            seat.setHeldUntil(null);
-        }
-        showtimeSeatRepository.saveAll(seats);
+        releaseSeatsForBooking(bookingId);
     }
 
     // [BACKGROUND JOB] Quét và hủy các đơn PENDING đã quá hạn 10 phút, giải phóng ghế
@@ -123,16 +122,93 @@ public class BookingServiceImpl implements BookingService {
         List<Booking> expiredBookings = bookingRepository.findByStatusAndExpiresAtBefore(BookingStatus.PENDING, LocalDateTime.now());
         for (Booking booking : expiredBookings) {
             booking.setStatus(BookingStatus.EXPIRED);
-            
-            List<BookingDetail> items = bookingDetailRepository.findByBookingId(booking.getId());
-            List<ShowtimeSeat> seats = items.stream().map(BookingDetail::getShowtimeSeat).collect(Collectors.toList());
-            for (ShowtimeSeat seat : seats) {
-                seat.setStatus(ShowtimeSeatStatus.AVAILABLE);
-                seat.setHeldBy(null);
-                seat.setHeldUntil(null);
-            }
-            showtimeSeatRepository.saveAll(seats);
+            releaseSeatsForBooking(booking.getId());
         }
         bookingRepository.saveAll(expiredBookings);
+    }
+
+    @Override
+    @Transactional
+    public void updateBookingStatus(Long bookingId, BookingStatus status) {
+        if (status == null) {
+            throw new RuntimeException("Status is required");
+        }
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
+
+        if (booking.getStatus() == status) {
+            return;
+        }
+
+        booking.setStatus(status);
+        bookingRepository.save(booking);
+
+        if (status == BookingStatus.CANCELLED || status == BookingStatus.EXPIRED) {
+            releaseSeatsForBooking(bookingId);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void deleteBookingByAdmin(Long bookingId) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
+
+        releaseSeatsForBooking(bookingId);
+        List<BookingDetail> items = bookingDetailRepository.findByBookingId(bookingId);
+        bookingDetailRepository.deleteAll(items);
+        bookingRepository.delete(booking);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BookingResponse> getAllBookings() {
+        return bookingRepository.findAll().stream().map(this::mapToResponse).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public BookingResponse getBookingById(Long bookingId) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
+        return mapToResponse(booking);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BookingResponse> getBookingsByUserId(Long userId) {
+        return bookingRepository.findByUserIdOrderByCreatedAtDesc(userId)
+                .stream().map(this::mapToResponse).toList();
+    }
+
+    private void releaseSeatsForBooking(Long bookingId) {
+        List<BookingDetail> items = bookingDetailRepository.findByBookingId(bookingId);
+        List<ShowtimeSeat> seats = items.stream().map(BookingDetail::getShowtimeSeat).collect(Collectors.toList());
+        if (seats.isEmpty()) {
+            return;
+        }
+
+        for (ShowtimeSeat seat : seats) {
+            seat.setStatus(ShowtimeSeatStatus.AVAILABLE);
+            seat.setHeldBy(null);
+            seat.setHeldUntil(null);
+        }
+        showtimeSeatRepository.saveAll(seats);
+    }
+
+    private BookingResponse mapToResponse(Booking booking) {
+        return new BookingResponse(
+                booking.getId(),
+                booking.getBookingCode(),
+                booking.getUser() != null ? booking.getUser().getId() : null,
+                booking.getShowtime() != null ? booking.getShowtime().getId() : null,
+                booking.getSubtotalTicket(),
+                booking.getSubtotalFood(),
+                booking.getDiscountAmount(),
+                booking.getFinalAmount(),
+                booking.getStatus(),
+                booking.getExpiresAt(),
+                booking.getCreatedAt()
+        );
     }
 }

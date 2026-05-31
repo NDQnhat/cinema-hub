@@ -2,12 +2,10 @@ package com.ptit.movie.dto.response;
 
 public record SeatResponse(
         Long id,
-        Long hallId,
-        String seatRow,
+        Long roomId,
+        String row,
         Integer seatNumber,
-        String seatCode,
-        Long seatTypeId,
+        String seatType,
         Boolean isActive
 ) {
 }
-

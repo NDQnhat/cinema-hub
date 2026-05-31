@@ -1,5 +1,6 @@
 package com.ptit.movie.service.impl;
 
+import com.ptit.movie.dto.request.CinemaRequest;
 import com.ptit.movie.dto.response.CinemaResponse;
 import com.ptit.movie.entity.Cinema;
 import com.ptit.movie.exception.ResourceNotFoundException;
@@ -43,6 +44,31 @@ public class CinemaServiceImpl implements CinemaService {
                 .collect(Collectors.toList());
     }
 
+    @Override
+    @Transactional
+    public CinemaResponse createCinema(CinemaRequest request) {
+        Cinema cinema = new Cinema();
+        applyRequest(cinema, request);
+        return mapToResponse(cinemaRepository.save(cinema));
+    }
+
+    @Override
+    @Transactional
+    public CinemaResponse updateCinema(Long id, CinemaRequest request) {
+        Cinema cinema = cinemaRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Cinema not found: " + id));
+        applyRequest(cinema, request);
+        return mapToResponse(cinemaRepository.save(cinema));
+    }
+
+    @Override
+    @Transactional
+    public void deleteCinema(Long id) {
+        Cinema cinema = cinemaRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Cinema not found: " + id));
+        cinemaRepository.delete(cinema);
+    }
+
     private CinemaResponse mapToResponse(Cinema cinema) {
         return new CinemaResponse(
                 cinema.getId(),
@@ -56,5 +82,32 @@ public class CinemaServiceImpl implements CinemaService {
                 cinema.getIsActive(),
                 cinema.getRooms() != null ? cinema.getRooms().size() : 0
         );
+    }
+
+    private void applyRequest(Cinema cinema, CinemaRequest request) {
+        if (request.name() != null) {
+            cinema.setName(request.name());
+        }
+        if (request.address() != null) {
+            cinema.setAddress(request.address());
+        }
+        if (request.city() != null) {
+            cinema.setCity(request.city());
+        }
+        if (request.phone() != null) {
+            cinema.setPhone(request.phone());
+        }
+        if (request.parkingInfo() != null) {
+            cinema.setParkingInfo(request.parkingInfo());
+        }
+        if (request.latitude() != null) {
+            cinema.setLatitude(request.latitude());
+        }
+        if (request.longitude() != null) {
+            cinema.setLongitude(request.longitude());
+        }
+        if (request.isActive() != null) {
+            cinema.setIsActive(request.isActive());
+        }
     }
 }

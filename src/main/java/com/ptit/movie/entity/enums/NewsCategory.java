@@ -4,6 +4,6 @@ public enum NewsCategory {
     NEWS,
     REVIEW,
     CELEBRITY,
-    GUIDE
+    GUIDE,
+    EVENT
 }
-

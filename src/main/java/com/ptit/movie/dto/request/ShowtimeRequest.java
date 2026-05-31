@@ -6,11 +6,10 @@ import java.time.LocalDateTime;
 
 public record ShowtimeRequest(
         Long movieId,
-        Long hallId,
+        Long roomId,
         LocalDateTime startTime,
         LocalDateTime endTime,
         BigDecimal basePrice,
         ShowtimeStatus status
 ) {
 }
-

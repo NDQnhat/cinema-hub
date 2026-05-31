@@ -39,6 +39,37 @@ public class AdminMovieController extends BaseAdminController {
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
     }
 
+    @GetMapping("/movies/now-playing")
+    public ResponseEntity<ApiResponse<PagedResponse<MovieResponseDTO>>> getNowPlayingMovies(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        PagedResponse<MovieResponseDTO> response = movieService.getMovies(MovieStatus.NOW_SHOWING, pageable);
+        return ResponseEntity.ok(ApiResponse.success(response, "Success"));
+    }
+
+    @GetMapping("/movies/upcoming")
+    public ResponseEntity<ApiResponse<PagedResponse<MovieResponseDTO>>> getUpcomingMovies(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        PagedResponse<MovieResponseDTO> response = movieService.getMovies(MovieStatus.COMING_SOON, pageable);
+        return ResponseEntity.ok(ApiResponse.success(response, "Success"));
+    }
+
+    @GetMapping("/movies/search")
+    public ResponseEntity<ApiResponse<PagedResponse<MovieResponseDTO>>> searchMovies(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer genreId,
+            @RequestParam(required = false) String country,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        PagedResponse<MovieResponseDTO> response = movieService.searchMovies(keyword, genreId, country, year, pageable);
+        return ResponseEntity.ok(ApiResponse.success(response, "Success"));
+    }
+
     @PostMapping("/movies")
     public ResponseEntity<ApiResponse<MovieResponseDTO>> createMovie(@Valid @RequestBody MovieCreateRequest request) {
         MovieResponseDTO response = movieService.createMovie(request);
