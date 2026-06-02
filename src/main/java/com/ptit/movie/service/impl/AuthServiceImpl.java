@@ -8,6 +8,7 @@ import com.ptit.movie.dto.response.UserResponse;
 import com.ptit.movie.entity.RefreshToken;
 import com.ptit.movie.entity.Role;
 import com.ptit.movie.entity.User;
+import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.RefreshTokenRepository;
 import com.ptit.movie.repository.RoleRepository;
@@ -106,16 +107,16 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public LoginResponse refreshToken(RefreshTokenRequest request) {
         String token = request.refreshToken();
-        
+
         if (!jwtUtil.validateToken(token)) {
-            throw new RuntimeException("Invalid refresh token");
+            throw new BusinessException("Invalid refresh token");
         }
 
         RefreshToken refreshToken = refreshTokenRepository.findByToken(token)
-                .orElseThrow(() -> new RuntimeException("Refresh token not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Refresh token not found"));
 
         if (refreshToken.getIsRevoked() || refreshToken.getExpiryDate().isBefore(LocalDateTime.now())) {
-            throw new RuntimeException("Refresh token is expired or revoked");
+            throw new BusinessException("Refresh token is expired or revoked");
         }
 
         User user = refreshToken.getUser();

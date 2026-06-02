@@ -11,6 +11,8 @@ import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.PaymentRepository;
 import com.ptit.movie.service.PaymentService;
+import com.ptit.movie.exception.BusinessException;
+import com.ptit.movie.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,13 +62,20 @@ public class PaymentServiceImpl implements PaymentService {
         String transactionCode = payload.get("transactionCode");
         String vnpResponseCode = payload.get("vnp_ResponseCode");
 
+        if (transactionCode == null || transactionCode.isBlank()) {
+            throw new BusinessException("transactionCode is required");
+        }
+        if (vnpResponseCode == null || vnpResponseCode.isBlank()) {
+            throw new BusinessException("vnp_ResponseCode is required");
+        }
+
         Payment payment = paymentRepository.findByTransactionCode(transactionCode)
-                .orElseThrow(() -> new RuntimeException("Payment not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found for transactionCode: " + transactionCode));
 
         if ("00".equals(vnpResponseCode)) {
             payment.setStatus(PaymentStatus.SUCCESS);
             payment.setPaidAt(LocalDateTime.now());
-            
+
             Booking booking = payment.getBooking();
             booking.setStatus(BookingStatus.PAID);
             bookingRepository.save(booking);
