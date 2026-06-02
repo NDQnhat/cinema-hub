@@ -8,6 +8,7 @@ import com.ptit.movie.dto.response.UserResponse;
 import com.ptit.movie.entity.RefreshToken;
 import com.ptit.movie.entity.Role;
 import com.ptit.movie.entity.User;
+import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.RefreshTokenRepository;
 import com.ptit.movie.repository.RoleRepository;
 import com.ptit.movie.repository.UserRepository;
@@ -43,11 +44,14 @@ public class AuthServiceImpl implements AuthService {
             throw new RuntimeException("Email is already taken");
         }
 
-        Role userRole = roleRepository.findByName("ROLE_USER")
-                .orElseGet(() -> roleRepository.save(Role.builder()
-                        .name("ROLE_USER")
-                        .slug("role-user")
-                        .build()));
+//        Role userRole = roleRepository.findByName("Customer")
+//                .orElseGet(() -> roleRepository.save(Role.builder()
+//                        .name("Customer")
+//                        .slug("ROLE_USER")
+//                        .build()));
+
+        Role userRole = roleRepository.findByName("Customer")
+                .orElseThrow(() -> new ResourceNotFoundException("Default role not found: Customer"));
 
         User user = User.builder()
                 .fullName(request.fullName())
