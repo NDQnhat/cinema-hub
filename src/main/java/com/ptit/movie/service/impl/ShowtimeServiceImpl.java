@@ -1,6 +1,8 @@
 package com.ptit.movie.service.impl;
 
 import com.ptit.movie.dto.request.ShowtimeCreateRequest;
+import com.ptit.movie.dto.request.ShowtimeRequest;
+import com.ptit.movie.dto.response.ShowtimeResponse;
 import com.ptit.movie.entity.Movie;
 import com.ptit.movie.entity.Room;
 import com.ptit.movie.entity.Showtime;
@@ -40,7 +42,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
     // Tạo suất chiếu mới — kiểm tra xung đột phòng
     @Override
     @Transactional
-    public Object createShowtime(ShowtimeCreateRequest request) {
+    public ShowtimeResponse createShowtime(ShowtimeCreateRequest request) {
         Movie movie = movieRepository.findById(request.movieId())
                 .orElseThrow(() -> new ResourceNotFoundException("Movie not found: " + request.movieId()));
         Room room = roomRepository.findById(request.roomId())
@@ -67,6 +69,86 @@ public class ShowtimeServiceImpl implements ShowtimeService {
                 .createdAt(LocalDateTime.now())
                 .build();
 
-        return showtimeRepository.save(showtime);
+        return mapToResponse(showtimeRepository.save(showtime));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ShowtimeResponse> getAllShowtimes() {
+        return showtimeRepository.findAll().stream().map(this::mapToResponse).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ShowtimeResponse getShowtimeById(Long id) {
+        Showtime showtime = showtimeRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Showtime not found: " + id));
+        return mapToResponse(showtime);
+    }
+
+    @Override
+    @Transactional
+    public ShowtimeResponse updateShowtime(Long id, ShowtimeRequest request) {
+        Showtime showtime = showtimeRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Showtime not found: " + id));
+
+        if (request.movieId() != null) {
+            Movie movie = movieRepository.findById(request.movieId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Movie not found: " + request.movieId()));
+            showtime.setMovie(movie);
+        }
+
+        if (request.roomId() != null) {
+            Room room = roomRepository.findById(request.roomId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + request.roomId()));
+            showtime.setRoom(room);
+        }
+
+        LocalDateTime startTime = request.startTime() != null ? request.startTime() : showtime.getStartTime();
+        LocalDateTime endTime = request.endTime();
+        if (endTime == null) {
+            Integer duration = showtime.getMovie() != null ? showtime.getMovie().getDurationMinutes() : null;
+            int runtime = duration != null ? duration : 120;
+            endTime = startTime.plusMinutes(runtime).plusMinutes(15);
+        }
+
+        boolean conflict = showtimeRepository.existsByRoomIdAndTimeRangeAndIdNot(
+                showtime.getRoom().getId(), showtime.getId(), startTime, endTime);
+        if (conflict) {
+            throw new ConflictException("Xung đột lịch chiếu trong cùng phòng");
+        }
+
+        showtime.setStartTime(startTime);
+        showtime.setEndTime(endTime);
+
+        if (request.basePrice() != null) {
+            showtime.setBasePrice(request.basePrice());
+        }
+        if (request.status() != null) {
+            showtime.setStatus(request.status());
+        }
+
+        return mapToResponse(showtimeRepository.save(showtime));
+    }
+
+    @Override
+    @Transactional
+    public void deleteShowtime(Long id) {
+        Showtime showtime = showtimeRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Showtime not found: " + id));
+        showtimeRepository.delete(showtime);
+    }
+
+    private ShowtimeResponse mapToResponse(Showtime showtime) {
+        return new ShowtimeResponse(
+                showtime.getId(),
+                showtime.getMovie() != null ? showtime.getMovie().getId() : null,
+                showtime.getRoom() != null ? showtime.getRoom().getId() : null,
+                showtime.getStartTime(),
+                showtime.getEndTime(),
+                showtime.getBasePrice(),
+                showtime.getStatus(),
+                showtime.getCreatedAt()
+        );
     }
 }

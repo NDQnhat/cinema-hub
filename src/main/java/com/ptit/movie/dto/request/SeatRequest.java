@@ -1,12 +1,10 @@
 package com.ptit.movie.dto.request;
 
 public record SeatRequest(
-        Long hallId,
-        String seatRow,
+        Long roomId,
+        String row,
         Integer seatNumber,
-        String seatCode,
-        Long seatTypeId,
+        String seatType,
         Boolean isActive
 ) {
 }
-

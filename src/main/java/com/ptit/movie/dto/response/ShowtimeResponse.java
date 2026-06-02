@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 public record ShowtimeResponse(
         Long id,
         Long movieId,
-        Long hallId,
+        Long roomId,
         LocalDateTime startTime,
         LocalDateTime endTime,
         BigDecimal basePrice,
@@ -15,4 +15,3 @@ public record ShowtimeResponse(
         LocalDateTime createdAt
 ) {
 }
-

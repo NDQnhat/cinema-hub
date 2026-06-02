@@ -1,7 +1,14 @@
 package com.ptit.movie.service.impl;
 
+import com.ptit.movie.dto.request.SeatRequest;
+import com.ptit.movie.dto.response.SeatResponse;
+import com.ptit.movie.entity.Room;
+import com.ptit.movie.entity.Seat;
 import com.ptit.movie.entity.ShowtimeSeat;
 import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
+import com.ptit.movie.exception.ResourceNotFoundException;
+import com.ptit.movie.repository.RoomRepository;
+import com.ptit.movie.repository.SeatRepository;
 import com.ptit.movie.repository.ShowtimeSeatRepository;
 import com.ptit.movie.service.SeatService;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +24,8 @@ import java.util.List;
 public class SeatServiceImpl implements SeatService {
 
     private final ShowtimeSeatRepository showtimeSeatRepository;
+    private final SeatRepository seatRepository;
+    private final RoomRepository roomRepository;
 
     // Giữ ghế tạm thời (5 phút) — Pessimistic Lock chống race condition
     @Override
@@ -52,5 +61,81 @@ public class SeatServiceImpl implements SeatService {
             seat.setHeldUntil(null);
         }
         showtimeSeatRepository.saveAll(expiredSeats);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SeatResponse> getAllSeats() {
+        return seatRepository.findAll().stream().map(this::mapToResponse).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SeatResponse getSeatById(Long id) {
+        Seat seat = seatRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Seat not found: " + id));
+        return mapToResponse(seat);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SeatResponse> getSeatsByRoomId(Long roomId) {
+        return seatRepository.findByRoomId(roomId).stream().map(this::mapToResponse).toList();
+    }
+
+    @Override
+    @Transactional
+    public SeatResponse createSeat(SeatRequest request) {
+        Seat seat = new Seat();
+        applyRequest(seat, request);
+        return mapToResponse(seatRepository.save(seat));
+    }
+
+    @Override
+    @Transactional
+    public SeatResponse updateSeat(Long id, SeatRequest request) {
+        Seat seat = seatRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Seat not found: " + id));
+        applyRequest(seat, request);
+        return mapToResponse(seatRepository.save(seat));
+    }
+
+    @Override
+    @Transactional
+    public void deleteSeat(Long id) {
+        Seat seat = seatRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Seat not found: " + id));
+        seatRepository.delete(seat);
+    }
+
+    private void applyRequest(Seat seat, SeatRequest request) {
+        if (request.roomId() != null) {
+            Room room = roomRepository.findById(request.roomId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + request.roomId()));
+            seat.setRoom(room);
+        }
+        if (request.row() != null) {
+            seat.setRow(request.row());
+        }
+        if (request.seatNumber() != null) {
+            seat.setSeatNumber(request.seatNumber());
+        }
+        if (request.seatType() != null) {
+            seat.setSeatType(request.seatType());
+        }
+        if (request.isActive() != null) {
+            seat.setIsActive(request.isActive());
+        }
+    }
+
+    private SeatResponse mapToResponse(Seat seat) {
+        return new SeatResponse(
+                seat.getId(),
+                seat.getRoom() != null ? seat.getRoom().getId() : null,
+                seat.getRow(),
+                seat.getSeatNumber(),
+                seat.getSeatType(),
+                seat.getIsActive()
+        );
     }
 }

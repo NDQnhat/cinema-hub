@@ -1,10 +1,13 @@
 package com.ptit.movie.service.impl;
 
+import com.ptit.movie.dto.request.PaymentRequest;
+import com.ptit.movie.dto.response.PaymentResponse;
 import com.ptit.movie.entity.Booking;
 import com.ptit.movie.entity.Payment;
 import com.ptit.movie.entity.enums.BookingStatus;
 import com.ptit.movie.entity.enums.PaymentProvider;
 import com.ptit.movie.entity.enums.PaymentStatus;
+import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.PaymentRepository;
 import com.ptit.movie.service.PaymentService;
@@ -13,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -74,5 +78,112 @@ public class PaymentServiceImpl implements PaymentService {
         }
 
         paymentRepository.save(payment);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PaymentResponse> getAllPayments() {
+        return paymentRepository.findAll().stream().map(this::mapToResponse).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PaymentResponse getPaymentById(Long id) {
+        Payment payment = paymentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found: " + id));
+        return mapToResponse(payment);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PaymentResponse> getPaymentsByBookingId(Long bookingId) {
+        return paymentRepository.findByBookingId(bookingId).stream().map(this::mapToResponse).toList();
+    }
+
+    @Override
+    @Transactional
+    public PaymentResponse createPayment(PaymentRequest request) {
+        Booking booking = bookingRepository.findById(request.bookingId())
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + request.bookingId()));
+
+        Payment payment = Payment.builder()
+                .booking(booking)
+                .provider(request.provider() != null ? request.provider() : PaymentProvider.VNPAY)
+                .transactionCode(request.transactionCode())
+                .amount(request.amount() != null ? request.amount() : booking.getFinalAmount())
+                .status(request.status() != null ? request.status() : PaymentStatus.PENDING)
+                .paidAt(request.paidAt())
+                .rawResponse(request.rawResponse())
+                .createdAt(LocalDateTime.now())
+                .build();
+
+        payment = paymentRepository.save(payment);
+        syncBookingStatus(booking, payment.getStatus());
+        return mapToResponse(payment);
+    }
+
+    @Override
+    @Transactional
+    public PaymentResponse updatePayment(Long id, PaymentRequest request) {
+        Payment payment = paymentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found: " + id));
+
+        if (request.provider() != null) {
+            payment.setProvider(request.provider());
+        }
+        if (request.transactionCode() != null) {
+            payment.setTransactionCode(request.transactionCode());
+        }
+        if (request.amount() != null) {
+            payment.setAmount(request.amount());
+        }
+        if (request.status() != null) {
+            payment.setStatus(request.status());
+        }
+        if (request.paidAt() != null) {
+            payment.setPaidAt(request.paidAt());
+        }
+        if (request.rawResponse() != null) {
+            payment.setRawResponse(request.rawResponse());
+        }
+
+        payment = paymentRepository.save(payment);
+        syncBookingStatus(payment.getBooking(), payment.getStatus());
+        return mapToResponse(payment);
+    }
+
+    @Override
+    @Transactional
+    public void deletePayment(Long id) {
+        Payment payment = paymentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found: " + id));
+        paymentRepository.delete(payment);
+    }
+
+    private void syncBookingStatus(Booking booking, PaymentStatus status) {
+        if (booking == null || status == null) {
+            return;
+        }
+
+        if (status == PaymentStatus.SUCCESS) {
+            booking.setStatus(BookingStatus.PAID);
+        } else if (status == PaymentStatus.FAILED || status == PaymentStatus.REFUNDED) {
+            booking.setStatus(BookingStatus.CANCELLED);
+        }
+        bookingRepository.save(booking);
+    }
+
+    private PaymentResponse mapToResponse(Payment payment) {
+        return new PaymentResponse(
+                payment.getId(),
+                payment.getBooking() != null ? payment.getBooking().getId() : null,
+                payment.getProvider(),
+                payment.getTransactionCode(),
+                payment.getAmount(),
+                payment.getStatus(),
+                payment.getPaidAt(),
+                payment.getRawResponse(),
+                payment.getCreatedAt()
+        );
     }
 }
