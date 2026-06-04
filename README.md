@@ -146,8 +146,8 @@ POST /auth/refresh
 {
   "success": true,
   "data": {
-    "accessToken": "NEW_ACCESS_TOKEN",
-    "refreshToken": "NEW_REFRESH_TOKEN",
+    "access_token": "NEW_ACCESS_TOKEN",
+    "refresh_token": "NEW_REFRESH_TOKEN",
     "user": { ... }
   }
 }
@@ -264,18 +264,18 @@ POST /movies/admin
 **Request Body:**
 ```json
 {
-  "title": "Avengers: Endgame",
-  "description": "The epic conclusion...",
-  "durationMinutes": 182,
-  "releaseDate": "2026-05-01",
-  "ageLimit": "PG13",
-  "posterUrl": "https://...",
-  "trailerUrl": "https://youtube.com/...",
+  "title": "tmp",
+  "description": "tmp des",
+  "duration_minutes": 999,
+  "release_date": "2026-06-30",
+  "age_limit": "13",
+  "poster_url": "https://cdn...",
+  "trailer_url": "https://youtube.com/abc",
   "status": "COMING_SOON",
   "country": "US",
-  "directorId": 1,
-  "genreIds": [1, 3],
-  "actorIds": [5, 8, 12]
+  "director_id": 1,
+  "genre_ids": [1, 3],
+  "actor_ids": [5, 8, 12]
 }
 ```
 **Response (201):** MovieResponseDTO

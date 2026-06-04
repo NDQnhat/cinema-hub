@@ -1,6 +1,7 @@
-package com.ptit.movie.security.jwt;
+package com.ptit.movie.filter;
 
 import com.ptit.movie.security.config.CustomUserDetailsService;
+import com.ptit.movie.security.jwt.JwtUtil;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

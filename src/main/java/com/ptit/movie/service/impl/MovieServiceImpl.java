@@ -17,6 +17,7 @@ import com.ptit.movie.repository.MovieRepository;
 import com.ptit.movie.repository.specification.MovieSpecification;
 import com.ptit.movie.service.MovieService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -39,7 +40,7 @@ public class MovieServiceImpl implements MovieService {
 
     @Override
     @Transactional(readOnly = true)
-    @org.springframework.cache.annotation.Cacheable(value = "movies", key = "'movies::status::' + (#status != null ? #status : 'ALL') + '::page::' + #pageable.pageNumber + '::size::' + #pageable.pageSize")
+    @Cacheable(value = "movies", key = "'movies::status::' + (#status != null ? #status : 'ALL') + '::page::' + #pageable.pageNumber + '::size::' + #pageable.pageSize")
     public PagedResponse<MovieResponseDTO> getMovies(MovieStatus status, Pageable pageable) {
         Page<Movie> moviePage;
         if (status != null) {
