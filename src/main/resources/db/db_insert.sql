@@ -85,7 +85,7 @@ INSERT INTO users (id, email, phone, password_hash, full_name, date_of_birth, ge
 -- id=13 | email: user13@gmail.com | pass: 123456
 (13, 'user13@gmail.com', '0912345613', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 13', '1995-02-14', 'MALE', 1, NOW()),
 -- id=14 | email: user14@gmail.com | pass: 123456
-(14, 'user14@gmail.com', '0912345614', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 14', '1995-02-14', 'MALE', 1, NOW()),
+(14, 'user14@gmail.com', '0912345614', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Kh��ch Hàng 14', '1995-02-14', 'MALE', 1, NOW()),
 -- id=15 | email: user15@gmail.com | pass: 123456
 (15, 'user15@gmail.com', '0912345615', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 15', '1995-02-14', 'MALE', 1, NOW()),
 -- id=16 | email: user16@gmail.com | pass: 123456
@@ -145,6 +145,13 @@ INSERT INTO user_roles (user_id, role_id) VALUES
 (24, 4)
 ON DUPLICATE KEY UPDATE
 role_id = VALUES(role_id);
+
+-- ============================================================
+-- 5.1 DIRECTORS
+-- ============================================================
+INSERT IGNORE INTO directors (id, full_name, avatar_url) VALUES
+(1, 'Christopher Nolan', 'https://example.com/avatars/nolan.jpg'),
+(2, 'Greta Gerwig', 'https://example.com/avatars/gerwig.jpg');
 
 -- ============================================================
 -- 6. CINEMAS

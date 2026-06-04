@@ -2,7 +2,7 @@ package com.ptit.movie.security.config;
 
 import com.ptit.movie.security.jwt.JwtAccessDeniedHandler;
 import com.ptit.movie.security.jwt.JwtAuthEntryPoint;
-import com.ptit.movie.security.jwt.JwtAuthFilter;
+import com.ptit.movie.filter.JwtAuthFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
