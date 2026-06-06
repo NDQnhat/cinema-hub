@@ -82,7 +82,7 @@ public class BookingServiceImpl implements BookingService {
             bookingDetailRepository.save(item);
         }
 
-        emailService.sendBookingCreatedEmail(booking);
+//        emailService.sendBookingCreatedEmail(booking);
 
         return booking;
     }
