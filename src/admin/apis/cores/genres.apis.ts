@@ -1,14 +1,24 @@
-const fakeGenres = [
-  { id: 1, name: "Hành động", createdAt: "2025-01-01", updatedAt: "2025-01-01" },
-  { id: 2, name: "Hài hước", createdAt: "2025-01-01", updatedAt: "2025-01-01" },
-  { id: 3, name: "Tình cảm", createdAt: "2025-01-01", updatedAt: "2025-01-01" },
-  { id: 4, name: "Kinh dị", createdAt: "2025-01-01", updatedAt: "2025-01-01" },
-  { id: 5, name: "Phiêu lưu", createdAt: "2025-01-01", updatedAt: "2025-01-01" },
-  { id: 6, name: "Khoa học viễn tưởng", createdAt: "2025-01-01", updatedAt: "2025-01-01" },
-  { id: 7, name: "Hoạt hình", createdAt: "2025-01-01", updatedAt: "2025-01-01" },
-  { id: 8, name: "Tài liệu", createdAt: "2025-01-01", updatedAt: "2025-01-01" },
-];
+import { axiosClient } from "./axios-client";
 
 export const GenresApis = {
-  getAlls: async () => ({ genres: fakeGenres }),
+  getAlls: async () => {
+    const res = await axiosClient.get("/admin/genres");
+    return { genres: res.data?.data || [] };
+  },
+  getById: async (id: number | string) => {
+    const res = await axiosClient.get(`/admin/genres/${id}`);
+    return res.data?.data;
+  },
+  create: async (data: { name: string; slug: string }) => {
+    const res = await axiosClient.post("/admin/genres", data);
+    return res.data?.data;
+  },
+  update: async (id: number | string, data: { name: string; slug: string }) => {
+    const res = await axiosClient.put(`/admin/genres/${id}`, data);
+    return res.data?.data;
+  },
+  delete: async (id: number | string) => {
+    const res = await axiosClient.delete(`/admin/genres/${id}`);
+    return res.data?.data;
+  },
 };

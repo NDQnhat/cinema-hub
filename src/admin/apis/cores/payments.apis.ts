@@ -1,23 +1,75 @@
-const fakePayments = [
-  { id: "p1", bookingId: "BK001", amount: 160000, paymentMethod: "VNPAY", status: "COMPLETED", transactionId: "VNPAY-001", paymentTime: "2025-05-10T10:05:00", user: { id: "2", firstName: "Nguyen", lastName: "Van A", email: "nguyenvana@email.com" } },
-  { id: "p2", bookingId: "BK002", amount: 90000, paymentMethod: "MOMO", status: "PENDING", transactionId: "MOMO-001", paymentTime: null, user: { id: "3", firstName: "Tran", lastName: "Thi B", email: "tranthib@email.com" } },
-  { id: "p3", bookingId: "BK003", amount: 270000, paymentMethod: "VNPAY", status: "REFUNDED", transactionId: "VNPAY-003", paymentTime: "2025-05-09T08:10:00", user: { id: "4", firstName: "Le", lastName: "Van C", email: "levanc@email.com" } },
-  { id: "p4", bookingId: "BK001", amount: 160000, paymentMethod: "VNPAY", status: "COMPLETED", transactionId: "VNPAY-004", paymentTime: "2025-05-11T09:00:00", user: { id: "2", firstName: "Nguyen", lastName: "Van A", email: "nguyenvana@email.com" } },
-  { id: "p5", bookingId: "BK002", amount: 90000, paymentMethod: "MOMO", status: "COMPLETED", transactionId: "MOMO-002", paymentTime: "2025-05-12T15:30:00", user: { id: "3", firstName: "Tran", lastName: "Thi B", email: "tranthib@email.com" } },
-];
+import { axiosClient } from "./axios-client";
+
+const adaptPayment = (item: any) => {
+  if (!item) return null;
+  const idStr = String(item.id);
+  const bookingIdStr = String(item.bookingId);
+  return {
+    ...item,
+    id: idStr,
+    bookingId: bookingIdStr,
+    amount: item.amount || 0,
+    paymentMethod: item.provider || item.paymentMethod || "UNKNOWN",
+    status: item.status === "SUCCESS" ? "COMPLETED" : item.status,
+    transactionId: item.transactionCode || item.transactionId || idStr,
+    paymentTime: item.paidAt || item.paymentTime || item.createdAt || null,
+    user: item.user || {
+      id: "1",
+      firstName: "Khách hàng",
+      lastName: "",
+      email: "khachhang@email.com",
+    },
+  };
+};
 
 export const PaymentsApis = {
   getAll: async () => {
-    const sorted = [...fakePayments].sort((a, b) => {
+    const res = await axiosClient.get("/admin/payments");
+    const list = res.data?.data || [];
+    const sorted = list.map(adaptPayment).sort((a: any, b: any) => {
       if (a.status === "PENDING") return -1;
       if (b.status === "PENDING") return 1;
       return 0;
     });
     return sorted;
   },
-  getById: async (id: string) => fakePayments.find(p => p.id === id) || fakePayments[0],
-  getByBookingId: async (bookingId: string) => fakePayments.filter(p => p.bookingId === bookingId),
-  create: async (data: any) => ({ id: "p" + Date.now(), ...data }),
-  update: async (id: string, data: any) => ({ id, ...data }),
-  delete: async (id: string) => ({ success: true }),
+  getById: async (id: string | number) => {
+    const res = await axiosClient.get(`/admin/payments/${id}`);
+    return adaptPayment(res.data?.data);
+  },
+  getByBookingId: async (bookingId: string | number) => {
+    const res = await axiosClient.get(`/admin/payments/booking/${bookingId}`);
+    const list = res.data?.data || [];
+    return list.map(adaptPayment);
+  },
+  create: async (data: any) => {
+    const payload = {
+      bookingId: typeof data.bookingId === "string" ? parseInt(data.bookingId, 10) : data.bookingId,
+      provider: data.paymentMethod || "VNPAY",
+      transactionCode: data.transactionId || ("TXN" + Date.now()),
+      amount: data.amount,
+      status: data.status === "COMPLETED" ? "SUCCESS" : (data.status || "SUCCESS"),
+      paidAt: data.paymentTime || new Date().toISOString(),
+      rawResponse: "{}",
+    };
+    const res = await axiosClient.post("/admin/payments", payload);
+    return adaptPayment(res.data?.data);
+  },
+  update: async (id: string | number, data: any) => {
+    const payload = {
+      bookingId: typeof data.bookingId === "string" ? parseInt(data.bookingId, 10) : data.bookingId,
+      provider: data.paymentMethod || "VNPAY",
+      transactionCode: data.transactionId || id,
+      amount: data.amount,
+      status: data.status === "COMPLETED" ? "SUCCESS" : (data.status || "SUCCESS"),
+      paidAt: data.paymentTime || new Date().toISOString(),
+      rawResponse: "{}",
+    };
+    const res = await axiosClient.put(`/admin/payments/${id}`, payload);
+    return adaptPayment(res.data?.data);
+  },
+  delete: async (id: string | number) => {
+    const res = await axiosClient.delete(`/admin/payments/${id}`);
+    return res.data?.data;
+  },
 };

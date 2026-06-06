@@ -1,15 +1,72 @@
-const fakePromotions = [
-  { id: "pr1", title: "Giảm 20% vé cuối tuần", subtitle: "Áp dụng cho tất cả các suất chiếu", tag: "Khuyến mãi", code: "WKND20", discount: "20%", discountPercent: 20, date: "2025-05-01", endDate: "2025-06-30", description: "Giảm 20% cho tất cả các vé xem phim vào cuối tuần.", imageUrl: "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=800&h=600&fit=crop" },
-  { id: "pr2", title: "Combo đôi chỉ 150k", subtitle: "2 vé + 2 nước + 1 bắp", tag: "Combo", code: "CB150", discount: "150,000đ", discountPercent: 25, date: "2025-05-01", endDate: "2025-07-31", description: "Combo đôi bao gồm 2 vé xem phim, 2 nước và 1 bắp rang.", imageUrl: "https://images.unsplash.com/photo-1515634928627-2a4e0dae3ddf?w=800&h=600&fit=crop" },
-  { id: "pr3", title: "Sinh nhật VIP", subtitle: "Ưu đãi đặc biệt cho ngày sinh nhật", tag: "VIP", code: "BDAY", discount: "50%", discountPercent: 50, date: "2025-06-01", endDate: "2025-08-31", description: "Giảm 50% vé xem phim trong ngày sinh nhật của bạn.", imageUrl: "https://images.unsplash.com/photo-1467810563316-b5476525c0f9?w=800&h=600&fit=crop" },
-  { id: "pr4", title: "Mua 1 tặng 1", subtitle: "Các suất chiếu trước 12h", tag: "Đặc biệt", code: "1+1", discount: "100%", discountPercent: 100, date: "2025-04-01", endDate: "2025-05-15", description: "Mua 1 vé tặng 1 vé cho các suất chiếu trước 12h trưa.", imageUrl: "https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800&h=600&fit=crop" },
-  { id: "pr5", title: "Gia đình vui vẻ", subtitle: "Giảm giá cho nhóm 4 người", tag: "Gia đình", code: "FAM4", discount: "15%", discountPercent: 15, date: "2025-05-15", endDate: "2025-06-15", description: "Giảm 15% cho nhóm 4 người khi mua vé cùng lúc.", imageUrl: "https://images.unsplash.com/photo-1608889175123-8ee0f3a3c7b2?w=800&h=600&fit=crop" },
-  { id: "pr6", title: "Trẻ em - Ưu đãi đặc biệt", subtitle: "Giảm giá cho khán giả nhí", tag: "Trẻ em", code: "KID10", discount: "10%", discountPercent: 10, date: "2025-03-01", endDate: "2025-04-30", description: "Giảm 10% cho khán giả dưới 12 tuổi.", imageUrl: "https://images.unsplash.com/photo-1586892478025-2b5472317f22?w=800&h=600&fit=crop" },
-];
+import { axiosClient } from "./axios-client";
+
+const adaptPromotion = (item: any) => {
+  if (!item) return null;
+  const discountVal = item.discountValue || 0;
+  const isPercent = item.discountType === "PERCENT";
+  const discountStr = isPercent ? `${discountVal}%` : `${discountVal.toLocaleString("vi-VN")}đ`;
+  return {
+    ...item,
+    id: String(item.id),
+    title: item.description || `Khuyến mại ${item.code}`,
+    subtitle: isPercent ? `Giảm giá ${discountStr}` : `Giảm ngay ${discountStr}`,
+    tag: isPercent ? "Phần trăm" : "Cố định",
+    code: item.code,
+    discount: discountStr,
+    discountPercent: isPercent ? discountVal : 0,
+    date: item.startTime ? item.startTime.split("T")[0] : "",
+    endDate: item.endTime ? item.endTime.split("T")[0] : "",
+    description: item.description || "",
+    imageUrl: "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=800&h=600&fit=crop",
+  };
+};
 
 export const PromotionApis = {
-  getPromotions: async (page = 1, limit = 100) => ({ data: fakePromotions, total: fakePromotions.length }),
-  createPromotion: async (data: any) => ({ id: "pr" + Date.now(), ...data }),
-  updatePromotion: async (id: string, data: any) => ({ id, ...data }),
-  deletePromotion: async (id: string) => ({ success: true }),
+  getPromotions: async (page = 1, limit = 100) => {
+    const res = await axiosClient.get("/admin/promotions");
+    const list = res.data?.data || [];
+    const adapted = list.map(adaptPromotion);
+    return {
+      data: adapted,
+      total: adapted.length,
+    };
+  },
+  createPromotion: async (data: any) => {
+    const payload = {
+      code: data.code,
+      description: data.title || data.description || `Khuyến mại ${data.code}`,
+      discountType: "PERCENT",
+      discountValue: typeof data.discountPercent === "string" ? parseInt(data.discountPercent, 10) : (data.discountPercent || 20),
+      minOrderValue: 100000,
+      maxDiscount: 50000,
+      usageLimit: 1000,
+      usedCount: 0,
+      startTime: data.date ? new Date(data.date).toISOString() : new Date().toISOString(),
+      endTime: data.endDate ? new Date(data.endDate).toISOString() : new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
+      isActive: true,
+    };
+    const res = await axiosClient.post("/admin/promotions", payload);
+    return adaptPromotion(res.data?.data);
+  },
+  updatePromotion: async (id: string | number, data: any) => {
+    const payload = {
+      code: data.code,
+      description: data.title || data.description || `Khuyến mại ${data.code}`,
+      discountType: "PERCENT",
+      discountValue: typeof data.discountPercent === "string" ? parseInt(data.discountPercent, 10) : (data.discountPercent || 20),
+      minOrderValue: 100000,
+      maxDiscount: 50000,
+      usageLimit: 1000,
+      usedCount: data.usedCount || 0,
+      startTime: data.date ? new Date(data.date).toISOString() : new Date().toISOString(),
+      endTime: data.endDate ? new Date(data.endDate).toISOString() : new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
+      isActive: data.isActive !== false,
+    };
+    const res = await axiosClient.put(`/admin/promotions/${id}`, payload);
+    return adaptPromotion(res.data?.data);
+  },
+  deletePromotion: async (id: string | number) => {
+    const res = await axiosClient.delete(`/admin/promotions/${id}`);
+    return res.data?.data;
+  },
 };

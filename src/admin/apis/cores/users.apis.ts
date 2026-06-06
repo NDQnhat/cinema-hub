@@ -1,15 +1,67 @@
-const fakeUsers = [
-  { id: "1", firstName: "Admin", lastName: "User", email: "admin@ncc.com", phone: "0123456789", role: "ADMIN", isActive: true, createdAt: "2025-01-01", updatedAt: "2025-01-01" },
-  { id: "2", firstName: "Nguyen", lastName: "Van A", email: "nguyenvana@email.com", phone: "0987654321", role: "USER", isActive: true, createdAt: "2025-02-01", updatedAt: "2025-02-01" },
-  { id: "3", firstName: "Tran", lastName: "Thi B", email: "tranthib@email.com", phone: "0912345678", role: "USER", isActive: false, createdAt: "2025-03-01", updatedAt: "2025-03-01" },
-  { id: "4", firstName: "Le", lastName: "Van C", email: "levanc@email.com", phone: "0909090909", role: "USER", isActive: true, createdAt: "2025-04-01", updatedAt: "2025-04-01" },
-  { id: "5", firstName: "Pham", lastName: "Thi D", email: "phamthid@email.com", phone: "0977777777", role: "USER", isActive: true, createdAt: "2025-04-15", updatedAt: "2025-04-15" },
-];
+import { axiosClient } from "./axios-client";
+
+const adaptUser = (item: any) => {
+  if (!item) return null;
+  return {
+    ...item,
+    id: String(item.id),
+    firstName: item.fullName || "",
+    lastName: "",
+    role: item.roleId === 1 ? "ADMIN" : "USER",
+    isActive: item.isActive,
+  };
+};
 
 export const UserApis = {
-  getAll: async () => fakeUsers,
-  getUserById: async (uid: string) => fakeUsers.find(u => u.id === uid) || fakeUsers[0],
-  banUser: async (uid: string) => ({ success: true }),
-  unbanUser: async (uid: string) => ({ success: true }),
-  deleteUser: async (uid: string) => ({ success: true }),
+  getAll: async () => {
+    const res = await axiosClient.get("/admin/users");
+    const list = res.data?.data || [];
+    return list.map(adaptUser);
+  },
+  getUserById: async (uid: string | number) => {
+    const res = await axiosClient.get(`/admin/users/${uid}`);
+    return adaptUser(res.data?.data);
+  },
+  banUser: async (uid: string | number) => {
+    const res = await axiosClient.put(`/admin/users/${uid}/ban`);
+    return res.data?.data;
+  },
+  unbanUser: async (uid: string | number) => {
+    const res = await axiosClient.put(`/admin/users/${uid}/unban`);
+    return res.data?.data;
+  },
+  deleteUser: async (uid: string | number) => {
+    const res = await axiosClient.delete(`/admin/users/${uid}`);
+    return res.data?.data;
+  },
+  create: async (data: any) => {
+    const payload = {
+      email: data.email,
+      phone: data.phone,
+      password: data.password || "12345678",
+      fullName: data.fullName || `${data.firstName || ""} ${data.lastName || ""}`.trim(),
+      avatarUrl: data.avatarUrl || "https://example.com/avatar.jpg",
+      dateOfBirth: data.dateOfBirth || "2000-01-01",
+      gender: data.gender || "MALE",
+      roleId: data.role === "ADMIN" ? 1 : 2,
+      isActive: data.isActive !== false,
+    };
+    const res = await axiosClient.post("/admin/users", payload);
+    return adaptUser(res.data?.data);
+  },
+  update: async (uid: string | number, data: any) => {
+    const payload = {
+      email: data.email,
+      phone: data.phone,
+      password: data.password || "newpassword",
+      fullName: data.fullName || `${data.firstName || ""} ${data.lastName || ""}`.trim(),
+      avatarUrl: data.avatarUrl || "https://example.com/avatar.jpg",
+      dateOfBirth: data.dateOfBirth || "2000-01-01",
+      gender: data.gender || "MALE",
+      roleId: data.role === "ADMIN" ? 1 : 2,
+      isActive: data.isActive !== false,
+    };
+    const res = await axiosClient.put(`/admin/users/${uid}`, payload);
+    return adaptUser(res.data?.data);
+  },
 };
