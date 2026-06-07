@@ -5,6 +5,7 @@ import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.RoomResponse;
 import com.ptit.movie.service.RoomService;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,7 +33,7 @@ public class AdminScreenController extends BaseAdminController {
     }
 
     @PostMapping("/screens")
-    public ResponseEntity<ApiResponse<RoomResponse>> createScreen(@RequestBody RoomRequest request) {
+    public ResponseEntity<ApiResponse<RoomResponse>> createScreen(@Valid @RequestBody RoomRequest request) {
         RoomResponse response = roomService.createRoom(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response, "Created successfully"));
     }
@@ -40,7 +41,7 @@ public class AdminScreenController extends BaseAdminController {
     @PutMapping("/screens/{id}")
     public ResponseEntity<ApiResponse<RoomResponse>> updateScreen(
             @PathVariable Long id,
-            @RequestBody RoomRequest request) {
+            @Valid @RequestBody RoomRequest request) {
         RoomResponse response = roomService.updateRoom(id, request);
         return ResponseEntity.ok(ApiResponse.success(response, "Updated successfully"));
     }

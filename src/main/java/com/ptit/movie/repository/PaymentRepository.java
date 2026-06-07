@@ -2,8 +2,11 @@ package com.ptit.movie.repository;
 
 import com.ptit.movie.entity.Payment;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -11,4 +14,13 @@ import java.util.Optional;
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
     Optional<Payment> findByTransactionCode(String transactionCode);
     List<Payment> findByBookingId(Long bookingId);
+
+    @Query(value = "SELECT DATE(p.paid_at) AS `date`, COALESCE(SUM(p.amount), 0) AS revenue " +
+            "FROM payments p " +
+            "WHERE p.status = :status AND p.paid_at >= :from AND p.paid_at < :to " +
+            "GROUP BY DATE(p.paid_at) ORDER BY DATE(p.paid_at)", nativeQuery = true)
+    List<Object[]> findRevenueGroupedByDate(
+            @Param("status") String status,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
 }
