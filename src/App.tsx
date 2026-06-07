@@ -6,6 +6,7 @@ import { MainLayout } from './layout/MainLayout'
 import NotFoundPage from './components/NotFoundPage'
 import Forbidden403 from './components/Forbidden403'
 import AdminDashboard from './admin/Dashboard'
+import LoginPage from './admin/pages/LoginPage'
 
 export default function App() {
   return (
@@ -16,6 +17,9 @@ export default function App() {
         {/* 403 Access denied */}
         <Route path="/403" element={<Forbidden403 />} />
       </Route>
+
+      {/* Login Page */}
+      <Route path="/login" element={<LoginPage />} />
 
       <Route path="/admin/*" element={
         <ProtectedRoute requireAdmin={true}>

@@ -12,7 +12,7 @@ const adaptMovie = (item: any) => {
 };
 
 export const MoviesApis = {
-  getAll: async (page: number = 1) => {
+  getAll: async (page: number = 1) => { 
     const res = await axiosClient.get("/admin/movies", {
       params: {
         page: page - 1,

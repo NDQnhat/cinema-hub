@@ -5,7 +5,7 @@ import { AdminApis } from "../apis";
 
 type BookingStatus = "CONFIRMED" | "CHECKED_IN" | "CANCELED" | "PENDING";
 
-interface Booking {
+export interface Booking {
     id: string;
     userId: string;
     showtimeId: string;

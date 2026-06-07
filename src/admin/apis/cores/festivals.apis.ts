@@ -12,7 +12,7 @@ const adaptFestival = (item: any) => {
 };
 
 export const FestivalApis = {
-  getFestivals: async (page = 1, limit = 100) => {
+  getFestivals: async (_page = 1, _limit = 100) => {
     const res = await axiosClient.get("/admin/festivals");
     const list = res.data?.data || [];
     const adapted = list.map(adaptFestival);

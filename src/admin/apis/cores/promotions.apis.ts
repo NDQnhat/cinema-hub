@@ -22,7 +22,7 @@ const adaptPromotion = (item: any) => {
 };
 
 export const PromotionApis = {
-  getPromotions: async (page = 1, limit = 100) => {
+  getPromotions: async (_page = 1, _limit = 100) => {
     const res = await axiosClient.get("/admin/promotions");
     const list = res.data?.data || [];
     const adapted = list.map(adaptPromotion);

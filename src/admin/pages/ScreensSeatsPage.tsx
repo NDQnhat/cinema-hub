@@ -1,7 +1,9 @@
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Plus, Edit, Trash2, Search, ChevronDown, ChevronRight } from 'lucide-react';
 import ScreenModal from '../../components/ScreenModal';
+import { AdminApis } from '../apis';
+
 interface Theater {
     id: number;
     name: string;
@@ -16,30 +18,44 @@ interface Screen {
     seats: number;
 }
 
-const initialTheaters: Theater[] = [
-    { id: 1, name: 'NCC Hà Nội', address: '123 Phố Huế, Hai Bà Trưng, Hà Nội', screens: 8, phone: '024 1234 5678' },
-    { id: 2, name: 'NCC Hồ Chí Minh', address: '456 Nguyễn Huệ, Q1, TP.HCM', screens: 10, phone: '028 1234 5678' },
-    { id: 3, name: 'NCC Đà Nẵng', address: '789 Trần Phú, Hải Châu, Đà Nẵng', screens: 6, phone: '0236 1234 567' }
-];
-
-// Generate screens for each theater based on its 'screens' property, each with 15x11=165 seats
-const initialScreens: Screen[] = initialTheaters.flatMap(theater =>
-    Array.from({ length: theater.screens }, (_, i) => ({
-        id: Number(`${theater.id}${i+1}`),
-        theaterId: theater.id,
-        name: `Phòng ${i + 1}`,
-        seats: 165
-    }))
-);
-
 const ScreensSeatsPage = () => {
-    const [theaters] = useState<Theater[]>(initialTheaters);
-    const [screens, setScreens] = useState<Screen[]>(initialScreens);
+    const [theaters, setTheaters] = useState<Theater[]>([]);
+    const [screens, setScreens] = useState<Screen[]>([]);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
     const [modalValue, setModalValue] = useState({ name: '', theaterId: '' });
     const [search, setSearch] = useState('');
-    const [expanded, setExpanded] = useState<number[]>((theaters as Theater[]).map((t: Theater) => t.id));
+    const [expanded, setExpanded] = useState<number[]>([]);
+
+    const fetchData = async () => {
+        try {
+            const theaterData = await AdminApis.theaters.getAll();
+            const screenData = await AdminApis.screens.getAll();
+            
+            const loadedTheaters = theaterData.map((t: any) => ({
+                id: Number(t.id),
+                name: t.name,
+                address: t.address,
+                screens: t.roomCount || 0,
+                phone: t.phone
+            }));
+            setTheaters(loadedTheaters);
+            setExpanded(loadedTheaters.map((t: any) => t.id));
+
+            setScreens(screenData.map((s: any) => ({
+                id: Number(s.id),
+                theaterId: Number(s.cinemaId),
+                name: s.name,
+                seats: s.capacity || 0
+            })));
+        } catch (err) {
+            console.error('Lỗi khi tải dữ liệu rạp/phòng:', err);
+        }
+    };
+
+    useEffect(() => {
+        fetchData();
+    }, []);
 
     const handleToggleExpand = (theaterId: number) => {
         setExpanded((expanded: number[]) =>
@@ -61,31 +77,41 @@ const ScreensSeatsPage = () => {
         setIsModalOpen(true);
     };
 
-    const handleDeleteScreen = (id: number) => {
+    const handleDeleteScreen = async (id: number) => {
         if (window.confirm('Bạn có chắc chắn muốn xóa phòng này?')) {
-            setScreens(screens.filter(screen => screen.id !== id));
+            try {
+                await AdminApis.screens.delete(id);
+                setScreens(screens.filter(screen => screen.id !== id));
+            } catch (err) {
+                console.error('Lỗi khi xóa phòng chiếu:', err);
+                alert('Không thể xóa phòng chiếu. Vui lòng kiểm tra lại!');
+            }
         }
     };
 
-    const handleModalConfirm = () => {
+    const handleModalConfirm = async () => {
         if (!modalValue.name.trim() || !modalValue.theaterId.trim()) return;
-        if (editId !== null) {
-            setScreens(screens.map(screen =>
-                screen.id === editId
-                    ? { ...screen, name: modalValue.name, theaterId: Number(modalValue.theaterId) }
-                    : screen
-            ));
-        } else {
-            setScreens([
-                ...screens,
-                {
-                    id: Date.now(),
-                    name: modalValue.name,
-                    seats: 165,
-                    theaterId: Number(modalValue.theaterId)
-                }
-            ]);
+        
+        const payload = {
+            cinemaId: Number(modalValue.theaterId),
+            name: modalValue.name,
+            roomType: '2D' as any, // default room type
+            capacity: 165, // default capacity
+            isActive: true
+        };
+
+        try {
+            if (editId !== null) {
+                await AdminApis.screens.update(editId, payload);
+            } else {
+                await AdminApis.screens.create(payload);
+            }
+            await fetchData();
+        } catch (err) {
+            console.error('Lỗi khi lưu phòng chiếu:', err);
+            alert('Không thể lưu phòng chiếu. Vui lòng kiểm tra lại!');
         }
+
         setIsModalOpen(false);
         setModalValue({ name: '', theaterId: '' });
         setEditId(null);
@@ -146,7 +172,7 @@ const ScreensSeatsPage = () => {
                                                 <div className="flex items-start justify-between mb-4">
                                                     <div>
                                                         <h4 className="text-white font-semibold text-lg mb-1">{screen.name}</h4>
-                                                        <p className="text-gray-400 text-sm">Số ghế: 165</p>
+                                                        <p className="text-gray-400 text-sm">Số ghế: {screen.seats}</p>
                                                     </div>
                                                     <div className="flex gap-2">
                                                         <button

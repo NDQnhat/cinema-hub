@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Plus, Search, Edit, Trash2, MapPin } from 'lucide-react';
 import TheaterModal from '../../components/TheaterModal';
+import { AdminApis } from '../apis';
 
 interface Theater {
     id: number;
@@ -11,17 +12,33 @@ interface Theater {
 }
 
 const TheatersPage = () => {
-    const [theaters, setTheaters] = useState<Theater[]>([
-        { id: 1, name: 'NCC Hà Nội', address: '123 Phố Huế, Hai Bà Trưng, Hà Nội', screens: 8, phone: '024 1234 5678' },
-        { id: 2, name: 'NCC Hồ Chí Minh', address: '456 Nguyễn Huệ, Q1, TP.HCM', screens: 10, phone: '028 1234 5678' },
-        { id: 3, name: 'NCC Đà Nẵng', address: '789 Trần Phú, Hải Châu, Đà Nẵng', screens: 6, phone: '0236 1234 567' }
-    ]);
+    const [theaters, setTheaters] = useState<Theater[]>([]);
+    const [search, setSearch] = useState('');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
     const [modalValue, setModalValue] = useState({ name: '', address: '', screens: '', phone: '' });
 
+    const fetchTheaters = async () => {
+        try {
+            const data = await AdminApis.theaters.getAll();
+            setTheaters(data.map((t: any) => ({
+                id: t.id,
+                name: t.name,
+                address: t.address,
+                screens: t.roomCount || 0,
+                phone: t.phone
+            })));
+        } catch (err) {
+            console.error('Lỗi khi tải danh sách rạp:', err);
+        }
+    };
+
+    useEffect(() => {
+        fetchTheaters();
+    }, []);
+
     const handleAddTheater = () => {
-        setModalValue({ name: '', address: '', screens: '', phone: '' });
+        setModalValue({ name: '', address: '', screens: '0', phone: '' });
         setEditId(null);
         setIsModalOpen(true);
     };
@@ -37,29 +54,44 @@ const TheatersPage = () => {
         setIsModalOpen(true);
     };
 
-    const handleDeleteTheater = (id: number) => {
+    const handleDeleteTheater = async (id: number) => {
         if (window.confirm('Bạn có chắc chắn muốn xóa rạp này?')) {
-            setTheaters(theaters.filter(theater => theater.id !== id));
+            try {
+                await AdminApis.theaters.delete(id);
+                setTheaters(theaters.filter(theater => theater.id !== id));
+            } catch (err) {
+                console.error('Lỗi khi xóa rạp:', err);
+                alert('Không thể xóa rạp này. Vui lòng kiểm tra lại!');
+            }
         }
     };
 
-    const handleModalConfirm = () => {
-        if (!modalValue.name.trim() || !modalValue.address.trim() || !modalValue.screens.trim() || !modalValue.phone.trim()) return;
-        if (editId !== null) {
-            setTheaters(theaters.map(theater => theater.id === editId ? {
-                ...theater,
-                ...modalValue,
-                screens: Number(modalValue.screens)
-            } : theater));
-        } else {
-            setTheaters([...theaters, {
-                id: Date.now(),
-                name: modalValue.name,
-                address: modalValue.address,
-                screens: Number(modalValue.screens),
-                phone: modalValue.phone
-            }]);
+    const handleModalConfirm = async () => {
+        if (!modalValue.name.trim() || !modalValue.address.trim() || !modalValue.phone.trim()) return;
+        
+        const payload = {
+            name: modalValue.name,
+            address: modalValue.address,
+            city: 'Hanoi', // default city
+            phone: modalValue.phone,
+            parkingInfo: 'Basement parking',
+            latitude: 21.0278,
+            longitude: 105.8342,
+            isActive: true
+        };
+
+        try {
+            if (editId !== null) {
+                await AdminApis.theaters.update(editId, payload);
+            } else {
+                await AdminApis.theaters.create(payload);
+            }
+            await fetchTheaters();
+        } catch (err) {
+            console.error('Lỗi khi lưu rạp:', err);
+            alert('Không thể lưu rạp. Vui lòng kiểm tra lại!');
         }
+
         setIsModalOpen(false);
         setModalValue({ name: '', address: '', screens: '', phone: '' });
         setEditId(null);
@@ -74,6 +106,12 @@ const TheatersPage = () => {
     const handleModalChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         setModalValue({ ...modalValue, [e.target.name]: e.target.value });
     };
+
+    const filteredTheaters = theaters.filter(t => 
+        t.name.toLowerCase().includes(search.toLowerCase()) || 
+        t.address.toLowerCase().includes(search.toLowerCase())
+    );
+
     return (
         <div className="space-y-6">
             <div className="flex justify-between items-center">
@@ -82,6 +120,8 @@ const TheatersPage = () => {
                     <input
                         type="text"
                         placeholder="Tìm kiếm rạp..."
+                        value={search}
+                        onChange={e => setSearch(e.target.value)}
                         className="w-full bg-dark-300 border border-dark-100 rounded-lg pl-10 pr-4 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-primary"
                     />
                 </div>
@@ -95,7 +135,7 @@ const TheatersPage = () => {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {theaters.map((theater) => (
+                {filteredTheaters.map((theater) => (
                     <div key={theater.id} className="bg-dark-300 border border-dark-100 rounded-lg p-6 hover:border-primary/50 transition-all">
                         <div className="flex items-start justify-between mb-4">
                             <div className="flex items-start gap-4">

@@ -9,3 +9,11 @@ export interface PriceTicketRequestDTO {
   hallType: HallType;
   surchargeAmount: number;
 }
+
+export interface PriceConfigFormData {
+  dayType: DayType;
+  timeSlot: TimeSlot;
+  seatTypeId: number | null;
+  hallType: HallType;
+  surchargeAmount: number;
+}

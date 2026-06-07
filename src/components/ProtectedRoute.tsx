@@ -13,7 +13,7 @@ export default function ProtectedRoute({ children, requireAdmin }: PropsType) {
     const location = useLocation()
     const isAuthed = !!localStorage.getItem("authToken");
     if (!isAuthed) {
-        return <Navigate to="/403" replace state={{ from: location }} />
+        return <Navigate to="/login" replace state={{ from: location }} />
     }
     if (requireAdmin && JSON.parse(localStorage.getItem("currentRole") || '"USER"') == "USER") {
         return (

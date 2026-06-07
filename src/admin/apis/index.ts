@@ -3,13 +3,29 @@ import { UserApis } from "./cores/users.apis";
 import { MoviesApis } from "./cores/movies.apis";
 import { BookingApis } from "./cores/bookings.apis";
 import { PaymentsApis } from "./cores/payments.apis";
-import { TMDBSearchApis } from "./cores/tmdb-search.apis";
+import { FestivalApis } from "./cores/festivals.apis";
+import { NewsApis } from "./cores/news.apis";
+import { PromotionApis } from "./cores/promotions.apis";
+import { CinemaApis, TheaterApis } from "./cores/cinemas.apis";
+import { ScreenApis } from "./cores/screens.apis";
+import { ScreenSeatApis } from "./cores/screen-seats.apis";
+import { PriceTicketApis } from "./cores/price-tickets.apis";
+import { AuthApis } from "./cores/auth.apis";
 
 export const AdminApis = {
+    auth: AuthApis,
     user: UserApis,
     genres: GenresApis,
     movies: MoviesApis,
     bookings: BookingApis,
     payments: PaymentsApis,
-    tmdbSearch: TMDBSearchApis,
-}
+    festivals: FestivalApis,
+    news: NewsApis,
+    promotions: PromotionApis,
+    cinemas: CinemaApis,
+    theaters: TheaterApis,
+    screens: ScreenApis,
+    screenSeats: ScreenSeatApis,
+    priceTickets: PriceTicketApis,
+};
+

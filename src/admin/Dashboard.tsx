@@ -16,6 +16,7 @@ import DevelopingPage from './pages/DevelopingPage';
 import UsersPage from './pages/UsersPage';
 import PromotionPage from './pages/PromotionPage';
 import ScreensSeatsPage from './pages/ScreensSeatsPage';
+import SeatsPage from './pages/SeatsPage';
 import BookingPage from './pages/BookingPage';
 import PaymentPage from './pages/PaymentPage';
 import ShowtimesPage from './pages/ShowtimesPage';
@@ -123,6 +124,7 @@ const AdminDashboard = () => {
             case 'genres': return <GenresPage />;
             case 'theaters': return <TheatersPage />;
             case 'screens': return <ScreensSeatsPage />;
+            case 'seats': return <SeatsPage />;
             case 'users': return <UsersPage />
             case 'promotions': return <PromotionPage />
             case 'bookings': return <BookingPage />

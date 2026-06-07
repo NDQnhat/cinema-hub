@@ -13,16 +13,7 @@ import {
 import type { Showtime } from "../../types/models";
 import { createPortal } from "react-dom";
 import { ShowtimeApis } from "../apis/cores/movies.apis";
-
-interface TMDBMovie {
-  id: number;
-  title: string;
-  poster_path: string;
-  backdrop_path: string;
-  vote_average: number;
-  release_date: string;
-  overview: string;
-}
+import { AdminApis } from "../apis";
 
 interface MovieOption {
   id: string;
@@ -246,64 +237,22 @@ const ShowtimesPage = () => {
     showtimesPerMovie: 3, // Số suất chiếu mỗi phim
   });
 
-  // Fetch movies from TMDB API (same as homepage)
+  // Fetch movies from local database
   useEffect(() => {
     const fetchMovies = async () => {
       setIsLoadingMovies(true);
       try {
-        const apiKey = import.meta.env.VITE_TMDB_API_KEY;
-        if (!apiKey) {
-          console.error("TMDB API key not found");
-          setMovies([]);
-          setIsLoadingMovies(false);
-          return;
-        }
-
-        // Fetch both now playing and upcoming movies
-        const [nowPlayingResponse, upcomingResponse] = await Promise.all([
-          fetch(
-            `https://api.themoviedb.org/3/movie/now_playing?api_key=${apiKey}&language=vi-VN&region=VN`
-          ),
-          fetch(
-            `https://api.themoviedb.org/3/movie/upcoming?api_key=${apiKey}&language=vi-VN&region=VN`
-          ),
-        ]);
-
-        const nowPlayingData = await nowPlayingResponse.json();
-        const upcomingData = await upcomingResponse.json();
-
-        // Combine and transform movies
-        const allMovies = [
-          ...(nowPlayingData.results || []),
-          ...(upcomingData.results || []),
-        ];
-
-        // Remove duplicates by id and transform to our format
-        const uniqueMovies = allMovies.reduce(
-          (acc: TMDBMovie[], movie: TMDBMovie) => {
-            if (!acc.find((m) => m.id === movie.id)) {
-              acc.push(movie);
-            }
-            return acc;
-          },
-          []
-        );
-
-        // Transform to MovieOption format
-        const transformedMovies: MovieOption[] = uniqueMovies.map(
-          (movie: TMDBMovie) => ({
-            id: String(movie.id),
-            title: movie.title,
-            releaseDate: movie.release_date,
-          })
-        );
-
+        const data = await AdminApis.movies.search("");
+        const transformedMovies: MovieOption[] = (data.movies || []).map((m: any) => ({
+          id: String(m.id),
+          title: m.title,
+          releaseDate: m.releaseDate,
+        }));
         // Sort by title
         transformedMovies.sort((a, b) => a.title.localeCompare(b.title));
-
         setMovies(transformedMovies);
       } catch (error) {
-        console.error("Error fetching movies from TMDB:", error);
+        console.error("Error fetching local movies:", error);
         setMovies([]);
       } finally {
         setIsLoadingMovies(false);
@@ -412,9 +361,12 @@ const ShowtimesPage = () => {
   useEffect(() => {
     const fetchScreenrooms = async () => {
       try {
-        const response = await fetch("/api/screenrooms");
-        const data = await response.json();
-        setScreenroomsFromApi(data || []);
+        const data = await AdminApis.screens.getAll();
+        setScreenroomsFromApi((data || []).map((s: any) => ({
+          id: String(s.id),
+          name: s.name,
+          theaterId: String(s.cinemaId)
+        })));
       } catch (error) {
         console.error("Error fetching screenrooms:", error);
       }
