@@ -11,8 +11,10 @@ import { ScreenApis } from "./cores/screens.apis";
 import { ScreenSeatApis } from "./cores/screen-seats.apis";
 import { PriceTicketApis } from "./cores/price-tickets.apis";
 import { AuthApis } from "./cores/auth.apis";
+import { DashboardApis } from "./cores/dashboard.apis";
 
 export const AdminApis = {
+    dashboard: DashboardApis,
     auth: AuthApis,
     user: UserApis,
     genres: GenresApis,
@@ -28,4 +30,3 @@ export const AdminApis = {
     screenSeats: ScreenSeatApis,
     priceTickets: PriceTicketApis,
 };
-

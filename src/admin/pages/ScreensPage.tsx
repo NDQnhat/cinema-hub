@@ -8,6 +8,14 @@ interface Screen {
     seats: number;
 }
 
+const emptyModalValue = {
+    name: '',
+    theaterId: '',
+    roomType: '2D' as const,
+    capacity: '165',
+    isActive: true
+};
+
 const ScreensPage = () => {
     const [screens, setScreens] = useState<Screen[]>([
         { id: 1, name: 'Screen 1', seats: 100 },
@@ -16,10 +24,10 @@ const ScreensPage = () => {
     ]);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
-    const [modalValue, setModalValue] = useState({ name: '', theaterId: '' });
+    const [modalValue, setModalValue] = useState(emptyModalValue);
 
     const handleAddScreen = () => {
-        setModalValue({ name: '', theaterId: '' });
+        setModalValue(emptyModalValue);
         setEditId(null);
         setIsModalOpen(true);
     };
@@ -27,7 +35,7 @@ const ScreensPage = () => {
     const handleEditScreen = (id: number) => {
         const screen = screens.find(s => s.id === id);
         if (screen) {
-            setModalValue({ name: screen.name, theaterId: '' });
+            setModalValue({ ...emptyModalValue, name: screen.name, capacity: String(screen.seats || 165) });
             setEditId(id);
             setIsModalOpen(true);
         }
@@ -54,18 +62,22 @@ const ScreensPage = () => {
             }]);
         }
         setIsModalOpen(false);
-        setModalValue({ name: '', theaterId: '' });
+        setModalValue(emptyModalValue);
         setEditId(null);
     };
 
     const handleModalClose = () => {
         setIsModalOpen(false);
-        setModalValue({ name: '', theaterId: '' });
+        setModalValue(emptyModalValue);
         setEditId(null);
     };
 
     const handleModalChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-        setModalValue({ ...modalValue, [e.target.name]: e.target.value });
+        const { name, value, type } = e.target;
+        setModalValue({
+            ...modalValue,
+            [name]: type === 'checkbox' ? (e.target as HTMLInputElement).checked : value
+        });
     };
 
     return (

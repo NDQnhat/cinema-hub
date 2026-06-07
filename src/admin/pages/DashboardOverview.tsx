@@ -7,66 +7,43 @@ interface DashboardData {
   ticketsSold: number;
   nowPlayingCount: number;
   totalUsers: number;
-  weeklyRevenue: number[];
-  topMovies: { name: string; tickets: number; revenue: string }[];
+  weeklyRevenue: { date: string; revenue: number }[];
+  topMovies: { name: string; tickets: number; revenue: number }[];
 }
 
 const formatCurrency = (value: number) => `${value.toLocaleString('vi-VN')}đ`;
-
-const getDateKey = (date: Date) => date.toISOString().slice(0, 10);
-
-const getPaymentDate = (payment: any) =>
-  payment.paymentTime || payment.createdAt || payment.created_at || payment.updatedAt || payment.updated_at || '';
 
 const DashboardOverview = () => {
   const [data, setData] = useState<DashboardData | null>(null);
 
   useEffect(() => {
     const load = async () => {
-      const [moviesRes, users, bookings, payments] = await Promise.all([
+      const [moviesRes, users, bookings, revenue7Days, topMovies] = await Promise.all([
         AdminApis.movies.getAll(1),
         AdminApis.user.getAll(),
         AdminApis.bookings.getAll(),
-        AdminApis.payments.getAll(),
+        AdminApis.dashboard.getRevenueLast7Days(),
+        AdminApis.dashboard.getTopMovies(5),
       ]);
 
       const nowPlaying = moviesRes.movies.filter((movie: any) => movie.status === 'NOW_SHOWING').length;
-      const completedPayments = payments.filter((payment: any) => payment.status === 'COMPLETED');
-      const totalRevenue = completedPayments.reduce((sum: number, payment: any) => sum + (payment.amount || 0), 0);
-      const confirmedBookings = bookings.filter((booking: any) => booking.status === 'CONFIRMED');
-
-      const revenueByDate = new Map<string, number>();
-      const today = new Date();
-      const weekDates = Array.from({ length: 7 }, (_, index) => {
-        const date = new Date(today);
-        date.setDate(today.getDate() - (6 - index));
-        return getDateKey(date);
-      });
-
-      completedPayments.forEach((payment: any) => {
-        const rawDate = getPaymentDate(payment);
-        if (!rawDate) return;
-        const key = getDateKey(new Date(rawDate));
-        revenueByDate.set(key, (revenueByDate.get(key) || 0) + (payment.amount || 0));
-      });
-
-      const movieTicketCount: Record<string, { name: string; tickets: number }> = {};
-      confirmedBookings.forEach((booking: any) => {
-        const title = booking.movie?.title || booking.movieTitle || 'Không rõ phim';
-        if (!movieTicketCount[title]) movieTicketCount[title] = { name: title, tickets: 0 };
-        movieTicketCount[title].tickets += booking.totalSeats || booking.seatCount || 0;
-      });
+      const paidBookings = bookings.filter((booking: any) => booking.status === 'PAID' || booking.status === 'CONFIRMED');
+      const normalizedRevenue = revenue7Days.map((item: any) => ({
+        date: item.date,
+        revenue: Number(item.revenue || 0),
+      }));
 
       setData({
-        totalRevenue,
-        ticketsSold: confirmedBookings.length,
+        totalRevenue: normalizedRevenue.reduce((sum, item) => sum + item.revenue, 0),
+        ticketsSold: topMovies.reduce((sum, movie: any) => sum + Number(movie.ticketCount || 0), 0) || paidBookings.length,
         nowPlayingCount: nowPlaying,
         totalUsers: users.length,
-        weeklyRevenue: weekDates.map((date) => revenueByDate.get(date) || 0),
-        topMovies: Object.values(movieTicketCount)
-          .sort((a, b) => b.tickets - a.tickets)
-          .slice(0, 4)
-          .map((movie) => ({ ...movie, revenue: formatCurrency(movie.tickets * 75000) })),
+        weeklyRevenue: normalizedRevenue,
+        topMovies: topMovies.map((movie: any) => ({
+          name: movie.title || 'Không rõ phim',
+          tickets: Number(movie.ticketCount || 0),
+          revenue: Number(movie.revenue || 0),
+        })),
       });
     };
 
@@ -108,15 +85,16 @@ const DashboardOverview = () => {
         <div className="bg-dark-300 border border-dark-100 rounded-lg p-6">
           <h3 className="text-lg font-semibold mb-4 flex items-center text-white">
             <TrendingUp className="mr-2 text-primary" size={20} />
-            Doanh thu 7 ngày qua
+            Doanh thu 7 ngày gần nhất
           </h3>
           <div className="h-64 flex items-end justify-around gap-2">
-            {data.weeklyRevenue.map((value, index) => {
-              const maxValue = Math.max(...data.weeklyRevenue, 1);
+            {data.weeklyRevenue.map((item) => {
+              const maxValue = Math.max(...data.weeklyRevenue.map((point) => point.revenue), 1);
+              const value = item.revenue;
               const heightPct = value > 0 ? Math.max((value / maxValue) * 85, 6) : 2;
               return (
                 <div
-                  key={index}
+                  key={item.date}
                   className="flex-1 bg-red-500 hover:bg-red-600 transition-all rounded-t-lg relative"
                   style={{ height: `${heightPct}%` }}
                 >
@@ -128,8 +106,8 @@ const DashboardOverview = () => {
             })}
           </div>
           <div className="flex justify-around mt-4 text-xs text-gray-200">
-            {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((day) => (
-              <span key={day}>{day}</span>
+            {data.weeklyRevenue.map((item) => (
+              <span key={item.date}>{new Date(item.date).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}</span>
             ))}
           </div>
         </div>
@@ -156,7 +134,7 @@ const DashboardOverview = () => {
                       <p className="text-gray-400 text-sm">{movie.tickets} vé</p>
                     </div>
                   </div>
-                  <span className="text-emerald-400 font-semibold">{movie.revenue}</span>
+                  <span className="text-emerald-400 font-semibold">{formatCurrency(movie.revenue)}</span>
                 </div>
               ))}
             </div>

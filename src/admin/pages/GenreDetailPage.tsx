@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { Search, Eye, ChevronLeft, CheckCircle, Clock, X } from 'lucide-react';
+import { Search, ChevronLeft, CheckCircle, Clock, X } from 'lucide-react';
 import { AdminApis } from '../apis';
 import { message } from 'antd';
 
@@ -40,7 +40,7 @@ const GenreDetailPage = () => {
     const { genreId } = useParams<{ genreId: string }>();
     const navigate = useNavigate();
     const location = useLocation();
-    const [genre, setGenre] = useState<Genre | null>(location.state?.genre || null);
+    const genre = (location.state?.genre || null) as Genre | null;
     const [movies, setMovies] = useState<MovieTableData[]>([]);
     const [filteredMovies, setFilteredMovies] = useState<MovieTableData[]>([]);
     const [loading, setLoading] = useState(true);

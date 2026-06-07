@@ -1,5 +1,14 @@
 import React, { useCallback } from 'react'
-// import type { Movie } from '../models/movie.model'
+
+interface Movie {
+    id: string;
+    title: string;
+    image: string;
+    releaseDate: string;
+    author?: string;
+    duration?: number;
+    rating?: number;
+}
 
 interface MovieCardProps {
     movie: Movie & { genre?: string }

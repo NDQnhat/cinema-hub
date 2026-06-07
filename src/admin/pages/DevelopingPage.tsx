@@ -1,5 +1,3 @@
-import React from 'react';
-
 const DevelopingPage = () => {
     return (
         <div className="flex items-center justify-center h-96">

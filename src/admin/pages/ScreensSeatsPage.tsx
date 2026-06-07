@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { Plus, Edit, Trash2, Search, ChevronDown, ChevronRight } from 'lucide-react';
 import ScreenModal from '../../components/ScreenModal';
 import { AdminApis } from '../apis';
+import type { RoomType } from '../../types/enum_type/RoomType';
 
 interface Theater {
     id: number;
@@ -16,14 +17,24 @@ interface Screen {
     theaterId: number;
     name: string;
     seats: number;
+    roomType: RoomType;
+    isActive: boolean;
 }
+
+const emptyModalValue = {
+    name: '',
+    theaterId: '',
+    roomType: '2D' as RoomType,
+    capacity: '165',
+    isActive: true
+};
 
 const ScreensSeatsPage = () => {
     const [theaters, setTheaters] = useState<Theater[]>([]);
     const [screens, setScreens] = useState<Screen[]>([]);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
-    const [modalValue, setModalValue] = useState({ name: '', theaterId: '' });
+    const [modalValue, setModalValue] = useState(emptyModalValue);
     const [search, setSearch] = useState('');
     const [expanded, setExpanded] = useState<number[]>([]);
 
@@ -46,7 +57,9 @@ const ScreensSeatsPage = () => {
                 id: Number(s.id),
                 theaterId: Number(s.cinemaId),
                 name: s.name,
-                seats: s.capacity || 0
+                seats: s.capacity || 0,
+                roomType: s.roomType || '2D',
+                isActive: s.isActive ?? true
             })));
         } catch (err) {
             console.error('Lỗi khi tải dữ liệu rạp/phòng:', err);
@@ -66,13 +79,19 @@ const ScreensSeatsPage = () => {
     };
 
     const handleAddScreen = (theaterId: number) => {
-        setModalValue({ name: '', theaterId: String(theaterId) });
+        setModalValue({ ...emptyModalValue, theaterId: String(theaterId) });
         setEditId(null);
         setIsModalOpen(true);
     };
 
     const handleEditScreen = (screen: Screen) => {
-        setModalValue({ name: screen.name, theaterId: String(screen.theaterId) });
+        setModalValue({
+            name: screen.name,
+            theaterId: String(screen.theaterId),
+            roomType: screen.roomType,
+            capacity: String(screen.seats || 1),
+            isActive: screen.isActive
+        });
         setEditId(screen.id);
         setIsModalOpen(true);
     };
@@ -90,14 +109,14 @@ const ScreensSeatsPage = () => {
     };
 
     const handleModalConfirm = async () => {
-        if (!modalValue.name.trim() || !modalValue.theaterId.trim()) return;
+        if (!modalValue.name.trim() || !modalValue.theaterId.trim() || !modalValue.capacity.trim()) return;
         
         const payload = {
             cinemaId: Number(modalValue.theaterId),
             name: modalValue.name,
-            roomType: '2D' as any, // default room type
-            capacity: 165, // default capacity
-            isActive: true
+            roomType: modalValue.roomType,
+            capacity: Number(modalValue.capacity),
+            isActive: modalValue.isActive
         };
 
         try {
@@ -113,18 +132,22 @@ const ScreensSeatsPage = () => {
         }
 
         setIsModalOpen(false);
-        setModalValue({ name: '', theaterId: '' });
+        setModalValue(emptyModalValue);
         setEditId(null);
     };
 
     const handleModalClose = () => {
         setIsModalOpen(false);
-        setModalValue({ name: '', theaterId: '' });
+        setModalValue(emptyModalValue);
         setEditId(null);
     };
 
     const handleModalChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-        setModalValue({ ...modalValue, [e.target.name]: e.target.value });
+        const { name, value, type } = e.target;
+        setModalValue({
+            ...modalValue,
+            [name]: type === 'checkbox' ? (e.target as HTMLInputElement).checked : value
+        });
     };
 
     return (
@@ -173,6 +196,7 @@ const ScreensSeatsPage = () => {
                                                     <div>
                                                         <h4 className="text-white font-semibold text-lg mb-1">{screen.name}</h4>
                                                         <p className="text-gray-400 text-sm">Số ghế: {screen.seats}</p>
+                                                        <p className="text-gray-400 text-sm">Loại phòng: {screen.roomType}</p>
                                                     </div>
                                                     <div className="flex gap-2">
                                                         <button

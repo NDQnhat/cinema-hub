@@ -259,6 +259,8 @@ const FestivalPage: React.FC = () => {
     }
   };
 
+  void handleToggleVisibility;
+
   // Filter events based on search, type, status and date
   const filteredEvents = events.filter((event) => {
     const matchesSearch =
