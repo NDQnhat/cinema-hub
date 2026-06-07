@@ -29,12 +29,22 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
         List<Object[]> rows = paymentRepository.findRevenueGroupedByDate(
                 "SUCCESS", fromDateTime, toDateTime);
 
-        List<Map<String, Object>> result = new ArrayList<>();
+        Map<String, Object> revenueByDate = new HashMap<>();
         for (Object[] row : rows) {
+            if (row[0] != null) {
+                revenueByDate.put(row[0].toString(), row[1] != null ? row[1] : 0);
+            }
+        }
+
+        List<Map<String, Object>> result = new ArrayList<>();
+        LocalDate current = from;
+        while (!current.isAfter(to)) {
+            String date = current.toString();
             Map<String, Object> item = new HashMap<>();
-            item.put("date", row[0] != null ? row[0].toString() : null);
-            item.put("revenue", row[1] != null ? row[1] : 0);
+            item.put("date", date);
+            item.put("revenue", revenueByDate.getOrDefault(date, 0));
             result.add(item);
+            current = current.plusDays(1);
         }
         return result;
     }
