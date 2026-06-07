@@ -56,7 +56,14 @@ const GenreDetailPage = () => {
             const data = await AdminApis.movies.getMoviesByGenre(genreIdNum, 1);
             console.log(data);
             
-            const moviesData = Array.isArray(data) ? data : data.movies || [];
+            let moviesData = Array.isArray(data) ? data : data.movies || [];
+            if (moviesData.length === 0 && genre?.name) {
+                const allMoviesData = await AdminApis.movies.search('');
+                const allMovies = Array.isArray(allMoviesData) ? allMoviesData : allMoviesData.movies || [];
+                moviesData = allMovies.filter((movie: any) =>
+                    (movie.genreNames || []).some((name: string) => name.toLowerCase() === genre.name.toLowerCase())
+                );
+            }
             // Lấy 10 phim đầu tiên (nổi bật nhất theo popularity)
             const topMovies = moviesData.slice(0, 10);
             const formattedMovies = topMovies.map((movie: Movie) => ({

@@ -44,7 +44,7 @@ interface MovieFormData {
   trailerUrl: string;
   status: 'COMING_SOON' | 'NOW_SHOWING' | 'ENDED';
   country: string;
-  directorId: number;
+  directorId: string;
   genreIds: string;
   actorIds: string;
 }
@@ -61,7 +61,7 @@ const defaultFormData: MovieFormData = {
   trailerUrl: '',
   status: 'COMING_SOON',
   country: '',
-  directorId: 1,
+  directorId: '',
   genreIds: '',
   actorIds: '',
 };
@@ -170,7 +170,7 @@ const MoviesPage = () => {
       trailerUrl: movie.trailerUrl || movie.trailer || '',
       status: movie.status || 'COMING_SOON',
       country: movie.country || '',
-      directorId: 1,
+      directorId: '',
       genreIds: '',
       actorIds: '',
     });
@@ -467,7 +467,7 @@ const MovieFormModal = ({
           <FormInput label="Ngày phát hành" type="date" value={formData.releaseDate} required onChange={(value) => onChange('releaseDate', value)} />
           <FormInput label="Quốc gia" value={formData.country} onChange={(value) => onChange('country', value)} />
           <FormInput label="Giới hạn tuổi" type="number" value={formData.ageLimit} onChange={(value) => onChange('ageLimit', Number(value))} />
-          <FormInput label="Director ID" type="number" value={formData.directorId} required onChange={(value) => onChange('directorId', Number(value))} />
+          <FormInput label="Director ID" type="number" value={formData.directorId} onChange={(value) => onChange('directorId', value)} />
           <div>
             <label className="block text-white font-medium mb-2">Trạng thái</label>
             <select

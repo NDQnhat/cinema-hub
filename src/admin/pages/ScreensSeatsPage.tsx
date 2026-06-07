@@ -126,14 +126,18 @@ const ScreensSeatsPage = () => {
                 await AdminApis.screens.create(payload);
             }
             await fetchData();
+            setIsModalOpen(false);
+            setModalValue(emptyModalValue);
+            setEditId(null);
         } catch (err) {
             console.error('Lỗi khi lưu phòng chiếu:', err);
-            alert('Không thể lưu phòng chiếu. Vui lòng kiểm tra lại!');
+            const backendMessage =
+                (err as any)?.response?.data?.errors?.join(', ') ||
+                (err as any)?.response?.data?.message ||
+                'Không thể lưu phòng chiếu. Vui lòng kiểm tra lại!';
+            alert(backendMessage);
         }
 
-        setIsModalOpen(false);
-        setModalValue(emptyModalValue);
-        setEditId(null);
     };
 
     const handleModalClose = () => {
@@ -180,7 +184,7 @@ const ScreensSeatsPage = () => {
                                 </div>
                                 <button
                                     onClick={e => { e.stopPropagation(); handleAddScreen(theater.id); }}
-                                    className="bg-primary hover:bg-red-600 text-white px-4 py-1.5 rounded-lg font-semibold transition-all flex items-center gap-2"
+                                    className="bg-[#e50914] hover:bg-red-700 text-white px-4 py-1.5 rounded-lg font-semibold transition-all flex items-center gap-2"
                                 >
                                     <Plus size={16} /> Thêm phòng
                                 </button>

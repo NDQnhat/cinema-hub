@@ -21,13 +21,19 @@ const TIME_SLOT_LABELS: Record<string, string> = {
 };
 
 const HALL_TYPE_LABELS: Record<string, string> = {
-  STANDARD: 'Tiêu chuẩn',
-  VIP: 'VIP',
+  TWO_D: '2D',
+  THREE_D: '3D',
+  IMAX: 'IMAX',
+  FOUR_DX: '4DX',
+  GOLD_CLASS: 'Gold Class',
 };
 
 const HALL_TYPE_OPTIONS = [
-  { value: 'STANDARD', label: 'Tiêu chuẩn' },
-  { value: 'VIP', label: 'VIP' },
+  { value: 'TWO_D', label: '2D' },
+  { value: 'THREE_D', label: '3D' },
+  { value: 'IMAX', label: 'IMAX' },
+  { value: 'FOUR_DX', label: '4DX' },
+  { value: 'GOLD_CLASS', label: 'Gold Class' },
 ];
 
 const TIME_SLOT_OPTIONS = [
@@ -243,7 +249,7 @@ const PricesPage = () => {
         dayType: 'WEEKDAY',
         timeSlot: 'MORNING',
         seatTypeId: null,
-        hallType: 'STANDARD',
+        hallType: 'TWO_D',
         surchargeAmount: 0,
     };
     

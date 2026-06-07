@@ -18,13 +18,19 @@ const DashboardOverview = () => {
 
   useEffect(() => {
     const load = async () => {
-      const [moviesRes, users, bookings, revenue7Days, topMovies] = await Promise.all([
+      const [moviesResult, usersResult, bookingsResult, revenueResult, topMoviesResult] = await Promise.allSettled([
         AdminApis.movies.getAll(1),
         AdminApis.user.getAll(),
         AdminApis.bookings.getAll(),
         AdminApis.dashboard.getRevenueLast7Days(),
         AdminApis.dashboard.getTopMovies(5),
       ]);
+
+      const moviesRes = moviesResult.status === 'fulfilled' ? moviesResult.value : { movies: [] };
+      const users = usersResult.status === 'fulfilled' ? usersResult.value : [];
+      const bookings = bookingsResult.status === 'fulfilled' ? bookingsResult.value : [];
+      const revenue7Days = revenueResult.status === 'fulfilled' ? revenueResult.value : [];
+      const topMovies = topMoviesResult.status === 'fulfilled' ? topMoviesResult.value : [];
 
       const nowPlaying = moviesRes.movies.filter((movie: any) => movie.status === 'NOW_SHOWING').length;
       const paidBookings = bookings.filter((booking: any) => booking.status === 'PAID' || booking.status === 'CONFIRMED');
@@ -39,7 +45,7 @@ const DashboardOverview = () => {
         nowPlayingCount: nowPlaying,
         totalUsers: users.length,
         weeklyRevenue: normalizedRevenue,
-        topMovies: topMovies.map((movie: any) => ({
+        topMovies: topMovies.slice(0, 5).map((movie: any) => ({
           name: movie.title || 'Không rõ phim',
           tickets: Number(movie.ticketCount || 0),
           revenue: Number(movie.revenue || 0),

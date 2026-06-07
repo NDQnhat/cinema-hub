@@ -3,6 +3,7 @@ import { Plus, Trash2, Settings, Grid, AlertTriangle, Monitor, X, Play } from 'l
 import { createPortal } from 'react-dom';
 import { AdminApis } from '../apis';
 import type { ScreenSeatResponseDTO } from '../../types/response_type/ScreenSeatResponseDto';
+import type { SeatType } from '../../types/enum_type/SeatType';
 import { message } from 'antd';
 
 interface Theater {
@@ -36,6 +37,12 @@ const SEAT_TYPE_COLORS: Record<string, { bg: string, text: string, border: strin
         text: 'text-white',
         border: 'border-pink-500/20',
         label: 'Sweetbox (Đôi)'
+    },
+    COUPLE: {
+        bg: 'bg-pink-600/95',
+        text: 'text-white',
+        border: 'border-pink-500/20',
+        label: 'Ghế đôi'
     }
 };
 
@@ -60,7 +67,7 @@ const SeatsPage = () => {
     const [seatForm, setSeatForm] = useState({
         row: 'A',
         seatNumber: 1,
-        seatType: 'NORMAL' as 'NORMAL' | 'VIP' | 'SWEETBOX',
+        seatType: 'NORMAL' as SeatType,
         isActive: true
     });
 
@@ -274,10 +281,10 @@ const SeatsPage = () => {
         for (const row of rows) {
             for (let num = 1; num <= batchForm.seatsPerRow; num++) {
                 // Determine seatType based on row rules
-                let seatType: 'NORMAL' | 'VIP' | 'SWEETBOX' = 'NORMAL';
+                let seatType: SeatType = 'NORMAL';
                 
                 if (row === batchForm.sweetboxRow) {
-                    seatType = 'SWEETBOX';
+                    seatType = 'COUPLE';
                 } else if (row >= batchForm.vipStartRow && row <= batchForm.vipEndRow) {
                     seatType = 'VIP';
                 }
@@ -499,7 +506,7 @@ const SeatsPage = () => {
                                 >
                                     <option value="NORMAL">Ghế Thường (NORMAL)</option>
                                     <option value="VIP">Ghế VIP (VIP)</option>
-                                    <option value="SWEETBOX">Ghế Sweetbox (SWEETBOX)</option>
+                                    <option value="COUPLE">Ghế đôi (COUPLE)</option>
                                 </select>
                             </div>
 
@@ -600,7 +607,7 @@ const SeatsPage = () => {
                                 >
                                     <option value="NORMAL">Ghế Thường (NORMAL)</option>
                                     <option value="VIP">Ghế VIP (VIP)</option>
-                                    <option value="SWEETBOX">Ghế Sweetbox (SWEETBOX)</option>
+                                    <option value="COUPLE">Ghế đôi (COUPLE)</option>
                                 </select>
                             </div>
 

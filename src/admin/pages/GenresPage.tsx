@@ -24,6 +24,8 @@ const GenresPage = () => {
             setLoading(true);
             const data = await AdminApis.genres.getAlls();
             const genresData = data.genres || [];
+            const allMoviesData = await AdminApis.movies.search("");
+            const allMovies = allMoviesData.movies || [];
             
             // Fetch movie count for each genre
             const genresWithCounts = await Promise.all(
@@ -32,10 +34,13 @@ const GenresPage = () => {
                         // Convert id to number if it's a string from TMDB
                         const genreId = typeof genre.id === 'string' ? parseInt(genre.id) : genre.id;
                         const genreMovies = await AdminApis.movies.getMoviesByGenre(genreId, 1);
+                        const fallbackCount = allMovies.filter((movie: any) =>
+                            (movie.genreNames || []).some((name: string) => name.toLowerCase() === genre.name.toLowerCase())
+                        ).length;
                         return {
                             ...genre,
                             id: genreId,
-                            movieCount: genreMovies.total || 0,
+                            movieCount: genreMovies.total || fallbackCount,
                         };
                     } catch (error) {
                         console.error(`Error fetching movies for genre ${genre.id}:`, error);

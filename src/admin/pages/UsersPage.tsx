@@ -94,7 +94,8 @@ export default function UsersPage() {
       cancelText: 'Hủy',
       onOk: async () => {
         try {
-          await AdminApis.user.banUser(record.id);
+          const updated = await AdminApis.user.banUser(record.id);
+          setUsers((prev) => prev.map((user) => user.id === record.id ? { ...user, ...updated, key: user.key } : user));
           message.success('Đã khóa người dùng');
           fetchUsers();
         } catch {
@@ -112,7 +113,8 @@ export default function UsersPage() {
       cancelText: 'Hủy',
       onOk: async () => {
         try {
-          await AdminApis.user.unbanUser(record.id);
+          const updated = await AdminApis.user.unbanUser(record.id);
+          setUsers((prev) => prev.map((user) => user.id === record.id ? { ...user, ...updated, key: user.key } : user));
           message.success('Đã mở khóa người dùng');
           fetchUsers();
         } catch {
@@ -179,7 +181,7 @@ export default function UsersPage() {
       key: 'status',
       width: 130,
       render: (_: string, record: UserTableData) => {
-        if (record.isBanned) return <Tag color="red">Banned</Tag>;
+        if (record.isBanned || !record.isActive) return <Tag color="red">Banned</Tag>;
         if (!record.isActive) return <Tag color="orange">Inactive</Tag>;
         return <Tag color="green">Active</Tag>;
       },
@@ -222,16 +224,16 @@ export default function UsersPage() {
 
         return (
           <Space>
-            {!record.isBanned ? (
-              <Tooltip title="Khóa người dùng">
-                <Button type="primary" danger size="small" icon={<StopOutlined />} onClick={() => handleBanUser(record)}>
-                  Ban
-                </Button>
-              </Tooltip>
-            ) : (
+            {record.isBanned || !record.isActive ? (
               <Tooltip title="Mở khóa người dùng">
                 <Button type="primary" size="small" icon={<UserCheck size={16} />} onClick={() => handleUnbanUser(record)}>
                   Unban
+                </Button>
+              </Tooltip>
+            ) : (
+              <Tooltip title="Khóa người dùng">
+                <Button type="primary" danger size="small" icon={<StopOutlined />} onClick={() => handleBanUser(record)}>
+                  Ban
                 </Button>
               </Tooltip>
             )}

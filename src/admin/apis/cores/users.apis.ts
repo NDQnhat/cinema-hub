@@ -3,6 +3,7 @@ import { axiosClient } from "./axios-client";
 const adaptUser = (item: any) => {
   if (!item) return null;
   const fullName = item.fullName || item.full_name || "";
+  const isActive = item.isActive ?? item.is_active ?? true;
   return {
     ...item,
     id: String(item.id),
@@ -13,8 +14,8 @@ const adaptUser = (item: any) => {
     dateOfBirth: item.dateOfBirth || item.date_of_birth || "",
     role: (item.roleId ?? item.role_id) === 1 ? "ADMIN" : "USER",
     roleId: item.roleId ?? item.role_id,
-    isActive: item.isActive ?? item.is_active ?? true,
-    isBanned: item.isBanned ?? item.is_banned ?? false,
+    isActive,
+    isBanned: item.isBanned ?? item.is_banned ?? !isActive,
     lastLoginAt: item.lastLoginAt || item.last_login_at || "",
     createdAt: item.createdAt || item.created_at || "",
     updatedAt: item.updatedAt || item.updated_at || "",
@@ -33,11 +34,11 @@ export const UserApis = {
   },
   banUser: async (uid: string | number) => {
     const res = await axiosClient.put(`/admin/users/${uid}/ban`);
-    return res.data?.data;
+    return adaptUser(res.data?.data);
   },
   unbanUser: async (uid: string | number) => {
     const res = await axiosClient.put(`/admin/users/${uid}/unban`);
-    return res.data?.data;
+    return adaptUser(res.data?.data);
   },
   deleteUser: async (uid: string | number) => {
     const res = await axiosClient.delete(`/admin/users/${uid}`);

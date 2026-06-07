@@ -364,6 +364,20 @@ const ShowtimesPage = () => {
     };
     fetchScreenrooms();
   }, []);
+
+  useEffect(() => {
+    if (screenroomsFromApi.length > 0 && showtimes.length > 0) {
+      setShowtimes((prevShowtimes) =>
+        prevShowtimes.map((showtime) => {
+          const room = screenroomsFromApi.find((item) => item.id === showtime.screenroomId);
+          return {
+            ...showtime,
+            screenroomName: room?.name || showtime.screenroomName || `Phòng ${showtime.screenroomId}`,
+          };
+        })
+      );
+    }
+  }, [screenroomsFromApi]);
   const screenrooms = screenroomsFromApi.map((sr) => ({ id: sr.id, name: sr.name }));
 
   const handleChange = (
@@ -455,26 +469,24 @@ const ShowtimesPage = () => {
     try {
       // Convert form data to API format
       // Note: This is a simplified conversion - you may need to adjust based on your API requirements
-      const startDateTime = new Date(
-        `${formData.startDate}T${formData.timeSlot}`
-      );
-      const endDateTime = new Date(`${formData.endDate}T${formData.timeSlot}`);
+      const startDateTime = `${formData.startDate}T${formData.timeSlot}:00`;
+      const endDateTime = `${formData.endDate}T${formData.timeSlot}:00`;
 
       if (editingShowtimeId) {
         // Update existing showtime
         await ShowtimeApis.updateShowtime(editingShowtimeId, {
           movieId: formData.movieId,
           screenroomId: formData.screenroomId,
-          startTime: startDateTime.toISOString(),
-          endTime: endDateTime.toISOString(),
+          startTime: startDateTime,
+          endTime: endDateTime,
         });
       } else {
         // Create new showtime
         await ShowtimeApis.createShowtime({
           movieId: formData.movieId,
           screenroomId: formData.screenroomId,
-          startTime: startDateTime.toISOString(),
-          endTime: endDateTime.toISOString(),
+          startTime: startDateTime,
+          endTime: endDateTime,
         });
       }
 

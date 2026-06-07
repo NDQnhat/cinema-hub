@@ -12,7 +12,14 @@ const DEFAULT_SEAT_TYPES: SeatTypeResponse[] = [
 export const PriceTicketApis = {
   getAll: async (): Promise<PriceTicketResponseDTO[]> => {
     const res = await axiosClient.get("/admin/price-tickets");
-    return res.data?.data || [];
+    return (res.data?.data || []).map((item: any) => ({
+      id: Number(item.id),
+      dayType: item.dayType ?? item.day_type,
+      timeSlot: item.timeSlot ?? item.time_slot,
+      seatTypeId: Number(item.seatTypeId ?? item.seat_type_id),
+      hallType: item.hallType ?? item.hall_type,
+      surchargeAmount: Number(item.surchargeAmount ?? item.surcharge_amount ?? 0),
+    }));
   },
   getById: async (id: number | string): Promise<PriceTicketResponseDTO> => {
     const res = await axiosClient.get(`/admin/price-tickets/${id}`);

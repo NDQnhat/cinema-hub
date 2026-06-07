@@ -18,6 +18,7 @@ export interface User {
 export interface Showtime {
   id: string;
   movieId: string;
+  roomId?: string;
   screenroomId: string;
   startTime: string;
   endTime: string;
@@ -43,7 +44,7 @@ export interface Festival {
 
 export interface TicketPrice {
   id: string;
-  seatType: 'STANDARD' | 'VIP' | 'SWEETBOX';
+  seatType: 'STANDARD' | 'NORMAL' | 'VIP' | 'SWEETBOX' | 'COUPLE';
   movieType: '2D' | '3D';
   dayType: 'WEEKDAY' | 'WEEKEND' | 'HOLIDAY';
   startTime: string;

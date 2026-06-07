@@ -22,6 +22,32 @@ const adaptMovie = (item: any) => {
   };
 };
 
+const toNumberOrUndefined = (value: any) => {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && numeric > 0 ? numeric : undefined;
+};
+
+const compactPayload = (payload: Record<string, any>) =>
+  Object.fromEntries(
+    Object.entries(payload).filter(([, value]) => value !== undefined && value !== null && value !== ""),
+  );
+
+const buildMoviePayload = (data: any, fallbackStatus = "COMING_SOON") =>
+  compactPayload({
+    title: data.title,
+    description: data.description || "",
+    durationMinutes: Number(data.durationMinutes || data.duration || 90),
+    releaseDate: data.releaseDate,
+    ageLimit: Number(data.ageLimit ?? data.age_limit ?? 0),
+    posterUrl: data.posterUrl || data.image || "",
+    trailerUrl: data.trailerUrl || "",
+    status: data.status || fallbackStatus,
+    country: data.country || "",
+    directorId: toNumberOrUndefined(data.directorId),
+    genreIds: data.genreIds || [],
+    actorIds: data.actorIds || [],
+  });
+
 export const MoviesApis = {
   getAll: async (page: number = 1) => { 
     const res = await axiosClient.get("/admin/movies", {
@@ -83,38 +109,12 @@ export const MoviesApis = {
     };
   },
   create: async (data: any) => {
-    const payload = {
-      title: data.title,
-      description: data.description,
-      durationMinutes: data.durationMinutes || data.duration,
-      releaseDate: data.releaseDate,
-      ageLimit: data.ageLimit || 0,
-      posterUrl: data.posterUrl || data.image,
-      trailerUrl: data.trailerUrl || '',
-      status: data.status || 'COMING_SOON',
-      country: data.country || '',
-      directorId: data.directorId || 1,
-      genreIds: data.genreIds || [],
-      actorIds: data.actorIds || [],
-    };
+    const payload = buildMoviePayload(data, "COMING_SOON");
     const res = await axiosClient.post("/admin/movies", payload);
     return adaptMovie(res.data?.data);
   },
   update: async (id: string | number, data: any) => {
-    const payload = {
-      title: data.title,
-      description: data.description,
-      durationMinutes: data.durationMinutes || data.duration,
-      releaseDate: data.releaseDate,
-      ageLimit: data.ageLimit || 0,
-      posterUrl: data.posterUrl || data.image,
-      trailerUrl: data.trailerUrl || '',
-      status: data.status || 'NOW_SHOWING',
-      country: data.country || '',
-      directorId: data.directorId || 1,
-      genreIds: data.genreIds || [],
-      actorIds: data.actorIds || [],
-    };
+    const payload = buildMoviePayload(data, "NOW_SHOWING");
     const res = await axiosClient.put(`/admin/movies/${id}`, payload);
     return adaptMovie(res.data?.data);
   },
@@ -130,12 +130,14 @@ export const ShowtimeApis = {
     const list = res.data?.data || [];
     return list.map((item: any) => ({
       id: String(item.id),
-      movieId: String(item.movieId),
-      screenroomId: String(item.roomId),
-      startTime: item.startTime,
-      endTime: item.endTime,
-      basePrice: item.basePrice,
-      status: item.status,
+      movieId: String(item.movieId ?? item.movie_id ?? ""),
+      roomId: String(item.roomId ?? item.room_id ?? ""),
+      screenroomId: String(item.roomId ?? item.room_id ?? item.screenroomId ?? ""),
+      startTime: item.startTime || item.start_time || "",
+      endTime: item.endTime || item.end_time || "",
+      basePrice: Number(item.basePrice ?? item.base_price ?? 0),
+      status: item.status || "SCHEDULED",
+      createdAt: item.createdAt || item.created_at || "",
     }));
   },
   createShowtime: async (data: any) => {
@@ -149,12 +151,13 @@ export const ShowtimeApis = {
     const item = res.data?.data;
     return {
       id: String(item.id),
-      movieId: String(item.movieId),
-      screenroomId: String(item.roomId),
-      startTime: item.startTime,
-      endTime: item.endTime,
-      basePrice: item.basePrice,
-      status: item.status,
+      movieId: String(item.movieId ?? item.movie_id ?? ""),
+      roomId: String(item.roomId ?? item.room_id ?? ""),
+      screenroomId: String(item.roomId ?? item.room_id ?? ""),
+      startTime: item.startTime || item.start_time || "",
+      endTime: item.endTime || item.end_time || "",
+      basePrice: Number(item.basePrice ?? item.base_price ?? 0),
+      status: item.status || "SCHEDULED",
     };
   },
   updateShowtime: async (id: string | number, data: any) => {
@@ -170,12 +173,13 @@ export const ShowtimeApis = {
     const item = res.data?.data;
     return {
       id: String(item.id),
-      movieId: String(item.movieId),
-      screenroomId: String(item.roomId),
-      startTime: item.startTime,
-      endTime: item.endTime,
-      basePrice: item.basePrice,
-      status: item.status,
+      movieId: String(item.movieId ?? item.movie_id ?? ""),
+      roomId: String(item.roomId ?? item.room_id ?? ""),
+      screenroomId: String(item.roomId ?? item.room_id ?? ""),
+      startTime: item.startTime || item.start_time || "",
+      endTime: item.endTime || item.end_time || "",
+      basePrice: Number(item.basePrice ?? item.base_price ?? 0),
+      status: item.status || "SCHEDULED",
     };
   },
   deleteShowtime: async (id: string | number) => {

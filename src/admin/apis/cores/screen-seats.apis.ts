@@ -2,26 +2,40 @@ import { axiosClient } from "./axios-client";
 import type { ScreenSeatResponseDTO } from "../../../types/response_type/ScreenSeatResponseDto";
 import type { ScreenSeatRequestDTO } from "../../../types/request_type/ScreenSeatRequestDto";
 
+const toNumber = (value: unknown, fallback = 0): number => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
+const adaptSeat = (item: any): ScreenSeatResponseDTO => ({
+  id: toNumber(item?.id),
+  roomId: toNumber(item?.roomId ?? item?.room_id),
+  row: item?.row ?? item?.seatRow ?? item?.seat_row ?? "",
+  seatNumber: toNumber(item?.seatNumber ?? item?.seat_number),
+  seatType: item?.seatType ?? item?.seat_type ?? "NORMAL",
+  isActive: item?.isActive ?? item?.is_active ?? true,
+});
+
 export const ScreenSeatApis = {
   getAll: async (): Promise<ScreenSeatResponseDTO[]> => {
     const res = await axiosClient.get("/admin/screen-seats");
-    return res.data?.data || [];
+    return (res.data?.data || []).map(adaptSeat);
   },
   getById: async (id: number | string): Promise<ScreenSeatResponseDTO> => {
     const res = await axiosClient.get(`/admin/screen-seats/${id}`);
-    return res.data?.data;
+    return adaptSeat(res.data?.data);
   },
   getByRoomId: async (roomId: number | string): Promise<ScreenSeatResponseDTO[]> => {
     const res = await axiosClient.get(`/admin/screen-seats/room/${roomId}`);
-    return res.data?.data || [];
+    return (res.data?.data || []).map(adaptSeat);
   },
   create: async (data: ScreenSeatRequestDTO): Promise<ScreenSeatResponseDTO> => {
     const res = await axiosClient.post("/admin/screen-seats", data);
-    return res.data?.data;
+    return adaptSeat(res.data?.data);
   },
   update: async (id: number | string, data: ScreenSeatRequestDTO): Promise<ScreenSeatResponseDTO> => {
     const res = await axiosClient.put(`/admin/screen-seats/${id}`, data);
-    return res.data?.data;
+    return adaptSeat(res.data?.data);
   },
   delete: async (id: number | string): Promise<any> => {
     const res = await axiosClient.delete(`/admin/screen-seats/${id}`);
