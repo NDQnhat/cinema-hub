@@ -18,6 +18,13 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.http.HttpMethod;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import java.time.Duration;
+import java.util.List;
 
 @Configuration
 @EnableWebSecurity
@@ -44,13 +51,41 @@ public class SecurityConfig {
     }
 
     @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration configuration = new CorsConfiguration();
+        // Cho phép Frontend Vite của bạn truy cập
+        configuration.setAllowedOrigins(List.of(
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:5174",
+            "http://127.0.0.1:5174"
+        ));
+        // Hoặc nếu muốn cho phép tất cả các method (GET, POST, PUT, DELETE,...)
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        // Cho phép các Headers cần thiết (Authorization, Content-Type,...)
+        configuration.setAllowedHeaders(List.of("*"));
+        configuration.setExposedHeaders(List.of("Authorization"));
+        // Cho phép gửi kèm Cookie hoặc Auth Header nếu cần
+        configuration.setAllowCredentials(true);
+        configuration.setMaxAge(Duration.ofHours(1));
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        // Áp dụng cấu hình này cho tất cả các endpoints (/**)
+        source.registerCorsConfiguration("/**", configuration);
+        return source;
+    }
+
+    @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration authConfig) throws Exception {
         return authConfig.getAuthenticationManager();
     }
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-        http.cors(cors -> cors.configure(http))
+
+        http
+            // kích hoạt CORS và tự động áp dụng cấu hình từ bean corsConfigurationSource ở trên
+            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(AbstractHttpConfigurer::disable)
             .exceptionHandling(exception -> exception
                 .authenticationEntryPoint(authEntryPoint)
@@ -58,14 +93,15 @@ public class SecurityConfig {
             )
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 // Public: Authentication
                 .requestMatchers("/auth/**").permitAll()
                 // Public: Movie browsing, cinema, showtime, seat map, combos
-                .requestMatchers(org.springframework.http.HttpMethod.GET, "/movies/**").permitAll()
-                .requestMatchers(org.springframework.http.HttpMethod.GET, "/cinemas/**").permitAll()
-                .requestMatchers(org.springframework.http.HttpMethod.GET, "/showtimes/**").permitAll()
-                .requestMatchers(org.springframework.http.HttpMethod.GET, "/seats/**").permitAll()
-                .requestMatchers(org.springframework.http.HttpMethod.GET, "/combos/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/movies/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/cinemas/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/showtimes/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/seats/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/combos/**").permitAll()
                 // Public: Payment webhook (VNPay callback)
                 .requestMatchers("/payments/webhook").permitAll()
                 // Public: OpenAPI / Swagger UI
