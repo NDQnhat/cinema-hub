@@ -2225,6 +2225,19 @@ INSERT IGNORE INTO movie_genres_mapping (movie_id, genre_id) VALUES
 (5,5);
 
 -- ============================================================
+-- 11b. MOVIE_GENRES (entity MovieGenre)
+-- ============================================================
+INSERT IGNORE INTO movie_genres (movie_id, genre_id) VALUES
+(1,4),
+(1,5),
+(2,1),
+(2,2),
+(3,2),
+(4,1),
+(4,4),
+(5,5);
+
+-- ============================================================
 -- 12. CONCESSIONS
 -- ============================================================
 INSERT IGNORE INTO concessions (id, name, description, price, image_url, category, stock, is_active) VALUES
