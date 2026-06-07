@@ -1,29 +1,20 @@
-import React, { type ReactElement } from 'react'
-import { Navigate, useLocation } from 'react-router-dom';
-import Header from './Header';
-import Footer from './Footer';
-import Forbidden403 from './Forbidden403';
+import { type ReactElement } from "react";
+import { Navigate, useLocation } from "react-router-dom";
 
 type PropsType = {
-    children: ReactElement,
-    requireAdmin: Boolean
-}
+  children: ReactElement;
+  requireAdmin: boolean;
+};
 
 export default function ProtectedRoute({ children, requireAdmin }: PropsType) {
-    const location = useLocation()
-    const isAuthed = !!localStorage.getItem("authToken");
-    if (!isAuthed) {
-        return <Navigate to="/login" replace state={{ from: location }} />
-    }
-    if (requireAdmin && JSON.parse(localStorage.getItem("currentRole") || '"USER"') == "USER") {
-        return (
-            <>
-                <Header />
-                <Forbidden403 />
-                <Footer />
-            </>
-        );
-    }
+  const location = useLocation();
+  const isAuthed = !!localStorage.getItem("accessToken");
 
-    return children;
+  void requireAdmin;
+
+  if (!isAuthed) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  return children;
 }

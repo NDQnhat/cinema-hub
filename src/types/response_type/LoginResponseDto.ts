@@ -13,6 +13,12 @@ export interface LoginData {
   user: User;
 }
 
+export interface RefreshTokenData {
+  accessToken: string;
+  refreshToken: string;
+  user: User;
+}
+
 export interface LoginResponse {
   success: boolean;
   message: string;

@@ -7,6 +7,7 @@ import NotFoundPage from './components/NotFoundPage'
 import Forbidden403 from './components/Forbidden403'
 import AdminDashboard from './admin/Dashboard'
 import LoginPage from './admin/pages/LoginPage'
+import HomePage from './admin/pages/HomePage'
 
 export default function App() {
   return (
@@ -14,9 +15,10 @@ export default function App() {
       <Route element={<MainLayout />}>
         <Route path="*" element={<NotFoundPage />} />
 
-        {/* 403 Access denied */}
         <Route path="/403" element={<Forbidden403 />} />
       </Route>
+
+      <Route path='/' element={<HomePage />}></Route>
 
       {/* Login Page */}
       <Route path="/login" element={<LoginPage />} />

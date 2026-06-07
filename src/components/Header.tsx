@@ -14,20 +14,16 @@ const Header = () => {
   const isMovieDetailPage = location.pathname.startsWith("/movie/");
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `hover:text-red-500 transition font-medium ${
-      isActive ? "text-red-500" : ""
-    }`;
+    `hover:text-red-500 transition font-medium ${isActive ? "text-red-500" : ""}`;
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     notify("Đăng xuất thành công!", "success");
   };
 
   return (
     <header
-      className={`text-white sticky top-0 z-50 ${
-        isMovieDetailPage ? "" : "bg-gray-900 shadow-lg"
-      }`}
+      className={`text-white sticky top-0 z-50 ${isMovieDetailPage ? "" : "bg-gray-900 shadow-lg"}`}
       style={
         isMovieDetailPage
           ? {
@@ -40,10 +36,7 @@ const Header = () => {
     >
       <div className="mx-auto px-4 md:px-8 xl:px-20 py-3 md:py-4">
         <div className="flex items-center justify-between h-14 md:h-16">
-          <Link
-            to="/"
-            className="flex items-center space-x-2 cursor-pointer group"
-          >
+          <Link to="/" className="flex items-center space-x-2 cursor-pointer group">
             <img src={Logo} alt="Logo" className="object-contain" />
           </Link>
 
@@ -69,22 +62,11 @@ const Header = () => {
             {isAuthenticated ? (
               <>
                 <Link
-                  to={(() => {
-                    try {
-                      const role = localStorage.getItem("currentRole");
-                      return role && JSON.parse(role) === "ADMIN"
-                        ? "/admin"
-                        : "/profile";
-                    } catch {
-                      return "/profile";
-                    }
-                  })()}
+                  to="/admin"
                   className="px-4 xl:px-6 py-2 bg-[#0d1e36] rounded-full hover:bg-white hover:text-gray-900 transition font-medium flex items-center space-x-2 cursor-pointer"
                 >
                   <User size={18} />
-                  <span className="text-xs xl:text-sm">
-                    {user?.firstName} {user?.lastName}
-                  </span>
+                  <span className="text-xs xl:text-sm">{user?.fullName}</span>
                 </Link>
                 <button
                   onClick={handleLogout}
@@ -95,14 +77,9 @@ const Header = () => {
                 </button>
               </>
             ) : (
-              <>
-                <Link to="/login" className="cursor-pointer px-4 xl:px-6 py-2 border border-white rounded-full hover:bg-white hover:text-gray-900 transition font-medium text-xs xl:text-sm">
-                  Đăng ký
-                </Link>
-                <Link to="/login" className="cursor-pointer px-4 xl:px-6 py-2 bg-red-600 rounded-full hover:bg-red-700 transition font-medium text-xs xl:text-sm">
-                  Đăng nhập
-                </Link>
-              </>
+              <Link to="/login" className="cursor-pointer px-4 xl:px-6 py-2 bg-red-600 rounded-full hover:bg-red-700 transition font-medium text-xs xl:text-sm">
+                Đăng nhập
+              </Link>
             )}
           </div>
 
@@ -129,11 +106,18 @@ const Header = () => {
             <div className="space-y-2 pt-4 border-t border-gray-800">
               {isAuthenticated ? (
                 <>
-                  <Link to="/profile" className="block px-6 py-2 bg-[#0d1e36] rounded-full text-center text-sm hover:bg-white hover:text-gray-900 transition" onClick={() => setIsMenuOpen(false)}>
-                    {user?.firstName} {user?.lastName}
+                  <Link
+                    to="/admin"
+                    className="block px-6 py-2 bg-[#0d1e36] rounded-full text-center text-sm hover:bg-white hover:text-gray-900 transition"
+                    onClick={() => setIsMenuOpen(false)}
+                  >
+                    {user?.fullName}
                   </Link>
                   <button
-                    onClick={() => { handleLogout(); setIsMenuOpen(false); }}
+                    onClick={() => {
+                      handleLogout();
+                      setIsMenuOpen(false);
+                    }}
                     className="w-full px-6 py-2 border border-white rounded-full hover:bg-white hover:text-gray-900 transition flex items-center justify-center space-x-2"
                   >
                     <LogOut size={18} />
@@ -141,10 +125,13 @@ const Header = () => {
                   </button>
                 </>
               ) : (
-                <>
-                  <Link to="/login" className="block px-6 py-2 border border-white rounded-full text-center text-sm hover:bg-white hover:text-gray-900 transition" onClick={() => setIsMenuOpen(false)}>Đăng ký</Link>
-                  <Link to="/login" className="block px-6 py-2 bg-red-600 rounded-full text-center text-sm hover:bg-red-700 transition" onClick={() => setIsMenuOpen(false)}>Đăng nhập</Link>
-                </>
+                <Link
+                  to="/login"
+                  className="block px-6 py-2 bg-red-600 rounded-full text-center text-sm hover:bg-red-700 transition"
+                  onClick={() => setIsMenuOpen(false)}
+                >
+                  Đăng nhập
+                </Link>
               )}
             </div>
           </div>
