@@ -2,13 +2,22 @@ import { axiosClient } from "./axios-client";
 
 const adaptUser = (item: any) => {
   if (!item) return null;
+  const fullName = item.fullName || item.full_name || "";
   return {
     ...item,
     id: String(item.id),
-    firstName: item.fullName || "",
+    firstName: fullName,
     lastName: "",
-    role: item.roleId === 1 ? "ADMIN" : "USER",
-    isActive: item.isActive,
+    fullName,
+    avatarUrl: item.avatarUrl || item.avatar_url || "",
+    dateOfBirth: item.dateOfBirth || item.date_of_birth || "",
+    role: (item.roleId ?? item.role_id) === 1 ? "ADMIN" : "USER",
+    roleId: item.roleId ?? item.role_id,
+    isActive: item.isActive ?? item.is_active ?? true,
+    isBanned: item.isBanned ?? item.is_banned ?? false,
+    lastLoginAt: item.lastLoginAt || item.last_login_at || "",
+    createdAt: item.createdAt || item.created_at || "",
+    updatedAt: item.updatedAt || item.updated_at || "",
   };
 };
 

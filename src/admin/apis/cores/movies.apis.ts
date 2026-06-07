@@ -5,9 +5,20 @@ const adaptMovie = (item: any) => {
   return {
     ...item,
     id: String(item.id),
-    image: item.posterUrl || item.image || '',
-    author: item.directorName || item.author || '',
-    duration: item.durationMinutes || item.duration || 0,
+    image: item.posterUrl || item.poster_url || item.image || '',
+    posterUrl: item.posterUrl || item.poster_url || item.image || '',
+    trailer: item.trailerUrl || item.trailer_url || item.trailer || '',
+    trailerUrl: item.trailerUrl || item.trailer_url || item.trailer || '',
+    author: item.directorName || item.director_name || item.author || '',
+    directorName: item.directorName || item.director_name || item.author || '',
+    duration: item.durationMinutes || item.duration_minutes || item.duration || 0,
+    durationMinutes: item.durationMinutes || item.duration_minutes || item.duration || 0,
+    releaseDate: item.releaseDate || item.release_date || '',
+    ageLimit: item.ageLimit ?? item.age_limit ?? 0,
+    genreNames: item.genreNames || item.genre_names || [],
+    actorNames: item.actorNames || item.actor_names || [],
+    createdAt: item.createdAt || item.created_at || '',
+    updatedAt: item.updatedAt || item.updated_at || '',
   };
 };
 

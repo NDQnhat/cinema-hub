@@ -140,7 +140,7 @@ const TheatersPage = () => {
                         <div className="flex items-start justify-between mb-4">
                             <div className="flex items-start gap-4">
                                 <div className="w-14 h-14 bg-primary/20 rounded-lg flex items-center justify-center flex-shrink-0">
-                                    <MapPin className="text-primary" size={24} />
+                                    <MapPin className="text-gray-400" size={24} />
                                 </div>
                                 <div>
                                     <h3 className="text-white font-semibold text-lg mb-1">{theater.name}</h3>

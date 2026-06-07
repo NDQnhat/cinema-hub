@@ -8,7 +8,6 @@ import {
   Clock,
   X,
   AlertTriangle,
-  Wand2,
 } from "lucide-react";
 import type { Showtime } from "../../types/models";
 import { createPortal } from "react-dom";
@@ -229,14 +228,6 @@ const ShowtimesPage = () => {
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 10;
-  const [isAutoGenerating, setIsAutoGenerating] = useState(false);
-  const [showAutoGenerateModal, setShowAutoGenerateModal] = useState(false);
-  const [autoGenerateConfig, setAutoGenerateConfig] = useState({
-    numberOfDays: 7, // Tạo lịch chiếu cho 7 ngày tới
-    moviesPerDay: 5, // Số phim mỗi ngày
-    showtimesPerMovie: 3, // Số suất chiếu mỗi phim
-  });
-
   // Fetch movies from local database
   useEffect(() => {
     const fetchMovies = async () => {
@@ -373,114 +364,7 @@ const ShowtimesPage = () => {
     };
     fetchScreenrooms();
   }, []);
-
-  // Auto-generate showtimes function
-  const handleAutoGenerate = async () => {
-    if (movies.length === 0) {
-      alert("Không có phim nào để tạo lịch chiếu!");
-      return;
-    }
-
-    if (screenroomsFromApi.length === 0) {
-      alert("Không có phòng chiếu nào!");
-      return;
-    }
-
-    setIsAutoGenerating(true);
-    setShowAutoGenerateModal(false);
-
-    try {
-      const { numberOfDays, moviesPerDay, showtimesPerMovie } =
-        autoGenerateConfig;
-
-      // Các khung giờ phổ biến cho rạp chiếu phim
-      const timeSlots = ["09:00", "11:30", "14:00", "16:30", "19:00", "21:30"];
-
-      // Lấy ngày hiện tại
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      const createdShowtimes: any[] = [];
-
-      // Tạo lịch chiếu cho mỗi ngày
-      for (let dayOffset = 0; dayOffset < numberOfDays; dayOffset++) {
-        const currentDate = new Date(today);
-        currentDate.setDate(today.getDate() + dayOffset);
-
-        // Chọn ngẫu nhiên các phim cho ngày này
-        const shuffledMovies = [...movies].sort(() => Math.random() - 0.5);
-        const selectedMovies = shuffledMovies.slice(
-          0,
-          Math.min(moviesPerDay, movies.length)
-        );
-
-        // Tạo lịch chiếu cho mỗi phim
-        for (
-          let movieIndex = 0;
-          movieIndex < selectedMovies.length;
-          movieIndex++
-        ) {
-          const movie = selectedMovies[movieIndex];
-
-          // Chọn ngẫu nhiên các khung giờ cho phim này
-          const shuffledTimeSlots = [...timeSlots].sort(
-            () => Math.random() - 0.5
-          );
-          const selectedTimeSlots = shuffledTimeSlots.slice(
-            0,
-            Math.min(showtimesPerMovie, timeSlots.length)
-          );
-
-          for (const timeSlot of selectedTimeSlots) {
-            // Chọn phòng chiếu - phân bổ đều các phòng
-            const screenroomIndex =
-              (movieIndex + selectedTimeSlots.indexOf(timeSlot)) %
-              screenroomsFromApi.length;
-            const screenroom = screenroomsFromApi[screenroomIndex];
-
-            // Tạo thời gian bắt đầu và kết thúc
-            const [hours, minutes] = timeSlot.split(":").map(Number);
-            const startTime = new Date(currentDate);
-            startTime.setHours(hours, minutes, 0, 0);
-
-            // Thời gian kết thúc = thời gian bắt đầu + 2 tiếng (giả định độ dài phim trung bình)
-            const endTime = new Date(startTime);
-            endTime.setHours(endTime.getHours() + 2);
-
-            try {
-              const showtime = await ShowtimeApis.createShowtime({
-                movieId: movie.id,
-                screenroomId: screenroom.id,
-                startTime: startTime.toISOString(),
-                endTime: endTime.toISOString(),
-              });
-              createdShowtimes.push(showtime);
-            } catch (error) {
-              console.error("Error creating showtime:", error);
-            }
-          }
-        }
-      }
-
-      alert(`Đã tạo thành công ${createdShowtimes.length} lịch chiếu!`);
-      await refreshShowtimes();
-    } catch (error) {
-      console.error("Error auto-generating showtimes:", error);
-      alert("Có lỗi xảy ra khi tạo lịch chiếu tự động!");
-    } finally {
-      setIsAutoGenerating(false);
-    }
-  };
-
-  // Use screenrooms from API, fallback to default if empty
-  const screenrooms =
-    screenroomsFromApi.length > 0
-      ? screenroomsFromApi.map((sr) => ({ id: sr.id, name: sr.name }))
-      : [
-          { id: "sr1", name: "Phòng 1" },
-          { id: "sr2", name: "Phòng 2" },
-          { id: "sr3", name: "Phòng 3" },
-        ];
+  const screenrooms = screenroomsFromApi.map((sr) => ({ id: sr.id, name: sr.name }));
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
@@ -700,17 +584,6 @@ const ShowtimesPage = () => {
             <Plus size={18} />
             Thêm lịch chiếu
           </button>
-          <button
-            onClick={() => setShowAutoGenerateModal(true)}
-            disabled={isAutoGenerating || isLoadingMovies}
-            className="bg-purple-600 hover:bg-purple-700 disabled:bg-gray-600 text-white px-6 py-2.5 rounded-lg font-semibold transition-all flex items-center gap-2 shadow-lg shadow-purple-900/30"
-          >
-            <Wand2
-              size={18}
-              className={isAutoGenerating ? "animate-spin" : ""}
-            />
-            {isAutoGenerating ? "Đang tạo..." : "Tạo tự động"}
-          </button>
           <div className="relative flex-1 max-w-md">
             <Search
               className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
@@ -900,131 +773,6 @@ const ShowtimesPage = () => {
                   className="flex-1 bg-red-600 hover:bg-red-700 text-white px-6 py-2.5 rounded-lg font-semibold transition-all"
                 >
                   Xóa
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
-      {/* Auto Generate Modal */}
-      {showAutoGenerateModal &&
-        createPortal(
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1115] bg-opacity-90">
-            <div className="bg-gray-800 border border-dark-100 rounded-lg w-full max-w-lg mx-4 p-6">
-              <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-3">
-                  <Wand2 className="text-purple-500" size={24} />
-                  <h3 className="text-xl font-bold text-white">
-                    Tạo lịch chiếu tự động
-                  </h3>
-                </div>
-                <button
-                  onClick={() => setShowAutoGenerateModal(false)}
-                  className="p-2 hover:bg-dark-200 rounded-lg transition-colors text-gray-400 hover:text-white"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-
-              <div className="space-y-4 mb-6">
-                <div>
-                  <label className="block text-white font-medium mb-2">
-                    Số ngày tạo lịch chiếu
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="30"
-                    value={autoGenerateConfig.numberOfDays}
-                    onChange={(e) =>
-                      setAutoGenerateConfig({
-                        ...autoGenerateConfig,
-                        numberOfDays: parseInt(e.target.value) || 7,
-                      })
-                    }
-                    className="w-full bg-dark-200 border border-dark-100 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-purple-500"
-                  />
-                  <p className="text-xs text-gray-500 mt-1">
-                    Tạo lịch chiếu từ hôm nay đến{" "}
-                    {autoGenerateConfig.numberOfDays} ngày tới
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-white font-medium mb-2">
-                    Số phim mỗi ngày
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="20"
-                    value={autoGenerateConfig.moviesPerDay}
-                    onChange={(e) =>
-                      setAutoGenerateConfig({
-                        ...autoGenerateConfig,
-                        moviesPerDay: parseInt(e.target.value) || 5,
-                      })
-                    }
-                    className="w-full bg-dark-200 border border-dark-100 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-purple-500"
-                  />
-                  <p className="text-xs text-gray-500 mt-1">
-                    Hiện có {movies.length} phim trong danh sách
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-white font-medium mb-2">
-                    Số suất chiếu mỗi phim
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="6"
-                    value={autoGenerateConfig.showtimesPerMovie}
-                    onChange={(e) =>
-                      setAutoGenerateConfig({
-                        ...autoGenerateConfig,
-                        showtimesPerMovie: parseInt(e.target.value) || 3,
-                      })
-                    }
-                    className="w-full bg-dark-200 border border-dark-100 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-purple-500"
-                  />
-                  <p className="text-xs text-gray-500 mt-1">
-                    Các khung giờ: 09:00, 11:30, 14:00, 16:30, 19:00, 21:30
-                  </p>
-                </div>
-              </div>
-
-              <div className="bg-dark-200 rounded-lg p-4 mb-6">
-                <p className="text-sm text-gray-300">
-                  <strong className="text-white">Ước tính:</strong> Sẽ tạo
-                  khoảng{" "}
-                  <span className="text-purple-400 font-semibold">
-                    {autoGenerateConfig.numberOfDays *
-                      autoGenerateConfig.moviesPerDay *
-                      autoGenerateConfig.showtimesPerMovie}
-                  </span>{" "}
-                  lịch chiếu
-                </p>
-                <p className="text-xs text-gray-500 mt-2">
-                  Sử dụng {screenroomsFromApi.length || 8} phòng chiếu có sẵn
-                </p>
-              </div>
-
-              <div className="flex gap-4">
-                <button
-                  onClick={() => setShowAutoGenerateModal(false)}
-                  className="flex-1 bg-dark-200 hover:bg-dark-100 text-white px-6 py-2.5 rounded-lg font-semibold transition-all"
-                >
-                  Hủy
-                </button>
-                <button
-                  onClick={handleAutoGenerate}
-                  disabled={isAutoGenerating}
-                  className="flex-1 bg-purple-600 hover:bg-purple-700 disabled:bg-gray-600 text-white px-6 py-2.5 rounded-lg font-semibold transition-all flex items-center justify-center gap-2"
-                >
-                  <Wand2 size={18} />
-                  Tạo ngay
                 </button>
               </div>
             </div>

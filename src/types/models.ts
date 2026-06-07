@@ -2,10 +2,15 @@ export interface User {
   id: string;
   firstName: string;
   lastName: string;
+  fullName?: string;
   email: string;
   phone: string;
   role: string;
   isActive: boolean;
+  isBanned?: boolean;
+  avatarUrl?: string;
+  dateOfBirth?: string;
+  lastLoginAt?: string;
   createdAt: string;
   updatedAt: string;
 }

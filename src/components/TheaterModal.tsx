@@ -1,4 +1,5 @@
 import React from "react";
+import { Building2, X } from "lucide-react";
 
 interface TheaterModalProps {
   isOpen: boolean;
@@ -15,77 +16,36 @@ interface TheaterModalProps {
 
 const TheaterModal: React.FC<TheaterModalProps> = ({ isOpen, onClose, onConfirm, onChange, value }) => {
   if (!isOpen) return null;
+
   return (
-    <div className="fixed inset-0 bg-black/75 flex justify-center items-center z-50" onClick={onClose}>
-      <div className="bg-white rounded-lg p-6 max-w-md w-full relative" onClick={e => e.stopPropagation()}>
-        <form onSubmit={e => { e.preventDefault(); onConfirm(); }}>
-          <fieldset className="relative border border-gray-300 rounded px-3 pt-4 pb-2 mb-4 focus-within:border-primary transition-all">
-            <legend className="px-2 text-sm font-medium text-gray-700" style={{marginLeft: 12}}>
-              Tên rạp <span className="text-red-500">*</span>
-            </legend>
-            <input
-              type="text"
-              className="w-full bg-transparent outline-none text-gray-900 placeholder-transparent"
-              placeholder="Tên rạp"
-              name="name"
-              value={value.name}
-              onChange={onChange}
-              required
-            />
-          </fieldset>
-          <fieldset className="relative border border-gray-300 rounded px-3 pt-4 pb-2 mb-4 focus-within:border-primary transition-all">
-            <legend className="px-2 text-sm font-medium text-gray-700" style={{marginLeft: 12}}>
-              Địa chỉ <span className="text-red-500">*</span>
-            </legend>
-            <input
-              type="text"
-              className="w-full bg-transparent outline-none text-gray-900 placeholder-transparent"
-              placeholder="Địa chỉ"
-              name="address"
-              value={value.address}
-              onChange={onChange}
-              required
-            />
-          </fieldset>
-          <fieldset className="relative border border-gray-300 rounded px-3 pt-4 pb-2 mb-4 focus-within:border-primary transition-all">
-            <legend className="px-2 text-sm font-medium text-gray-700" style={{marginLeft: 12}}>
-              Số phòng <span className="text-red-500">*</span>
-            </legend>
-            <input
-              type="number"
-              className="w-full bg-transparent outline-none text-gray-900 placeholder-transparent"
-              placeholder="Số phòng"
-              name="screens"
-              value={value.screens}
-              onChange={onChange}
-              min={1}
-              required
-            />
-          </fieldset>
-          <fieldset className="relative border border-gray-300 rounded px-3 pt-4 pb-2 mb-4 focus-within:border-primary transition-all">
-            <legend className="px-2 text-sm font-medium text-gray-700" style={{marginLeft: 12}}>
-              Số điện thoại <span className="text-red-500">*</span>
-            </legend>
-            <input
-              type="text"
-              className="w-full bg-transparent outline-none text-gray-900 placeholder-transparent"
-              placeholder="Số điện thoại"
-              name="phone"
-              value={value.phone}
-              onChange={onChange}
-              required
-            />
-          </fieldset>
-          <div className="flex justify-end gap-2 mt-8">
+    <div className="fixed inset-0 bg-[#0f1115]/90 flex justify-center items-center z-50 p-4" onClick={onClose}>
+      <div className="bg-gray-800 border border-dark-100 rounded-lg max-w-md w-full relative shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between p-6 border-b border-dark-100">
+          <h2 className="text-xl font-bold text-white flex items-center gap-2">
+            <Building2 className="text-[#e50914]" size={22} />
+            Thông tin rạp
+          </h2>
+          <button onClick={onClose} className="p-2 hover:bg-dark-200 rounded-lg transition-colors text-gray-400 hover:text-white">
+            <X size={20} />
+          </button>
+        </div>
+
+        <form onSubmit={(e) => { e.preventDefault(); onConfirm(); }} className="p-6 space-y-4">
+          <TheaterInput label="Tên rạp" name="name" value={value.name} onChange={onChange} required />
+          <TheaterInput label="Địa chỉ" name="address" value={value.address} onChange={onChange} required />
+          <TheaterInput label="Số phòng" name="screens" value={value.screens} onChange={onChange} type="number" min={1} required />
+          <TheaterInput label="Số điện thoại" name="phone" value={value.phone} onChange={onChange} required />
+
+          <div className="flex gap-4 pt-4 border-t border-dark-100">
             <button
-              className="px-5 py-2 rounded bg-gray-300 text-gray-800 font-semibold hover:bg-gray-400 transition"
-              onClick={e => { e.preventDefault(); onClose(); }}
+              className="flex-1 bg-dark-200 hover:bg-dark-100 text-white px-6 py-2.5 rounded-lg font-semibold transition-all"
+              onClick={onClose}
               type="button"
             >
               Hủy
             </button>
             <button
-              className="px-5 py-2 rounded bg-primary text-white font-semibold hover:bg-red-600 transition"
+              className="flex-1 bg-[#e50914] hover:bg-red-700 text-white px-6 py-2.5 rounded-lg font-semibold transition-all"
               type="submit"
             >
               Xác nhận
@@ -96,5 +56,39 @@ const TheaterModal: React.FC<TheaterModalProps> = ({ isOpen, onClose, onConfirm,
     </div>
   );
 };
+
+const TheaterInput = ({
+  label,
+  name,
+  value,
+  onChange,
+  type = "text",
+  min,
+  required = false,
+}: {
+  label: string;
+  name: string;
+  value: string;
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  type?: string;
+  min?: number;
+  required?: boolean;
+}) => (
+  <div>
+    <label className="block text-white font-medium mb-2">
+      {label} {required && <span className="text-red-500">*</span>}
+    </label>
+    <input
+      type={type}
+      className="w-full bg-dark-200 border border-dark-100 rounded-lg px-4 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-[#e50914]"
+      placeholder={label}
+      name={name}
+      value={value}
+      onChange={onChange}
+      min={min}
+      required={required}
+    />
+  </div>
+);
 
 export default TheaterModal;

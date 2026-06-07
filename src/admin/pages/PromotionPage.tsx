@@ -53,7 +53,6 @@ const STATUS_TEXT: Record<string, string> = {
   expired: "Đã hết",
 };
 
-const DISCOUNT_OPTIONS = [5, 10, 15, 20, 25, 30, 40, 50];
 const TAG_FILTER_OPTIONS = [
   "Tất cả",
   "Combo",
@@ -76,22 +75,14 @@ const TABLE_HEADERS = [
 ];
 
 // Utility Functions
-const generateRandomDiscount = (): string => {
-  const percent =
-    DISCOUNT_OPTIONS[Math.floor(Math.random() * DISCOUNT_OPTIONS.length)];
-  return `${percent}%`;
-};
-
-// Tạo mã code từ chữ cái đầu của mỗi từ trong title + số ngẫu nhiên
+// Tạo mã code từ chữ cái đầu của mỗi từ trong title + mã định danh
 const generateCodeFromTitle = (title: string, id?: string): string => {
   const words = title
     .replace(/[^a-zA-ZÀ-ỹ\s]/g, "")
     .split(/\s+/)
     .filter(Boolean);
   const initials = words.map((word) => word.charAt(0).toUpperCase()).join("");
-  const suffix = id
-    ? id.replace(/\D/g, "")
-    : String(Math.floor(Math.random() * 1000)).padStart(3, "0");
+  const suffix = id ? id.replace(/\D/g, "") : "000";
   return `${initials}${suffix}`;
 };
 
@@ -424,17 +415,6 @@ const PromotionPage: React.FC = () => {
             className="flex-1 bg-[#13161c] border border-[#2a2f3a] rounded px-4 py-2 text-white focus:outline-none focus:border-[#e50914]"
             placeholder="Ví dụ: 20%..."
           />
-          <button
-            type="button"
-            onClick={() => {
-              const discount = generateRandomDiscount();
-              setFormData({ ...formData, discount });
-              message.success(`Giảm giá: ${discount}`);
-            }}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded font-medium transition-colors whitespace-nowrap"
-          >
-            Tạo ngẫu nhiên
-          </button>
         </div>
       </div>
 

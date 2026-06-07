@@ -3,6 +3,12 @@ import type { PriceTicketResponseDTO } from "../../../types/response_type/PriceT
 import type { PriceTicketRequestDTO } from "../../../types/request_type/PriceTicketRequestDto";
 import type { SeatTypeResponse } from "../../../types/response_type/SeatTypeResponse";
 
+const DEFAULT_SEAT_TYPES: SeatTypeResponse[] = [
+  { id: 1, name: "NORMAL", extraPrice: 0 },
+  { id: 2, name: "VIP", extraPrice: 0 },
+  { id: 3, name: "SWEETBOX", extraPrice: 0 },
+];
+
 export const PriceTicketApis = {
   getAll: async (): Promise<PriceTicketResponseDTO[]> => {
     const res = await axiosClient.get("/admin/price-tickets");
@@ -25,7 +31,11 @@ export const PriceTicketApis = {
     return res.data?.data;
   },
   getSeatTypes: async (): Promise<SeatTypeResponse[]> => {
-    const res = await axiosClient.get("/admin/seat-types");
-    return res.data?.data || [];
+    try {
+      const res = await axiosClient.get("/admin/seat-types");
+      return res.data?.data || DEFAULT_SEAT_TYPES;
+    } catch {
+      return DEFAULT_SEAT_TYPES;
+    }
   },
 };
