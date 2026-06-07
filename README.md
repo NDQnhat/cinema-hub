@@ -138,7 +138,7 @@ POST /auth/refresh
 **Request Body:**
 ```json
 {
-  "refreshToken": "eyJhbGciOiJIUzI1NiJ9..."
+  "refresh_token": "eyJhbGciOiJIUzI1NiJ9..."
 }
 ```
 **Response (200):** Trả về cặp token mới (Token Rotation)
