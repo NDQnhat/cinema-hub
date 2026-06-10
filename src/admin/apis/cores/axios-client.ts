@@ -1,6 +1,7 @@
 import axios from "axios";
 
 const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:8080/api/v1";
+const cacheBusterParam = "_t";
 
 export const axiosClient = axios.create({
   baseURL: apiUrl,
@@ -24,6 +25,8 @@ const normalizeUser = (user: any) => ({
   avatarUrl: user.avatar_url || null,
   isActive: Boolean(user.is_active),
   lastLoginAt: user.last_login_at || "",
+  roleId: user.role_id ?? null,
+  role: user.role || null,
 });
 
 axiosClient.interceptors.request.use(
@@ -32,6 +35,25 @@ axiosClient.interceptors.request.use(
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+
+    if (config.method?.toLowerCase() === "get") {
+      const headers = config.headers as any;
+      headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
+      headers.Pragma = "no-cache";
+      headers.Expires = "0";
+
+      if (config.params instanceof URLSearchParams) {
+        const params = new URLSearchParams(config.params);
+        params.set(cacheBusterParam, Date.now().toString());
+        config.params = params;
+      } else {
+        config.params = {
+          ...(config.params || {}),
+          [cacheBusterParam]: Date.now(),
+        };
+      }
+    }
+
     return config;
   },
   (error) => Promise.reject(error),
@@ -59,6 +81,9 @@ axiosClient.interceptors.response.use(
     const refreshToken = localStorage.getItem("refreshToken");
     if (!refreshToken) {
       clearAuthStorage();
+      if (window.location.pathname !== "/login") {
+        window.location.replace("/login");
+      }
       return Promise.reject(error);
     }
 
@@ -99,6 +124,9 @@ axiosClient.interceptors.response.use(
       return axiosClient(originalRequest);
     } catch (refreshError) {
       clearAuthStorage();
+      if (window.location.pathname !== "/login") {
+        window.location.replace("/login");
+      }
       return Promise.reject(refreshError);
     }
   },

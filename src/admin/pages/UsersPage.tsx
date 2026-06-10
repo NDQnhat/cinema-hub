@@ -4,6 +4,15 @@ import { DeleteOutlined, StopOutlined } from '@ant-design/icons';
 import { UserCheck } from 'lucide-react';
 import type { User } from '../../types/models';
 import { AdminApis } from '../apis';
+import type { Gender } from '../../types/enum_type/Gender';
+
+type PaymentLike = {
+  status?: string;
+  amount?: number;
+  paymentTime?: string;
+  createdAt?: string;
+  created_at?: string;
+};
 
 interface UserTableData extends User {
   key: string;
@@ -22,6 +31,12 @@ const formatDate = (date?: string) => {
 
 const getUserName = (record: UserTableData) =>
   record.fullName || `${record.firstName || ''} ${record.lastName || ''}`.trim() || record.email;
+
+const GENDER_LABELS: Record<Gender, string> = {
+  MALE: 'Nam',
+  FEMALE: 'Nu',
+  OTHER: 'Khac',
+};
 
 export default function UsersPage() {
   const [users, setUsers] = useState<UserTableData[]>([]);
@@ -44,11 +59,11 @@ export default function UsersPage() {
             for (const booking of bookings || []) {
               try {
                 const payments = await AdminApis.payments.getByBookingId(booking.id);
-                const completedPayments = (payments || []).filter((payment: any) => payment.status === 'COMPLETED');
+                const completedPayments = ((payments || []) as PaymentLike[]).filter((payment) => payment.status === 'COMPLETED');
                 totalPayments += completedPayments.length;
-                totalAmount += completedPayments.reduce((sum: number, payment: any) => sum + (payment.amount || 0), 0);
+                totalAmount += completedPayments.reduce((sum, payment) => sum + (payment.amount || 0), 0);
 
-                completedPayments.forEach((payment: any) => {
+                completedPayments.forEach((payment) => {
                   const paymentDate = payment.paymentTime || payment.createdAt || payment.created_at;
                   if (paymentDate && (!lastPaymentDate || new Date(paymentDate) > new Date(lastPaymentDate))) {
                     lastPaymentDate = paymentDate;
@@ -82,7 +97,11 @@ export default function UsersPage() {
   };
 
   useEffect(() => {
-    fetchUsers();
+    const timeoutId = window.setTimeout(() => {
+      void fetchUsers();
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
   }, []);
 
   const handleBanUser = (record: UserTableData) => {
@@ -175,6 +194,15 @@ export default function UsersPage() {
       key: 'role',
       width: 100,
       render: (role: string) => <Tag color={role === 'ADMIN' ? 'red' : 'blue'}>{role}</Tag>,
+    },
+    {
+      title: 'Giới tính',
+      dataIndex: 'gender',
+      key: 'gender',
+      width: 110,
+      render: (gender?: Gender) => (
+        <span className="text-gray-300">{gender ? GENDER_LABELS[gender] || gender : '-'}</span>
+      ),
     },
     {
       title: 'Trạng thái',

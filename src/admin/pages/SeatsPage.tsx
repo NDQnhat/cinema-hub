@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Plus, Trash2, Settings, Grid, AlertTriangle, Monitor, X, Play } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { AdminApis } from '../apis';
@@ -56,6 +56,7 @@ const SeatsPage = () => {
     // Seats state
     const [seats, setSeats] = useState<ScreenSeatResponseDTO[]>([]);
     const [loading, setLoading] = useState(false);
+    const seatsRequestId = useRef(0);
 
     // Modal state
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -145,18 +146,27 @@ const SeatsPage = () => {
             return;
         }
         fetchSeatsForScreen(selectedScreenId);
+        return () => {
+            seatsRequestId.current += 1;
+        };
     }, [selectedScreenId]);
 
     const fetchSeatsForScreen = async (screenId: number) => {
+        const requestId = seatsRequestId.current + 1;
+        seatsRequestId.current = requestId;
         setLoading(true);
         try {
             const data = await AdminApis.screenSeats.getByRoomId(screenId);
+            if (requestId !== seatsRequestId.current) return;
             setSeats(data || []);
         } catch (err) {
+            if (requestId !== seatsRequestId.current) return;
             console.error(err);
             message.error('Không thể tải sơ đồ ghế ngồi của phòng chiếu này!');
         } finally {
-            setLoading(false);
+            if (requestId === seatsRequestId.current) {
+                setLoading(false);
+            }
         }
     };
 

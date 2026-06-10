@@ -4,6 +4,16 @@ import { Plus, Edit, Trash2, Search, ChevronDown, ChevronRight } from 'lucide-re
 import ScreenModal from '../../components/ScreenModal';
 import { AdminApis } from '../apis';
 import type { RoomType } from '../../types/enum_type/RoomType';
+import type { CinemaResponseDTO } from '../../types/response_type/CinemaResponseDto';
+import type { ScreenRoomResponseDTO } from '../../types/response_type/ScreenRoomResponseDto';
+
+const ROOM_TYPE_LABELS: Record<RoomType, string> = {
+    TWO_D: '2D',
+    THREE_D: '3D',
+    IMAX: 'IMAX',
+    FOUR_DX: '4DX',
+    GOLD_CLASS: 'Gold Class',
+};
 
 interface Theater {
     id: number;
@@ -21,10 +31,19 @@ interface Screen {
     isActive: boolean;
 }
 
+type ApiError = {
+    response?: {
+        data?: {
+            errors?: string[];
+            message?: string;
+        };
+    };
+};
+
 const emptyModalValue = {
     name: '',
     theaterId: '',
-    roomType: '2D' as RoomType,
+    roomType: 'TWO_D' as RoomType,
     capacity: '165',
     isActive: true
 };
@@ -43,7 +62,7 @@ const ScreensSeatsPage = () => {
             const theaterData = await AdminApis.theaters.getAll();
             const screenData = await AdminApis.screens.getAll();
             
-            const loadedTheaters = theaterData.map((t: any) => ({
+            const loadedTheaters = theaterData.map((t: CinemaResponseDTO) => ({
                 id: Number(t.id),
                 name: t.name,
                 address: t.address,
@@ -51,14 +70,14 @@ const ScreensSeatsPage = () => {
                 phone: t.phone
             }));
             setTheaters(loadedTheaters);
-            setExpanded(loadedTheaters.map((t: any) => t.id));
+            setExpanded(loadedTheaters.map((t) => t.id));
 
-            setScreens(screenData.map((s: any) => ({
+            setScreens(screenData.map((s: ScreenRoomResponseDTO) => ({
                 id: Number(s.id),
                 theaterId: Number(s.cinemaId),
                 name: s.name,
                 seats: s.capacity || 0,
-                roomType: s.roomType || '2D',
+                roomType: s.roomType || 'TWO_D',
                 isActive: s.isActive ?? true
             })));
         } catch (err) {
@@ -67,7 +86,11 @@ const ScreensSeatsPage = () => {
     };
 
     useEffect(() => {
-        fetchData();
+        const timeoutId = window.setTimeout(() => {
+            void fetchData();
+        }, 0);
+
+        return () => window.clearTimeout(timeoutId);
     }, []);
 
     const handleToggleExpand = (theaterId: number) => {
@@ -131,9 +154,10 @@ const ScreensSeatsPage = () => {
             setEditId(null);
         } catch (err) {
             console.error('Lỗi khi lưu phòng chiếu:', err);
+            const apiError = err as ApiError;
             const backendMessage =
-                (err as any)?.response?.data?.errors?.join(', ') ||
-                (err as any)?.response?.data?.message ||
+                apiError.response?.data?.errors?.join(', ') ||
+                apiError.response?.data?.message ||
                 'Không thể lưu phòng chiếu. Vui lòng kiểm tra lại!';
             alert(backendMessage);
         }
@@ -200,7 +224,7 @@ const ScreensSeatsPage = () => {
                                                     <div>
                                                         <h4 className="text-white font-semibold text-lg mb-1">{screen.name}</h4>
                                                         <p className="text-gray-400 text-sm">Số ghế: {screen.seats}</p>
-                                                        <p className="text-gray-400 text-sm">Loại phòng: {screen.roomType}</p>
+                                                        <p className="text-gray-400 text-sm">Loại phòng: {ROOM_TYPE_LABELS[screen.roomType] || screen.roomType}</p>
                                                     </div>
                                                     <div className="flex gap-2">
                                                         <button

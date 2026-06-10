@@ -52,6 +52,11 @@ const GenreDetailPage = () => {
         try {
             setLoading(true);
             const genreIdNum = parseInt(genreId || '0');
+            if (!Number.isInteger(genreIdNum) || genreIdNum <= 0) {
+                message.error('Thể loại không hợp lệ');
+                navigate('/admin/genres', { replace: true });
+                return;
+            }
             // Lấy 10 phim nổi bật đầu tiên (page 1, mỗi page có 20 phim, lấy 10 đầu)
             const data = await AdminApis.movies.getMoviesByGenre(genreIdNum, 1);
             console.log(data);

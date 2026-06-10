@@ -5,6 +5,8 @@ export interface User {
   avatarUrl: string | null;
   isActive: boolean;
   lastLoginAt: string;
+  roleId?: number | null;
+  role?: string | null;
 }
 
 export interface LoginData {

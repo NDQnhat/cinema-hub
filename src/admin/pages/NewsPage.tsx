@@ -11,6 +11,7 @@ import { Filter, Newspaper, PlusCircle } from "lucide-react";
 import { StatCard } from "../../components/StatCard";
 import { NewsApis } from "../apis/cores/news.apis";
 import type { News } from "../../types/models";
+import type { PostCategory } from "../../types/enum_type/PostCategory";
 
 const { confirm } = Modal;
 
@@ -19,6 +20,7 @@ const NewsPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [sortFilter, setSortFilter] = useState("Tất cả");
+  const [categoryFilter, setCategoryFilter] = useState<PostCategory | "ALL">("ALL");
   const [currentPage, setCurrentPage] = useState(1);
   const [modal, setModal] = useState({
     type: "",
@@ -29,21 +31,17 @@ const NewsPage: React.FC = () => {
     title: "",
     content: "",
     image: "",
+    category: "NEWS" as PostCategory,
   });
 
   const itemsPerPage = 5;
-
-  // Load news data
-  useEffect(() => {
-    loadNews();
-  }, []);
 
   const loadNews = async () => {
     try {
       setLoading(true);
       const data = await NewsApis.getAllNews();
       setNews(data);
-    } catch (error) {
+    } catch {
       message.error("Không thể tải dữ liệu tin tức");
       console.error(error);
     } finally {
@@ -51,12 +49,22 @@ const NewsPage: React.FC = () => {
     }
   };
 
+  // Load news data
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      void loadNews();
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, []);
+
   // Filter, sort and paginate
   const filteredData = news
     .filter(
       (item) =>
-        item.title.toLowerCase().includes(search.toLowerCase()) ||
-        item.content.toLowerCase().includes(search.toLowerCase())
+        (categoryFilter === "ALL" || item.category === categoryFilter) &&
+        (item.title.toLowerCase().includes(search.toLowerCase()) ||
+          item.content.toLowerCase().includes(search.toLowerCase()))
     )
     .sort((a, b) => {
       if (sortFilter === "Mới nhất")
@@ -76,17 +84,16 @@ const NewsPage: React.FC = () => {
     currentPage * itemsPerPage
   );
 
-  useEffect(() => setCurrentPage(1), [search, sortFilter]);
-
   // Modal handlers
   const openModal = (type: string, data: News | null = null) => {
     setModal({ type, isOpen: true, data });
-    if (type === "add") setFormData({ title: "", content: "", image: "" });
+    if (type === "add") setFormData({ title: "", content: "", image: "", category: "NEWS" });
     if (type === "edit" && data)
       setFormData({
         title: data.title,
         content: data.content,
         image: data.image || "",
+        category: data.category || "NEWS",
       });
   };
 
@@ -115,7 +122,7 @@ const NewsPage: React.FC = () => {
       }
       closeModal();
       loadNews();
-    } catch (error) {
+    } catch {
       message.error(
         `Không thể ${modal.type === "add" ? "thêm" : "cập nhật"} tin tức`
       );
@@ -138,7 +145,7 @@ const NewsPage: React.FC = () => {
           await NewsApis.deleteNews(item.id);
           message.success("Xóa tin tức thành công");
           loadNews();
-        } catch (error) {
+        } catch {
           message.error("Không thể xóa tin tức");
         } finally {
           setLoading(false);
@@ -202,7 +209,10 @@ const NewsPage: React.FC = () => {
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setCurrentPage(1);
+              }}
               placeholder="Tìm kiếm theo tiêu đề hoặc nội dung..."
               className="w-full bg-[#13161c] border border-[#2a2f3a] rounded px-10 py-2.5 text-white placeholder-slate-400 focus:outline-none focus:border-[#e50914]"
             />
@@ -214,7 +224,10 @@ const NewsPage: React.FC = () => {
             />
             <select
               value={sortFilter}
-              onChange={(e) => setSortFilter(e.target.value)}
+              onChange={(e) => {
+                setSortFilter(e.target.value);
+                setCurrentPage(1);
+              }}
               className="appearance-none bg-[#13161c] border border-[#2a2f3a] rounded pl-10 pr-8 py-2.5 text-white focus:outline-none focus:border-[#e50914] cursor-pointer min-w-45"
             >
               <option value="Tất cả">Tất cả</option>
@@ -222,12 +235,29 @@ const NewsPage: React.FC = () => {
               <option value="Cũ nhất">Cũ nhất</option>
             </select>
           </div>
+          <div className="relative">
+            <select
+              value={categoryFilter}
+              onChange={(e) => {
+                setCategoryFilter(e.target.value as PostCategory | "ALL");
+                setCurrentPage(1);
+              }}
+              className="appearance-none bg-[#13161c] border border-[#2a2f3a] rounded px-4 py-2.5 text-white focus:outline-none focus:border-[#e50914] cursor-pointer min-w-40"
+            >
+              <option value="ALL">Tất cả danh mục</option>
+              <option value="NEWS">Tin tức</option>
+              <option value="EVENT">Sự kiện</option>
+            </select>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           {["Tất cả", "Mới nhất", "Cũ nhất"].map((sort) => (
             <button
               key={sort}
-              onClick={() => setSortFilter(sort)}
+              onClick={() => {
+                setSortFilter(sort);
+                setCurrentPage(1);
+              }}
               className={`px-3 py-1.5 rounded text-xs font-medium transition-all ${
                 sortFilter === sort
                   ? "bg-red-900 text-red-500 border border-red-500"
@@ -485,6 +515,17 @@ const NewsPage: React.FC = () => {
             />
           </div>
           <div>
+            <label className="text-slate-300 text-sm mb-2 block">Danh mục</label>
+            <select
+              value={formData.category}
+              onChange={(e) => setFormData({ ...formData, category: e.target.value as PostCategory })}
+              className="w-full bg-[#1c2029] border border-[#2a2f3a] rounded px-4 py-2.5 text-white focus:outline-none focus:border-[#e50914] transition-colors"
+            >
+              <option value="NEWS">Tin tức</option>
+              <option value="EVENT">Sự kiện</option>
+            </select>
+          </div>
+          <div>
             <label className="text-slate-300 text-sm mb-2 block">URL ảnh</label>
             <input
               type="text"
@@ -548,6 +589,17 @@ const NewsPage: React.FC = () => {
               className="w-full bg-[#1c2029] border border-[#2a2f3a] rounded px-4 py-2.5 text-white focus:outline-none focus:border-[#e50914] resize-none transition-colors"
               placeholder="Nhập nội dung tin tức..."
             />
+          </div>
+          <div>
+            <label className="text-slate-300 text-sm mb-2 block">Danh mục</label>
+            <select
+              value={formData.category}
+              onChange={(e) => setFormData({ ...formData, category: e.target.value as PostCategory })}
+              className="w-full bg-[#1c2029] border border-[#2a2f3a] rounded px-4 py-2.5 text-white focus:outline-none focus:border-[#e50914] transition-colors"
+            >
+              <option value="NEWS">Tin tức</option>
+              <option value="EVENT">Sự kiện</option>
+            </select>
           </div>
           <div>
             <label className="text-slate-300 text-sm mb-2 block">URL ảnh</label>

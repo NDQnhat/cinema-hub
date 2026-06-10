@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle, Clock, Edit, Eye, Plus, Search, Trash2, X } from 'lucide-react';
 import { message } from 'antd';
 import { AdminApis } from '../apis';
+import type { MovieStatus } from '../../types/enum_type/MovieStatus';
 
 interface Movie {
   id: string;
@@ -17,7 +18,7 @@ interface Movie {
   durationMinutes?: number;
   releaseDate: string;
   rating?: number;
-  status: 'COMING_SOON' | 'NOW_SHOWING' | 'ENDED';
+  status: MovieStatus;
   country?: string;
   ageLimit?: number;
   ageRating?: string;
@@ -34,6 +35,14 @@ interface MovieTableData extends Movie {
 
 type ModalMode = 'view' | 'add' | 'edit' | '';
 
+type ApiError = {
+  response?: {
+    data?: {
+      message?: string;
+    };
+  };
+};
+
 interface MovieFormData {
   title: string;
   description: string;
@@ -42,7 +51,7 @@ interface MovieFormData {
   ageLimit: number;
   posterUrl: string;
   trailerUrl: string;
-  status: 'COMING_SOON' | 'NOW_SHOWING' | 'ENDED';
+  status: MovieStatus;
   country: string;
   directorId: string;
   genreIds: string;
@@ -78,6 +87,9 @@ const parseIds = (value: string) =>
     .map((item) => Number(item.trim()))
     .filter((item) => Number.isFinite(item) && item > 0);
 
+const getApiErrorMessage = (error: unknown, fallback: string) =>
+  (error as ApiError).response?.data?.message || fallback;
+
 const MoviesPage = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [allMovies, setAllMovies] = useState<MovieTableData[]>([]);
@@ -90,17 +102,18 @@ const MoviesPage = () => {
   const [isSearching, setIsSearching] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MovieTableData | null>(null);
   const [formData, setFormData] = useState<MovieFormData>(defaultFormData);
+  const [statusFilter, setStatusFilter] = useState<MovieStatus | 'ALL'>('ALL');
 
-  const mapMovie = (movie: Movie): MovieTableData => ({
+  const mapMovie = useCallback((movie: Movie): MovieTableData => ({
     ...movie,
     key: movie.id,
     author: movie.directorName || movie.author || '',
     duration: movie.durationMinutes || movie.duration || 0,
     image: movie.posterUrl || movie.image || '',
     trailer: movie.trailerUrl || movie.trailer || '',
-  });
+  }), []);
 
-  const fetchMovies = async (page = 1) => {
+  const fetchMovies = useCallback(async (page = 1) => {
     setLoading(true);
     try {
       const data = await AdminApis.movies.getAll(page);
@@ -113,7 +126,7 @@ const MoviesPage = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [mapMovie]);
 
   const handleSearch = async (value: string) => {
     setSearchQuery(value);
@@ -139,8 +152,12 @@ const MoviesPage = () => {
   };
 
   useEffect(() => {
-    fetchMovies(1);
-  }, []);
+    const timeoutId = window.setTimeout(() => {
+      void fetchMovies(1);
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [fetchMovies]);
 
   const openViewModal = async (movie: MovieTableData) => {
     try {
@@ -208,8 +225,8 @@ const MoviesPage = () => {
 
       closeModal();
       await fetchMovies(currentPage);
-    } catch (error: any) {
-      message.error(error.response?.data?.message || 'Không thể lưu thông tin phim');
+    } catch (error: unknown) {
+      message.error(getApiErrorMessage(error, 'Không thể lưu thông tin phim'));
     }
   };
 
@@ -220,9 +237,10 @@ const MoviesPage = () => {
       await AdminApis.movies.delete(deleteTarget.id);
       message.success('Xóa phim thành công');
       setDeleteTarget(null);
-      await fetchMovies(currentPage);
-    } catch (error: any) {
-      message.error(error.response?.data?.message || 'Không thể xóa phim');
+      const nextPage = allMovies.length === 1 && currentPage > 1 ? currentPage - 1 : currentPage;
+      await fetchMovies(nextPage);
+    } catch (error: unknown) {
+      message.error(getApiErrorMessage(error, 'Không thể xóa phim'));
     }
   };
 
@@ -250,7 +268,9 @@ const MoviesPage = () => {
     }
   };
 
-  const displayMovies = isSearching ? searchResults : allMovies;
+  const displayMovies = (isSearching ? searchResults : allMovies).filter(
+    (movie) => statusFilter === 'ALL' || movie.status === statusFilter,
+  );
 
   return (
     <div className="space-y-6">
@@ -272,6 +292,16 @@ const MoviesPage = () => {
             className="w-full bg-dark-300 border border-dark-100 rounded-lg pl-10 pr-4 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-primary"
           />
         </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as MovieStatus | 'ALL')}
+          className="bg-dark-300 border border-dark-100 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-primary"
+        >
+          <option value="ALL">Tất cả trạng thái</option>
+          <option value="COMING_SOON">Sắp chiếu</option>
+          <option value="NOW_SHOWING">Đang chiếu</option>
+          <option value="ENDED">Đã kết thúc</option>
+        </select>
       </div>
 
       <div className="bg-dark-300 border border-dark-100 rounded-lg overflow-hidden">

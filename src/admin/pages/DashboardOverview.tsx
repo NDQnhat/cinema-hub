@@ -54,6 +54,8 @@ const DashboardOverview = () => {
     };
 
     load();
+    const intervalId = window.setInterval(load, 30000);
+    return () => window.clearInterval(intervalId);
   }, []);
 
   if (!data) {

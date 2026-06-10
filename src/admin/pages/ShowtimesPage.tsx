@@ -10,6 +10,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import type { Showtime } from "../../types/models";
+import type { ShowtimeStatus } from "../../types/enum_type/ShowtimeStatus";
 import { createPortal } from "react-dom";
 import { ShowtimeApis } from "../apis/cores/movies.apis";
 import { AdminApis } from "../apis";
@@ -19,6 +20,39 @@ interface MovieOption {
   title: string;
   releaseDate?: string;
 }
+
+type MovieApiItem = {
+  id: string | number;
+  title: string;
+  releaseDate?: string;
+};
+
+type ScreenroomOption = {
+  id: string;
+  name: string;
+  theaterId: string;
+};
+
+const SHOWTIME_STATUS_LABELS: Record<ShowtimeStatus, string> = {
+  SCHEDULED: "Sắp chiếu",
+  ONGOING: "Đang chiếu",
+  ENDED: "Đã kết thúc",
+  COMPLETED: "Hoàn tất",
+  CANCELLED: "Đã hủy",
+};
+
+const getShowtimeStatusClass = (status?: ShowtimeStatus) => {
+  switch (status) {
+    case "ONGOING":
+      return "bg-green-900/20 text-green-400 border-green-900/30";
+    case "SCHEDULED":
+      return "bg-blue-900/20 text-blue-400 border-blue-900/30";
+    case "CANCELLED":
+      return "bg-red-900/20 text-red-400 border-red-900/30";
+    default:
+      return "bg-gray-800 text-gray-300 border-gray-700";
+  }
+};
 
 interface AddShowtimeModalProps {
   isOpen: boolean;
@@ -227,6 +261,7 @@ const ShowtimesPage = () => {
   const [isLoadingShowtimes, setIsLoadingShowtimes] = useState(true);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<ShowtimeStatus | "ALL">("ALL");
   const ITEMS_PER_PAGE = 10;
   // Fetch movies from local database
   useEffect(() => {
@@ -234,7 +269,7 @@ const ShowtimesPage = () => {
       setIsLoadingMovies(true);
       try {
         const data = await AdminApis.movies.search("");
-        const transformedMovies: MovieOption[] = (data.movies || []).map((m: any) => ({
+        const transformedMovies: MovieOption[] = ((data.movies || []) as MovieApiItem[]).map((m) => ({
           id: String(m.id),
           title: m.title,
           releaseDate: m.releaseDate,
@@ -290,24 +325,6 @@ const ShowtimesPage = () => {
     fetchShowtimes();
   }, []);
 
-  // Update showtime titles when movies are loaded
-  useEffect(() => {
-    if (movies.length > 0 && showtimes.length > 0) {
-      setShowtimes((prevShowtimes) =>
-        prevShowtimes.map((showtime) => {
-          const movie = movies.find((m) => m.id === showtime.movieId);
-          return {
-            ...showtime,
-            movieTitle:
-              movie?.title ||
-              showtime.movieTitle ||
-              `Movie ${showtime.movieId}`,
-          };
-        })
-      );
-    }
-  }, [movies]);
-
   // Function to refresh showtimes (for use in handlers)
   const refreshShowtimes = async () => {
     try {
@@ -345,15 +362,13 @@ const ShowtimesPage = () => {
   };
 
   // Fetch screenrooms from API
-  const [screenroomsFromApi, setScreenroomsFromApi] = useState<
-    { id: string; name: string; theaterId: string }[]
-  >([]);
+  const [screenroomsFromApi, setScreenroomsFromApi] = useState<ScreenroomOption[]>([]);
 
   useEffect(() => {
     const fetchScreenrooms = async () => {
       try {
         const data = await AdminApis.screens.getAll();
-        setScreenroomsFromApi((data || []).map((s: any) => ({
+        setScreenroomsFromApi((data || []).map((s) => ({
           id: String(s.id),
           name: s.name,
           theaterId: String(s.cinemaId)
@@ -365,19 +380,6 @@ const ShowtimesPage = () => {
     fetchScreenrooms();
   }, []);
 
-  useEffect(() => {
-    if (screenroomsFromApi.length > 0 && showtimes.length > 0) {
-      setShowtimes((prevShowtimes) =>
-        prevShowtimes.map((showtime) => {
-          const room = screenroomsFromApi.find((item) => item.id === showtime.screenroomId);
-          return {
-            ...showtime,
-            screenroomName: room?.name || showtime.screenroomName || `Phòng ${showtime.screenroomId}`,
-          };
-        })
-      );
-    }
-  }, [screenroomsFromApi]);
   const screenrooms = screenroomsFromApi.map((sr) => ({ id: sr.id, name: sr.name }));
 
   const handleChange = (
@@ -572,10 +574,30 @@ const ShowtimesPage = () => {
     };
   };
 
-  const filteredShowtimes = showtimes.filter(
+  const displayShowtimes = showtimes.map((showtime) => {
+    const movie = movies.find((item) => item.id === showtime.movieId);
+    const room = screenroomsFromApi.find((item) => item.id === showtime.screenroomId);
+
+    return {
+      ...showtime,
+      movieTitle:
+        showtime.movie?.title ||
+        movie?.title ||
+        showtime.movieTitle ||
+        `Movie ${showtime.movieId}`,
+      screenroomName:
+        showtime.screenroom?.name ||
+        room?.name ||
+        showtime.screenroomName ||
+        `Phòng ${showtime.screenroomId}`,
+    };
+  });
+
+  const filteredShowtimes = displayShowtimes.filter(
     (showtime) =>
-      showtime.movieTitle?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      showtime.screenroomName?.toLowerCase().includes(searchQuery.toLowerCase())
+      (statusFilter === "ALL" || showtime.status === statusFilter) &&
+      (showtime.movieTitle?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        showtime.screenroomName?.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
   const totalPages = Math.ceil(filteredShowtimes.length / ITEMS_PER_PAGE);
@@ -609,6 +631,18 @@ const ShowtimesPage = () => {
               className="w-full bg-dark-300 border border-dark-100 rounded-lg pl-10 pr-4 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-[#e50914]"
             />
           </div>
+          <select
+            value={statusFilter}
+            onChange={(e) => { setStatusFilter(e.target.value as ShowtimeStatus | "ALL"); setCurrentPage(1); }}
+            className="bg-dark-300 border border-dark-100 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-[#e50914]"
+          >
+            <option value="ALL">Tất cả trạng thái</option>
+            <option value="SCHEDULED">Sắp chiếu</option>
+            <option value="ONGOING">Đang chiếu</option>
+            <option value="ENDED">Đã kết thúc</option>
+            <option value="COMPLETED">Hoàn tất</option>
+            <option value="CANCELLED">Đã hủy</option>
+          </select>
         </div>
 
         {/* Showtimes Table */}
@@ -631,6 +665,9 @@ const ShowtimesPage = () => {
                 <th className="text-left px-6 py-4 text-gray-400 font-semibold text-sm">
                   Khung giờ
                 </th>
+                <th className="text-left px-6 py-4 text-gray-400 font-semibold text-sm">
+                  Trạng thái
+                </th>
                 <th className="text-center px-6 py-4 text-gray-400 font-semibold text-sm">
                   Thao tác
                 </th>
@@ -640,7 +677,7 @@ const ShowtimesPage = () => {
               {isLoadingShowtimes ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-6 py-8 text-center text-gray-400"
                   >
                     <div className="flex items-center justify-center gap-2">
@@ -652,7 +689,7 @@ const ShowtimesPage = () => {
               ) : filteredShowtimes.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-6 py-8 text-center text-gray-400"
                   >
                     Không tìm thấy lịch chiếu nào
@@ -691,6 +728,11 @@ const ShowtimesPage = () => {
                           <Clock size={14} />
                           {timeSlot}
                         </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className={`inline-flex items-center px-3 py-1 rounded-full border text-xs font-semibold ${getShowtimeStatusClass(showtime.status)}`}>
+                          {showtime.status ? SHOWTIME_STATUS_LABELS[showtime.status] || showtime.status : "N/A"}
+                        </span>
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center justify-center gap-2">

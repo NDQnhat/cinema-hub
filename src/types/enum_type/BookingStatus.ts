@@ -1,1 +1,1 @@
-export type BookingStatus = "PENDING" | "PAID" | "COMPLETED" | "CANCELLED" | "REFUNDED";
+export type BookingStatus = "PENDING" | "CONFIRMED" | "PAID" | "COMPLETED" | "CANCELLED" | "REFUNDED" | "EXPIRED";

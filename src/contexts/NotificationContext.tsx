@@ -8,15 +8,16 @@ const NotificationContext = createContext<{ notify: NotifyFn } | null>(null);
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const notify: NotifyFn = (msg, type = "info") => {
-    if (type === "success") toast.success(msg);
-    else if (type === "error") toast.error(msg);
-    else toast(msg);
+    const options = { duration: 4000 };
+    if (type === "success") toast.success(msg, options);
+    else if (type === "error") toast.error(msg, options);
+    else toast(msg, options);
   };
 
   return (
     <NotificationContext.Provider value={{ notify }}>
       {children}
-      <Toaster position="top-right" />
+      <Toaster position="top-right" toastOptions={{ duration: 4000 }} />
     </NotificationContext.Provider>
   );
 }

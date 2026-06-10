@@ -2,8 +2,13 @@ import React, { useEffect, useState } from "react";
 import { StatCard } from "../../components/StatCard";
 import { CreditCard } from "lucide-react";
 import { AdminApis } from "../apis";
+import type { BookingStatus } from "../../types/enum_type/BookingStatus";
 
-type BookingStatus = "CONFIRMED" | "CHECKED_IN" | "CANCELED" | "PENDING";
+const normalizeBookingStatus = (status: string): BookingStatus => {
+    if (status === "CANCELED") return "CANCELLED";
+    if (status === "CHECKED_IN") return "COMPLETED";
+    return status as BookingStatus;
+};
 
 export interface Booking {
     id: string;
@@ -35,7 +40,8 @@ interface EnrichedBooking {
 const statusBadge = (status: BookingStatus) => {
     switch (status) {
         case "CONFIRMED":
-        case "CHECKED_IN":
+        case "PAID":
+        case "COMPLETED":
             return (
                 <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-green-900/20 text-green-400 border border-green-900/30">
                     <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
@@ -49,11 +55,20 @@ const statusBadge = (status: BookingStatus) => {
                     Chờ thanh toán
                 </span>
             );
-        case "CANCELED":
+        case "CANCELLED":
+        case "REFUNDED":
+        case "EXPIRED":
             return (
                 <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-gray-800 text-gray-400 border border-gray-700">
                     <span className="w-1.5 h-1.5 rounded-full bg-gray-500" />
                     Đã hủy
+                </span>
+            );
+        default:
+            return (
+                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-gray-800 text-gray-300 border border-gray-700">
+                    <span className="w-1.5 h-1.5 rounded-full bg-gray-400" />
+                    {status}
                 </span>
             );
     }
@@ -128,7 +143,7 @@ const BookingPage: React.FC = () => {
                     customer: customerName,
                     seats: booking.totalSeats,
                     total: booking.totalPrice,
-                    status: booking.status as BookingStatus,
+                    status: normalizeBookingStatus(booking.status),
                 };
             });
 
@@ -143,8 +158,8 @@ const BookingPage: React.FC = () => {
     };
 
     const totalBookings = bookings.length;
-    const paidBookings = bookings.filter(b => b.status === "CONFIRMED" || b.status === "CHECKED_IN").length;
-    const cancelledBookings = bookings.filter(b => b.status === "CANCELED").length;
+    const paidBookings = bookings.filter(b => b.status === "CONFIRMED" || b.status === "PAID" || b.status === "COMPLETED").length;
+    const cancelledBookings = bookings.filter(b => b.status === "CANCELLED" || b.status === "REFUNDED" || b.status === "EXPIRED").length;
 
     return (
         <main className="max-w-[1440px] mx-auto px-6 py-8 flex flex-col gap-8">

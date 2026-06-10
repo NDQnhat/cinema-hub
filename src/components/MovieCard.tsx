@@ -21,6 +21,10 @@ const MovieCard = React.memo<MovieCardProps>(
             onClick(movie.id)
         }, [movie.id, onClick])
 
+        const releaseDate = movie.releaseDate ? new Date(movie.releaseDate) : null
+        const releaseDateText = releaseDate && !Number.isNaN(releaseDate.getTime())
+            ? releaseDate.toLocaleDateString('vi-VN')
+            : 'N/A'
         
         return (
             <div
@@ -41,7 +45,7 @@ const MovieCard = React.memo<MovieCardProps>(
                 <div className="flex flex-col gap-2">
                     <div className="flex items-center gap-5 text-sm text-gray-400">
                         {movie.genre && <span>{movie.genre}</span>}
-                        <span>{movie.releaseDate}</span>
+                        <span>{releaseDateText}</span>
                     </div>
                     <h3 className="text-base font-bold text-white line-clamp-2">
                         {movie.title}

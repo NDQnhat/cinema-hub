@@ -204,7 +204,7 @@ const AdminDashboard = () => {
                     </header>
 
                     {/* Page Content */}
-                    <div className="flex-1 overflow-y-auto custom-scrollbar p-8">
+                    <div key={location.pathname} className="flex-1 overflow-y-auto custom-scrollbar p-8">
                         {renderContent()}
                     </div>
                 </main>

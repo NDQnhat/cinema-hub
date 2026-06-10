@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { X } from "lucide-react";
 import type { RoomType } from "../types/enum_type/RoomType";
 
@@ -40,7 +40,25 @@ const ScreenModal: React.FC<ScreenModalProps> = ({
   isEdit,
   theaterList,
 }) => {
+  const [error, setError] = useState("");
+
   if (!isOpen) return null;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cinemaId = Number(value.theaterId);
+    const capacity = Number(value.capacity);
+    if (!Number.isInteger(cinemaId) || cinemaId <= 0) {
+      setError("Vui lòng chọn rạp chiếu hợp lệ");
+      return;
+    }
+    if (!Number.isInteger(capacity) || capacity <= 0) {
+      setError("Sức chứa phải là số nguyên dương");
+      return;
+    }
+    setError("");
+    onConfirm();
+  };
 
   return (
     <div className="fixed inset-0 bg-[#0f1115]/90 flex justify-center items-center z-50 p-4">
@@ -54,7 +72,7 @@ const ScreenModal: React.FC<ScreenModalProps> = ({
           <X size={22} />
         </button>
 
-        <form onSubmit={(e) => { e.preventDefault(); onConfirm(); }}>
+        <form onSubmit={handleSubmit}>
           <fieldset className={fieldsetClass}>
             <legend className={legendClass} style={{ marginLeft: 12 }}>
               Rạp chiếu <span className="text-red-500">*</span>
@@ -99,9 +117,11 @@ const ScreenModal: React.FC<ScreenModalProps> = ({
               onChange={onChange}
               required
             >
-              <option className="text-black" value="2D">2D</option>
-              <option className="text-black" value="3D">3D</option>
+              <option className="text-black" value="TWO_D">2D</option>
+              <option className="text-black" value="THREE_D">3D</option>
               <option className="text-black" value="IMAX">IMAX</option>
+              <option className="text-black" value="FOUR_DX">4DX</option>
+              <option className="text-black" value="GOLD_CLASS">Gold Class</option>
             </select>
           </fieldset>
 
@@ -131,6 +151,8 @@ const ScreenModal: React.FC<ScreenModalProps> = ({
               className="h-5 w-5 accent-red-600"
             />
           </label>
+
+          {error && <p className="mb-4 text-sm text-red-500">{error}</p>}
 
           <div className="flex justify-end gap-2 mt-8">
             <button

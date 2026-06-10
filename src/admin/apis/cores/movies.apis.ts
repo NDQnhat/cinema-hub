@@ -131,6 +131,7 @@ export const ShowtimeApis = {
     return list.map((item: any) => ({
       id: String(item.id),
       movieId: String(item.movieId ?? item.movie_id ?? ""),
+      screenId: String(item.screenId ?? item.screen_id ?? item.roomId ?? item.room_id ?? ""),
       roomId: String(item.roomId ?? item.room_id ?? ""),
       screenroomId: String(item.roomId ?? item.room_id ?? item.screenroomId ?? ""),
       startTime: item.startTime || item.start_time || "",
@@ -152,6 +153,7 @@ export const ShowtimeApis = {
     return {
       id: String(item.id),
       movieId: String(item.movieId ?? item.movie_id ?? ""),
+      screenId: String(item.screenId ?? item.screen_id ?? item.roomId ?? item.room_id ?? ""),
       roomId: String(item.roomId ?? item.room_id ?? ""),
       screenroomId: String(item.roomId ?? item.room_id ?? ""),
       startTime: item.startTime || item.start_time || "",
@@ -174,6 +176,7 @@ export const ShowtimeApis = {
     return {
       id: String(item.id),
       movieId: String(item.movieId ?? item.movie_id ?? ""),
+      screenId: String(item.screenId ?? item.screen_id ?? item.roomId ?? item.room_id ?? ""),
       roomId: String(item.roomId ?? item.room_id ?? ""),
       screenroomId: String(item.roomId ?? item.room_id ?? ""),
       startTime: item.startTime || item.start_time || "",

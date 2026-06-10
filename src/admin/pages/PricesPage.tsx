@@ -225,6 +225,7 @@ const AddPriceModal = ({
                         </button>
                         <button
                             type="submit"
+                            disabled={seatTypes.length === 0}
                             className="flex-1 bg-[#e50914] hover:bg-red-700 text-white px-6 py-2.5 rounded-lg font-semibold transition-all cursor-pointer"
                         >
                             {isEditMode ? 'Cập nhật giá vé' : 'Thêm giá vé'}
@@ -283,7 +284,7 @@ const PricesPage = () => {
         const { name, value } = e.target;
         setFormData({
             ...formData,
-            [name]: name === 'seatTypeId' ? (value ? Number(value) : null) : name === 'surchargeAmount' ? Number(value) : value,
+            [name]: name === 'seatTypeId' ? (value ? Number(value) : null) : name === 'surchargeAmount' ? (value === '' ? NaN : Number(value)) : value,
         });
         if (errors[name]) {
             setErrors({ ...errors, [name]: '' });
@@ -291,8 +292,11 @@ const PricesPage = () => {
     };
 
     const validate = (form: PriceConfigFormData): string | null => {
+        if (seatTypes.length === 0) return 'Không có dữ liệu loại ghế từ server';
         if (!form.seatTypeId) return 'Vui lòng chọn loại ghế';
-        if (form.surchargeAmount < 0) return 'Phụ thu không được âm';
+        if (!seatTypes.some((seatType) => seatType.id === form.seatTypeId)) return 'Loại ghế không hợp lệ';
+        if (!Number.isFinite(form.surchargeAmount)) return 'Phụ thu phải là số hợp lệ';
+        if (form.surchargeAmount <= 0) return 'Phụ thu phải lớn hơn 0';
         return null;
     };
 
@@ -304,7 +308,11 @@ const PricesPage = () => {
         if (validationErr) {
             const newErrors: Record<string, string> = {};
             if (!formData.seatTypeId) newErrors.seatTypeId = 'Vui lòng chọn loại ghế';
-            if (formData.surchargeAmount < 0) newErrors.surchargeAmount = 'Phụ thu không được âm';
+            if (formData.seatTypeId && !seatTypes.some((seatType) => seatType.id === formData.seatTypeId)) {
+                newErrors.seatTypeId = 'Loại ghế không hợp lệ';
+            }
+            if (!Number.isFinite(formData.surchargeAmount)) newErrors.surchargeAmount = 'Phụ thu phải là số hợp lệ';
+            else if (formData.surchargeAmount <= 0) newErrors.surchargeAmount = 'Phụ thu phải lớn hơn 0';
             setErrors(newErrors);
             message.error(validationErr);
             return;
@@ -331,9 +339,10 @@ const PricesPage = () => {
             
             await fetchPricesAndSeatTypes();
             handleClose();
-        } catch (error) {
+        } catch (error: any) {
             console.error('Lỗi khi lưu cấu hình:', error);
-            message.error('Không thể lưu cấu hình giá vé. Vui lòng kiểm tra lại!');
+            const errorMessage = error.response?.data?.message || error.response?.data?.errors?.join(', ') || 'Không thể lưu cấu hình giá vé. Vui lòng kiểm tra lại!';
+            message.error(errorMessage);
         }
     };
 
@@ -353,11 +362,11 @@ const PricesPage = () => {
         try {
             await AdminApis.priceTickets.delete(id);
             message.success('Xóa cấu hình giá vé thành công!');
-            setPrices(prices.filter(p => p.id !== id));
             setDeleteConfirmId(null);
-        } catch (error) {
+            await fetchPricesAndSeatTypes();
+        } catch (error: any) {
             console.error('Error deleting price config:', error);
-            message.error('Có lỗi xảy ra khi xóa cấu hình giá vé!');
+            message.error(error.response?.data?.message || 'Có lỗi xảy ra khi xóa cấu hình giá vé!');
         }
     };
 

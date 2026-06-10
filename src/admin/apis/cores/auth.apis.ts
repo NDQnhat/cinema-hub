@@ -13,6 +13,7 @@ type RawUser = {
   is_active?: boolean;
   last_login_at?: string | null;
   avatar_url?: string | null;
+  role?: string | null;
 };
 
 type RawAuthData = {
@@ -28,6 +29,8 @@ const normalizeUser = (user: RawUser): LoginData["user"] => ({
   avatarUrl: user.avatar_url || null,
   isActive: Boolean(user.is_active),
   lastLoginAt: user.last_login_at || "",
+  roleId: user.role_id ?? null,
+  role: user.role || null,
 });
 
 const normalizeLoginData = (data: RawAuthData): LoginData => ({

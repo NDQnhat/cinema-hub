@@ -5,6 +5,7 @@ import type { User } from "../types/response_type/LoginResponseDto";
 interface AuthContextType {
   user: User | null;
   loading: boolean;
+  isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   updateUser: (userData: Partial<User>) => void;
@@ -21,42 +22,50 @@ const clearAuthStorage = () => {
   localStorage.removeItem("currentRole");
 };
 
+const isJwtExpired = (token: string) => {
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1] || ""));
+    if (!payload?.exp) return false;
+    return payload.exp * 1000 <= Date.now();
+  } catch {
+    return true;
+  }
+};
+
+const readStoredUser = (): User | null => {
+  const token = localStorage.getItem("accessToken");
+  const storedUser = localStorage.getItem("userData");
+
+  if (!token || !storedUser || isJwtExpired(token)) {
+    clearAuthStorage();
+    return null;
+  }
+
+  try {
+    return JSON.parse(storedUser);
+  } catch {
+    clearAuthStorage();
+    return null;
+  }
+};
+
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(() => {
-    const token = localStorage.getItem("accessToken");
-    const storedUser = localStorage.getItem("userData");
-
-    if (!token || !storedUser) {
-      return null;
-    }
-
-    try {
-      return JSON.parse(storedUser);
-    } catch {
-      localStorage.removeItem("userData");
-      return null;
-    }
-  });
+  const [user, setUser] = useState<User | null>(() => readStoredUser());
   const [loading] = useState(false);
 
   const login = async (email: string, password: string) => {
-    try {
-      const response = await AuthApis.login({ email, password });
+    const response = await AuthApis.login({ email, password });
 
-      if (!response?.accessToken || !response?.refreshToken || !response?.user) {
-        throw new Error("Phản hồi từ server không hợp lệ");
-      }
-
-      localStorage.setItem("accessToken", response.accessToken);
-      localStorage.setItem("refreshToken", response.refreshToken);
-      localStorage.setItem("userData", JSON.stringify(response.user));
-      localStorage.removeItem("authToken");
-      localStorage.removeItem("currentRole");
-      setUser(response.user);
-    } catch (err) {
-      console.error("Lỗi đăng nhập:", err);
-      throw err;
+    if (!response?.accessToken || !response?.refreshToken || !response?.user) {
+      throw new Error("Phan hoi tu server khong hop le");
     }
+
+    localStorage.setItem("accessToken", response.accessToken);
+    localStorage.setItem("refreshToken", response.refreshToken);
+    localStorage.setItem("userData", JSON.stringify(response.user));
+    localStorage.removeItem("authToken");
+    localStorage.removeItem("currentRole");
+    setUser(response.user);
   };
 
   const logout = async () => {
@@ -67,7 +76,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         await AuthApis.logout(refreshToken);
       }
     } catch (err) {
-      console.error("Lỗi API logout:", err);
+      console.error("Logout API failed:", err);
     } finally {
       clearAuthStorage();
       setUser(null);
@@ -85,7 +94,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, updateUser, isAuthenticated: !!user }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        isLoading: loading,
+        login,
+        logout,
+        updateUser,
+        isAuthenticated: !!user,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

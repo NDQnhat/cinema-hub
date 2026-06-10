@@ -11,7 +11,7 @@ interface Screen {
 const emptyModalValue = {
     name: '',
     theaterId: '',
-    roomType: '2D' as const,
+    roomType: 'TWO_D' as const,
     capacity: '165',
     isActive: true
 };

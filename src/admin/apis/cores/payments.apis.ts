@@ -8,6 +8,8 @@ const adaptPayment = (item: any) => {
     ...item,
     id: idStr,
     bookingId: bookingIdStr,
+    bookingCode: item.bookingCode || item.booking_code || "",
+    userEmail: item.userEmail || item.user_email || item.user?.email || "",
     amount: item.amount || 0,
     paymentMethod: item.provider || item.paymentMethod || "UNKNOWN",
     status: item.status === "SUCCESS" ? "COMPLETED" : item.status,
@@ -17,7 +19,7 @@ const adaptPayment = (item: any) => {
       id: "1",
       firstName: "Khách hàng",
       lastName: "",
-      email: "khachhang@email.com",
+      email: item.userEmail || item.user_email || "khachhang@email.com",
     },
   };
 };

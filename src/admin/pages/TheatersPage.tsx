@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Plus, Search, Edit, Trash2, MapPin } from 'lucide-react';
 import TheaterModal from '../../components/TheaterModal';
 import { AdminApis } from '../apis';
+import type { CinemaResponseDTO } from '../../types/response_type/CinemaResponseDto';
 
 interface Theater {
     id: number;
@@ -21,7 +22,7 @@ const TheatersPage = () => {
     const fetchTheaters = async () => {
         try {
             const data = await AdminApis.theaters.getAll();
-            setTheaters(data.map((t: any) => ({
+            setTheaters(data.map((t: CinemaResponseDTO) => ({
                 id: t.id,
                 name: t.name,
                 address: t.address,
@@ -34,7 +35,11 @@ const TheatersPage = () => {
     };
 
     useEffect(() => {
-        fetchTheaters();
+        const timeoutId = window.setTimeout(() => {
+            void fetchTheaters();
+        }, 0);
+
+        return () => window.clearTimeout(timeoutId);
     }, []);
 
     const handleAddTheater = () => {

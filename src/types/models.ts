@@ -1,3 +1,7 @@
+import type { Gender } from "./enum_type/Gender";
+import type { PostCategory } from "./enum_type/PostCategory";
+import type { ShowtimeStatus } from "./enum_type/ShowtimeStatus";
+
 export interface User {
   id: string;
   firstName: string;
@@ -5,6 +9,7 @@ export interface User {
   fullName?: string;
   email: string;
   phone: string;
+  gender?: Gender;
   role: string;
   isActive: boolean;
   isBanned?: boolean;
@@ -26,6 +31,7 @@ export interface Showtime {
   screenroom?: { name: string };
   movieTitle?: string;
   screenroomName?: string;
+  status?: ShowtimeStatus;
 }
 
 export interface Festival {
@@ -59,6 +65,7 @@ export interface News {
   title: string;
   content: string;
   image?: string;
+  category?: PostCategory;
   createdAt: string;
   updatedAt: string;
 }
