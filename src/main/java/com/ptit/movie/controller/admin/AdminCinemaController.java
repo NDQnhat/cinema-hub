@@ -6,6 +6,7 @@ import com.ptit.movie.dto.response.CinemaResponse;
 import com.ptit.movie.service.CinemaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -50,7 +51,7 @@ public class AdminCinemaController extends BaseAdminController {
 
     @Operation(summary = "Tạo rạp chiếu phim")
     @PostMapping("/cinemas")
-    public ResponseEntity<ApiResponse<CinemaResponse>> createCinema(@RequestBody CinemaRequest request) {
+    public ResponseEntity<ApiResponse<CinemaResponse>> createCinema(@Valid @RequestBody CinemaRequest request) {
         CinemaResponse response = cinemaService.createCinema(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response, "Created successfully"));
     }
@@ -59,7 +60,7 @@ public class AdminCinemaController extends BaseAdminController {
     @PutMapping("/cinemas/{id}")
     public ResponseEntity<ApiResponse<CinemaResponse>> updateCinema(
             @PathVariable Long id,
-            @RequestBody CinemaRequest request) {
+            @Valid @RequestBody CinemaRequest request) {
         CinemaResponse response = cinemaService.updateCinema(id, request);
         return ResponseEntity.ok(ApiResponse.success(response, "Updated successfully"));
     }

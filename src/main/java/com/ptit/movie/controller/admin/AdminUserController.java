@@ -5,6 +5,7 @@ import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.UserResponse;
 import com.ptit.movie.service.UserService;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,7 +33,7 @@ public class AdminUserController extends BaseAdminController {
     }
 
     @PostMapping("/users")
-    public ResponseEntity<ApiResponse<UserResponse>> createUser(@RequestBody UserRequest request) {
+    public ResponseEntity<ApiResponse<UserResponse>> createUser(@Valid @RequestBody UserRequest request) {
         UserResponse response = userService.createUser(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response, "Created successfully"));
     }
@@ -40,7 +41,7 @@ public class AdminUserController extends BaseAdminController {
     @PutMapping("/users/{id}")
     public ResponseEntity<ApiResponse<UserResponse>> updateUser(
             @PathVariable Long id,
-            @RequestBody UserRequest request) {
+            @Valid @RequestBody UserRequest request) {
         UserResponse response = userService.updateUser(id, request);
         return ResponseEntity.ok(ApiResponse.success(response, "Updated successfully"));
     }

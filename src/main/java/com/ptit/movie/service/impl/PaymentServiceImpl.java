@@ -3,16 +3,18 @@ package com.ptit.movie.service.impl;
 import com.ptit.movie.dto.request.PaymentRequest;
 import com.ptit.movie.dto.response.PaymentResponse;
 import com.ptit.movie.entity.Booking;
+import com.ptit.movie.entity.BookingDetail;
 import com.ptit.movie.entity.Payment;
 import com.ptit.movie.entity.enums.BookingStatus;
 import com.ptit.movie.entity.enums.PaymentProvider;
 import com.ptit.movie.entity.enums.PaymentStatus;
+import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
 import com.ptit.movie.exception.ResourceNotFoundException;
+import com.ptit.movie.repository.BookingDetailRepository;
 import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.PaymentRepository;
 import com.ptit.movie.service.PaymentService;
 import com.ptit.movie.exception.BusinessException;
-import com.ptit.movie.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,7 @@ public class PaymentServiceImpl implements PaymentService {
 
     private final BookingRepository bookingRepository;
     private final PaymentRepository paymentRepository;
+    private final BookingDetailRepository bookingDetailRepository;
 
     // Khởi tạo giao dịch thanh toán — tạo URL redirect đến VNPay sandbox
     @Override
@@ -176,16 +179,42 @@ public class PaymentServiceImpl implements PaymentService {
 
         if (status == PaymentStatus.SUCCESS) {
             booking.setStatus(BookingStatus.PAID);
+            markSeatsBooked(booking);
         } else if (status == PaymentStatus.FAILED || status == PaymentStatus.REFUNDED) {
             booking.setStatus(BookingStatus.CANCELLED);
+            releaseSeats(booking);
         }
         bookingRepository.save(booking);
+    }
+
+    private void markSeatsBooked(Booking booking) {
+        List<BookingDetail> items = bookingDetailRepository.findByBookingId(booking.getId());
+        for (BookingDetail item : items) {
+            var seat = item.getShowtimeSeat();
+            seat.setStatus(ShowtimeSeatStatus.BOOKED);
+            seat.setBookedAt(LocalDateTime.now());
+            seat.setHeldBy(null);
+            seat.setHeldUntil(null);
+        }
+    }
+
+    private void releaseSeats(Booking booking) {
+        List<BookingDetail> items = bookingDetailRepository.findByBookingId(booking.getId());
+        for (BookingDetail item : items) {
+            var seat = item.getShowtimeSeat();
+            seat.setStatus(ShowtimeSeatStatus.AVAILABLE);
+            seat.setBookedAt(null);
+            seat.setHeldBy(null);
+            seat.setHeldUntil(null);
+        }
     }
 
     private PaymentResponse mapToResponse(Payment payment) {
         return new PaymentResponse(
                 payment.getId(),
                 payment.getBooking() != null ? payment.getBooking().getId() : null,
+                payment.getBooking() != null ? payment.getBooking().getBookingCode() : null,
+                payment.getBooking() != null && payment.getBooking().getUser() != null ? payment.getBooking().getUser().getEmail() : null,
                 payment.getProvider(),
                 payment.getTransactionCode(),
                 payment.getAmount(),

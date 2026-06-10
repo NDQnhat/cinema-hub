@@ -5,6 +5,7 @@ import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.SeatResponse;
 import com.ptit.movie.service.SeatService;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -37,7 +38,7 @@ public class AdminScreenSeatController extends BaseAdminController {
     }
 
     @PostMapping("/screen-seats")
-    public ResponseEntity<ApiResponse<SeatResponse>> createSeat(@RequestBody SeatRequest request) {
+    public ResponseEntity<ApiResponse<SeatResponse>> createSeat(@Valid @RequestBody SeatRequest request) {
         SeatResponse response = seatService.createSeat(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response, "Created successfully"));
     }
@@ -45,7 +46,7 @@ public class AdminScreenSeatController extends BaseAdminController {
     @PutMapping("/screen-seats/{id}")
     public ResponseEntity<ApiResponse<SeatResponse>> updateSeat(
             @PathVariable Long id,
-            @RequestBody SeatRequest request) {
+            @Valid @RequestBody SeatRequest request) {
         SeatResponse response = seatService.updateSeat(id, request);
         return ResponseEntity.ok(ApiResponse.success(response, "Updated successfully"));
     }

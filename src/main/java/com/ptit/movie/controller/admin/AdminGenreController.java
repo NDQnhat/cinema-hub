@@ -5,6 +5,7 @@ import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.GenreResponse;
 import com.ptit.movie.service.GenreService;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,7 +33,7 @@ public class AdminGenreController extends BaseAdminController {
     }
 
     @PostMapping("/genres")
-    public ResponseEntity<ApiResponse<GenreResponse>> createGenre(@RequestBody GenreRequest request) {
+    public ResponseEntity<ApiResponse<GenreResponse>> createGenre(@Valid @RequestBody GenreRequest request) {
         GenreResponse response = genreService.createGenre(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response, "Created successfully"));
     }
@@ -40,7 +41,7 @@ public class AdminGenreController extends BaseAdminController {
     @PutMapping("/genres/{id}")
     public ResponseEntity<ApiResponse<GenreResponse>> updateGenre(
             @PathVariable Integer id,
-            @RequestBody GenreRequest request) {
+            @Valid @RequestBody GenreRequest request) {
         GenreResponse response = genreService.updateGenre(id, request);
         return ResponseEntity.ok(ApiResponse.success(response, "Updated successfully"));
     }

@@ -57,6 +57,9 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
     @Override
     public List<Map<String, Object>> getTopMovies(int limit) {
         List<Object[]> rows = bookingDetailRepository.findTopMoviesByTicketCount(limit);
+        if (rows.isEmpty()) {
+            rows = bookingDetailRepository.findTopMoviesByBookingCount(limit);
+        }
 
         List<Map<String, Object>> result = new ArrayList<>();
         for (Object[] row : rows) {

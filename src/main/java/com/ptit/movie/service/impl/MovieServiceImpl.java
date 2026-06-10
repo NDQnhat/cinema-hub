@@ -9,14 +9,21 @@ import com.ptit.movie.entity.Genre;
 import com.ptit.movie.entity.Movie;
 import com.ptit.movie.entity.MovieActor;
 import com.ptit.movie.entity.enums.MovieStatus;
+import com.ptit.movie.entity.enums.ShowtimeStatus;
+import com.ptit.movie.exception.BusinessException;
+import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.mapper.MovieMapper;
 import com.ptit.movie.repository.ActorRepository;
+import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.DirectorRepository;
 import com.ptit.movie.repository.GenreRepository;
 import com.ptit.movie.repository.MovieRepository;
+import com.ptit.movie.repository.ShowtimeRepository;
+import com.ptit.movie.repository.ShowtimeSeatRepository;
 import com.ptit.movie.repository.specification.MovieSpecification;
 import com.ptit.movie.service.MovieService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -27,6 +34,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.time.LocalDateTime;
 
 @Service
 @RequiredArgsConstructor
@@ -36,6 +44,9 @@ public class MovieServiceImpl implements MovieService {
     private final GenreRepository genreRepository;
     private final ActorRepository actorRepository;
     private final DirectorRepository directorRepository;
+    private final ShowtimeRepository showtimeRepository;
+    private final ShowtimeSeatRepository showtimeSeatRepository;
+    private final BookingRepository bookingRepository;
     private final MovieMapper movieMapper;
 
     @Override
@@ -56,7 +67,7 @@ public class MovieServiceImpl implements MovieService {
     @Transactional(readOnly = true)
     public MovieResponseDTO getMovieById(Long id) {
         Movie movie = movieRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Movie not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Movie not found with id: " + id));
         return movieMapper.toResponseDTO(movie);
     }
 
@@ -68,6 +79,7 @@ public class MovieServiceImpl implements MovieService {
 
     @Override
     @Transactional
+    @CacheEvict(value = "movies", allEntries = true)
     public MovieResponseDTO createMovie(MovieCreateRequest request) {
         Movie movie = new Movie();
         mapRequestToMovie(request, movie);
@@ -77,10 +89,10 @@ public class MovieServiceImpl implements MovieService {
 
     @Override
     @Transactional
-    @org.springframework.cache.annotation.CacheEvict(value = "movies", allEntries = true)
+    @CacheEvict(value = "movies", allEntries = true)
     public MovieResponseDTO updateMovie(Long id, MovieCreateRequest request) {
         Movie movie = movieRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Movie not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Movie not found with id: " + id));
         mapRequestToMovie(request, movie);
         movie = movieRepository.save(movie);
         return movieMapper.toResponseDTO(movie);
@@ -88,11 +100,26 @@ public class MovieServiceImpl implements MovieService {
 
     @Override
     @Transactional
+    @CacheEvict(value = "movies", allEntries = true)
     public void deleteMovie(Long id) {
-        if (!movieRepository.existsById(id)) {
-            throw new RuntimeException("Movie not found with id: " + id);
+        Movie movie = movieRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Movie not found with id: " + id));
+
+        if (showtimeRepository.existsByMovieIdAndStatusIn(id, List.of(ShowtimeStatus.SCHEDULED, ShowtimeStatus.ONGOING))) {
+            throw new BusinessException("Cannot delete movie with active showtimes. Cancel them first.");
         }
-        movieRepository.deleteById(id);
+
+        for (var showtime : showtimeRepository.findByMovieId(id)) {
+            if (bookingRepository.existsByShowtimeId(showtime.getId())) {
+                throw new BusinessException("Cannot delete movie with showtimes that already have bookings.");
+            }
+            showtimeSeatRepository.deleteByShowtimeId(showtime.getId());
+            showtimeRepository.delete(showtime);
+        }
+
+        movie.getGenres().clear();
+        movie.getActors().clear();
+        movieRepository.delete(movie);
     }
 
     @Override
@@ -112,18 +139,22 @@ public class MovieServiceImpl implements MovieService {
             movie.setSlug(request.getTitle().toLowerCase().replace(" ", "-") + "-" + System.currentTimeMillis());
         }
         movie.setDescription(request.getDescription());
-        movie.setDurationMinutes(request.getDurationMinutes());
+        movie.setDurationMinutes(request.getDurationMinutes() != null ? request.getDurationMinutes() : 90);
         movie.setReleaseDate(request.getReleaseDate());
-        movie.setAgeLimit(request.getAgeLimit());
+        movie.setAgeLimit(request.getAgeLimit() != null ? request.getAgeLimit() : 0);
         movie.setPosterUrl(request.getPosterUrl());
         movie.setTrailerUrl(request.getTrailerUrl());
-        movie.setStatus(request.getStatus());
+        movie.setStatus(request.getStatus() != null ? request.getStatus() : MovieStatus.COMING_SOON);
         movie.setCountry(request.getCountry());
-        movie.setIs3d(false);
+        movie.setIs3d(movie.getIs3d() != null ? movie.getIs3d() : false);
+        if (movie.getCreatedAt() == null) {
+            movie.setCreatedAt(LocalDateTime.now());
+        }
+        movie.setUpdatedAt(LocalDateTime.now());
 
         if (request.getDirectorId() != null) {
             Director director = directorRepository.findById(request.getDirectorId())
-                    .orElseThrow(() -> new RuntimeException("Director not found"));
+                    .orElseThrow(() -> new ResourceNotFoundException("Director not found"));
             movie.setDirector(director);
         }
 

@@ -42,7 +42,7 @@ public class AdminShowtimeController extends BaseAdminController {
     @PutMapping("/showtimes/{id}")
     public ResponseEntity<ApiResponse<ShowtimeResponse>> updateShowtime(
             @PathVariable Long id,
-            @RequestBody ShowtimeRequest request) {
+            @Valid @RequestBody ShowtimeRequest request) {
         ShowtimeResponse showtime = showtimeService.updateShowtime(id, request);
         return ResponseEntity.ok(ApiResponse.success(showtime, "Cập nhật suất chiếu thành công"));
     }

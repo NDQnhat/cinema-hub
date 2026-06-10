@@ -5,6 +5,7 @@ import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.PromotionResponse;
 import com.ptit.movie.service.PromotionService;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,7 +33,7 @@ public class AdminPromotionController extends BaseAdminController {
     }
 
     @PostMapping("/promotions")
-    public ResponseEntity<ApiResponse<PromotionResponse>> createPromotion(@RequestBody PromotionRequest request) {
+    public ResponseEntity<ApiResponse<PromotionResponse>> createPromotion(@Valid @RequestBody PromotionRequest request) {
         PromotionResponse response = promotionService.createPromotion(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response, "Created successfully"));
     }
@@ -40,7 +41,7 @@ public class AdminPromotionController extends BaseAdminController {
     @PutMapping("/promotions/{id}")
     public ResponseEntity<ApiResponse<PromotionResponse>> updatePromotion(
             @PathVariable Long id,
-            @RequestBody PromotionRequest request) {
+            @Valid @RequestBody PromotionRequest request) {
         PromotionResponse response = promotionService.updatePromotion(id, request);
         return ResponseEntity.ok(ApiResponse.success(response, "Updated successfully"));
     }

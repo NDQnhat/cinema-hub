@@ -3,8 +3,16 @@ package com.ptit.movie.service.impl;
 import com.ptit.movie.dto.request.CinemaRequest;
 import com.ptit.movie.dto.response.CinemaResponse;
 import com.ptit.movie.entity.Cinema;
+import com.ptit.movie.entity.Room;
+import com.ptit.movie.entity.enums.ShowtimeStatus;
+import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.exception.ResourceNotFoundException;
+import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.CinemaRepository;
+import com.ptit.movie.repository.RoomRepository;
+import com.ptit.movie.repository.SeatRepository;
+import com.ptit.movie.repository.ShowtimeRepository;
+import com.ptit.movie.repository.ShowtimeSeatRepository;
 import com.ptit.movie.service.CinemaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -19,11 +27,16 @@ import java.util.stream.Collectors;
 public class CinemaServiceImpl implements CinemaService {
 
     private final CinemaRepository cinemaRepository;
+    private final RoomRepository roomRepository;
+    private final ShowtimeRepository showtimeRepository;
+    private final ShowtimeSeatRepository showtimeSeatRepository;
+    private final SeatRepository seatRepository;
+    private final BookingRepository bookingRepository;
 
     // Lấy danh sách tất cả rạp đang hoạt động
     @Override
     public List<CinemaResponse> getAllCinemas() {
-        return cinemaRepository.findByIsActiveTrue().stream()
+        return cinemaRepository.findAll().stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
@@ -66,6 +79,21 @@ public class CinemaServiceImpl implements CinemaService {
     public void deleteCinema(Long id) {
         Cinema cinema = cinemaRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Cinema not found: " + id));
+        if (showtimeRepository.existsByRoomCinemaIdAndStatusIn(id, List.of(ShowtimeStatus.SCHEDULED, ShowtimeStatus.ONGOING))) {
+            throw new BusinessException("Cannot delete cinema with active showtimes. Cancel them first.");
+        }
+        for (Room room : roomRepository.findByCinemaId(id)) {
+            for (var showtime : showtimeRepository.findByRoomId(room.getId())) {
+                if (bookingRepository.existsByShowtimeId(showtime.getId())) {
+                    throw new BusinessException("Cannot delete cinema with showtimes that already have bookings.");
+                }
+                showtimeSeatRepository.deleteByShowtimeId(showtime.getId());
+                showtimeRepository.delete(showtime);
+            }
+        }
+        showtimeSeatRepository.deleteBySeatRoomCinemaId(id);
+        seatRepository.deleteByRoomCinemaId(id);
+        roomRepository.deleteByCinemaId(id);
         cinemaRepository.delete(cinema);
     }
 
@@ -108,6 +136,8 @@ public class CinemaServiceImpl implements CinemaService {
         }
         if (request.isActive() != null) {
             cinema.setIsActive(request.isActive());
+        } else if (cinema.getIsActive() == null) {
+            cinema.setIsActive(true);
         }
     }
 }

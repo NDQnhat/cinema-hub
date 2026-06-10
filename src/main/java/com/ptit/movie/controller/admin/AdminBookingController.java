@@ -49,7 +49,7 @@ public class AdminBookingController extends BaseAdminController {
     @PutMapping("/bookings/{id}")
     public ResponseEntity<ApiResponse<Void>> updateBookingStatus(
             @PathVariable Long id,
-            @RequestBody BookingStatusUpdateRequest request) {
+            @Valid @RequestBody BookingStatusUpdateRequest request) {
         bookingService.updateBookingStatus(id, request.status());
         return ResponseEntity.ok(ApiResponse.success(null, "Updated successfully"));
     }

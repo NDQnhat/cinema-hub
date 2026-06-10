@@ -5,6 +5,7 @@ import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.NewsPostResponse;
 import com.ptit.movie.service.NewsPostService;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,7 +33,7 @@ public class AdminNewsController extends BaseAdminController {
     }
 
     @PostMapping("/news")
-    public ResponseEntity<ApiResponse<NewsPostResponse>> createNews(@RequestBody NewsPostRequest request) {
+    public ResponseEntity<ApiResponse<NewsPostResponse>> createNews(@Valid @RequestBody NewsPostRequest request) {
         NewsPostResponse response = newsPostService.createNews(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response, "Created successfully"));
     }
@@ -40,7 +41,7 @@ public class AdminNewsController extends BaseAdminController {
     @PutMapping("/news/{id}")
     public ResponseEntity<ApiResponse<NewsPostResponse>> updateNews(
             @PathVariable Long id,
-            @RequestBody NewsPostRequest request) {
+            @Valid @RequestBody NewsPostRequest request) {
         NewsPostResponse response = newsPostService.updateNews(id, request);
         return ResponseEntity.ok(ApiResponse.success(response, "Updated successfully"));
     }

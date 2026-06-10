@@ -6,6 +6,7 @@ import com.ptit.movie.entity.Room;
 import com.ptit.movie.entity.Seat;
 import com.ptit.movie.entity.ShowtimeSeat;
 import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
+import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.RoomRepository;
 import com.ptit.movie.repository.SeatRepository;
@@ -34,12 +35,12 @@ public class SeatServiceImpl implements SeatService {
         List<ShowtimeSeat> seats = showtimeSeatRepository.findWithLockByShowtimeIdAndSeatIdIn(showtimeId, seatIds);
 
         if (seats.size() != seatIds.size()) {
-            throw new RuntimeException("Some seats not found");
+            throw new BusinessException("Some seats not found for this showtime");
         }
 
         for (ShowtimeSeat seat : seats) {
             if (seat.getStatus() != ShowtimeSeatStatus.AVAILABLE) {
-                throw new RuntimeException("SeatAlreadyHoldException: Seat " + seat.getSeat().getId() + " is not available.");
+                throw new BusinessException("Seat " + seat.getSeat().getId() + " is not available.");
             }
             seat.setStatus(ShowtimeSeatStatus.HELD);
             seat.setHeldBy(userId);

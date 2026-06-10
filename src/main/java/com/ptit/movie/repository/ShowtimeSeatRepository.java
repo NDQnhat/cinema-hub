@@ -22,4 +22,14 @@ public interface ShowtimeSeatRepository extends JpaRepository<ShowtimeSeat, Long
     List<ShowtimeSeat> findByStatusAndHeldUntilBefore(ShowtimeSeatStatus status, LocalDateTime heldUntil);
 
     List<ShowtimeSeat> findByShowtimeId(Long showtimeId);
+
+    List<ShowtimeSeat> findBySeatRoomId(Long roomId);
+
+    List<ShowtimeSeat> findBySeatRoomCinemaId(Long cinemaId);
+
+    void deleteByShowtimeId(Long showtimeId);
+
+    void deleteBySeatRoomId(Long roomId);
+
+    void deleteBySeatRoomCinemaId(Long cinemaId);
 }

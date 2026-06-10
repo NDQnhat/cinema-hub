@@ -60,6 +60,7 @@ public class GenreServiceImpl implements GenreService {
     public void deleteGenre(Integer id) {
         Genre genre = genreRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Genre not found: " + id));
+        genreRepository.deleteMovieAssociations(id);
         genreRepository.delete(genre);
     }
 
