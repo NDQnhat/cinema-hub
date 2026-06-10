@@ -5,6 +5,7 @@ import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.PriceConfigResponse;
 import com.ptit.movie.service.PriceConfigService;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,7 +33,7 @@ public class AdminPriceTicketController extends BaseAdminController {
     }
 
     @PostMapping("/price-tickets")
-    public ResponseEntity<ApiResponse<PriceConfigResponse>> createPriceConfig(@RequestBody PriceConfigRequest request) {
+    public ResponseEntity<ApiResponse<PriceConfigResponse>> createPriceConfig(@Valid @RequestBody PriceConfigRequest request) {
         PriceConfigResponse response = priceConfigService.createPriceConfig(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response, "Created successfully"));
     }
@@ -40,7 +41,7 @@ public class AdminPriceTicketController extends BaseAdminController {
     @PutMapping("/price-tickets/{id}")
     public ResponseEntity<ApiResponse<PriceConfigResponse>> updatePriceConfig(
             @PathVariable Integer id,
-            @RequestBody PriceConfigRequest request) {
+            @Valid @RequestBody PriceConfigRequest request) {
         PriceConfigResponse response = priceConfigService.updatePriceConfig(id, request);
         return ResponseEntity.ok(ApiResponse.success(response, "Updated successfully"));
     }

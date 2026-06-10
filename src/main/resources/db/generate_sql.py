@@ -151,7 +151,7 @@ def generate():
         "(2, 'Avengers: Secret Wars', 'avengers-secret-wars', 'Avengers: Secret Wars', 'Trận chiến cuối cùng của vũ trụ Marvel...', 180, '2026-05-01', '2026-07-01', 'https://example.com/poster/avengers.jpg', 'https://youtube.com/avengers', 16, 1, 'English', 'Vietnamese', 'USA', 'NOW_SHOWING')",
         "(3, 'Dune: Part Three', 'dune-part-three', 'Dune: Messiah', 'Hành trình của Paul Atreides tiếp tục...', 160, '2026-11-20', '2027-01-10', 'https://example.com/poster/dune3.jpg', 'https://youtube.com/dune3', 18, 0, 'English', 'Vietnamese', 'USA', 'COMING_SOON')",
         "(4, 'Deadpool 3', 'deadpool-3', 'Deadpool 3', 'Sự trở lại của thánh bựa...', 120, '2026-02-14', '2026-05-30', 'https://example.com/poster/dp3.jpg', 'https://youtube.com/dp3', 18, 1, 'English', 'Vietnamese', 'USA', 'NOW_SHOWING')",
-        "(5, 'Mai (Re-release)', 'mai-re', 'Mai', 'Phim tình cảm phá đảo doanh thu...', 135, '2026-01-01', '2026-05-01', 'https://example.com/poster/mai.jpg', 'https://youtube.com/mai', 18, 0, 'Vietnamese', 'English', 'Vietnam', 'STOPPED')"
+        "(5, 'Mai (Re-release)', 'mai-re', 'Mai', 'Phim tình cảm phá đảo doanh thu...', 135, '2026-01-01', '2026-05-01', 'https://example.com/poster/mai.jpg', 'https://youtube.com/mai', 18, 0, 'Vietnamese', 'English', 'Vietnam', 'ENDED')"
     ]
     sql.append(",\n".join(movies) + ";\n")
 

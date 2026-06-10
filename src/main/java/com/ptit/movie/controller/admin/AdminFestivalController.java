@@ -6,6 +6,7 @@ import com.ptit.movie.dto.response.NewsPostResponse;
 import com.ptit.movie.entity.enums.NewsCategory;
 import com.ptit.movie.service.NewsPostService;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,7 +29,7 @@ public class AdminFestivalController extends BaseAdminController {
     }
 
     @PostMapping("/festivals")
-    public ResponseEntity<ApiResponse<NewsPostResponse>> createFestival(@RequestBody NewsPostRequest request) {
+    public ResponseEntity<ApiResponse<NewsPostResponse>> createFestival(@Valid @RequestBody NewsPostRequest request) {
         NewsPostResponse response = newsPostService.createNews(toFestivalRequest(request));
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response, "Created successfully"));
     }
@@ -36,7 +37,7 @@ public class AdminFestivalController extends BaseAdminController {
     @PutMapping("/festivals/{id}")
     public ResponseEntity<ApiResponse<NewsPostResponse>> updateFestival(
             @PathVariable Long id,
-            @RequestBody NewsPostRequest request) {
+            @Valid @RequestBody NewsPostRequest request) {
         NewsPostResponse response = newsPostService.updateNews(id, toFestivalRequest(request));
         return ResponseEntity.ok(ApiResponse.success(response, "Updated successfully"));
     }

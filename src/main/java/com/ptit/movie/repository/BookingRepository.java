@@ -12,6 +12,8 @@ import java.util.List;
 public interface BookingRepository extends JpaRepository<Booking, Long> {
     List<Booking> findByStatusAndExpiresAtBefore(BookingStatus status, LocalDateTime expiresAt);
 
+    boolean existsByShowtimeId(Long showtimeId);
+
     // Kiểm tra user đã mua vé cho phim cụ thể — thay thế findAll().stream() N+1
     @org.springframework.data.jpa.repository.Query(
             "SELECT CASE WHEN COUNT(b) > 0 THEN true ELSE false END " +

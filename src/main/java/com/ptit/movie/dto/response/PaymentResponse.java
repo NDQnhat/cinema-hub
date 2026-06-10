@@ -8,6 +8,8 @@ import java.time.LocalDateTime;
 public record PaymentResponse(
         Long id,
         Long bookingId,
+        String bookingCode,
+        String userEmail,
         PaymentProvider provider,
         String transactionCode,
         BigDecimal amount,

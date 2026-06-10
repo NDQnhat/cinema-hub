@@ -4,9 +4,15 @@ import com.ptit.movie.dto.request.RoomRequest;
 import com.ptit.movie.dto.response.RoomResponse;
 import com.ptit.movie.entity.Cinema;
 import com.ptit.movie.entity.Room;
+import com.ptit.movie.entity.enums.ShowtimeStatus;
+import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.exception.ResourceNotFoundException;
+import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.CinemaRepository;
 import com.ptit.movie.repository.RoomRepository;
+import com.ptit.movie.repository.SeatRepository;
+import com.ptit.movie.repository.ShowtimeRepository;
+import com.ptit.movie.repository.ShowtimeSeatRepository;
 import com.ptit.movie.service.RoomService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,6 +26,10 @@ public class RoomServiceImpl implements RoomService {
 
     private final RoomRepository roomRepository;
     private final CinemaRepository cinemaRepository;
+    private final ShowtimeRepository showtimeRepository;
+    private final ShowtimeSeatRepository showtimeSeatRepository;
+    private final SeatRepository seatRepository;
+    private final BookingRepository bookingRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -57,6 +67,18 @@ public class RoomServiceImpl implements RoomService {
     public void deleteRoom(Long id) {
         Room room = roomRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + id));
+        if (showtimeRepository.existsByRoomIdAndStatusIn(id, List.of(ShowtimeStatus.SCHEDULED, ShowtimeStatus.ONGOING))) {
+            throw new BusinessException("Cannot delete screen with active showtimes. Cancel them first.");
+        }
+        for (var showtime : showtimeRepository.findByRoomId(id)) {
+            if (bookingRepository.existsByShowtimeId(showtime.getId())) {
+                throw new BusinessException("Cannot delete screen with showtimes that already have bookings.");
+            }
+            showtimeSeatRepository.deleteByShowtimeId(showtime.getId());
+            showtimeRepository.delete(showtime);
+        }
+        showtimeSeatRepository.deleteBySeatRoomId(id);
+        seatRepository.deleteByRoomId(id);
         roomRepository.delete(room);
     }
 

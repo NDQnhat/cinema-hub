@@ -8,6 +8,7 @@ import com.ptit.movie.entity.ShowtimeSeat;
 import com.ptit.movie.entity.User;
 import com.ptit.movie.entity.enums.BookingStatus;
 import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
+import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.BookingDetailRepository;
@@ -26,6 +27,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.HashSet;
 import java.util.stream.Collectors;
 
 @Service
@@ -44,13 +46,35 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional
     public Object createBooking(Long userId, Long showtimeId, List<Long> seatIds) {
-        User user = userRepository.findById(userId).orElseThrow(() -> new RuntimeException("User not found"));
-        Showtime showtime = showtimeRepository.findById(showtimeId).orElseThrow(() -> new RuntimeException("Showtime not found"));
+        if (seatIds == null || seatIds.isEmpty()) {
+            throw new BusinessException("seatIds must not be empty");
+        }
+        if (seatIds.stream().anyMatch(id -> id == null || id <= 0)) {
+            throw new BusinessException("Invalid seat id");
+        }
+        if (new HashSet<>(seatIds).size() != seatIds.size()) {
+            throw new BusinessException("Duplicate seats are not allowed");
+        }
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+        Showtime showtime = showtimeRepository.findById(showtimeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Showtime not found: " + showtimeId));
 
         // hold seats
         seatService.holdSeats(showtimeId, seatIds, userId);
 
         List<ShowtimeSeat> showtimeSeats = showtimeSeatRepository.findWithLockByShowtimeIdAndSeatIdIn(showtimeId, seatIds);
+        if (showtimeSeats.size() != seatIds.size()) {
+            throw new BusinessException("Some seats do not belong to this showtime");
+        }
+
+        Long showtimeRoomId = showtime.getRoom() != null ? showtime.getRoom().getId() : null;
+        boolean hasSeatInWrongRoom = showtimeSeats.stream()
+                .anyMatch(ss -> ss.getSeat() == null || ss.getSeat().getRoom() == null || !ss.getSeat().getRoom().getId().equals(showtimeRoomId));
+        if (hasSeatInWrongRoom) {
+            throw new BusinessException("Seat does not belong to showtime screen");
+        }
 
         BigDecimal totalAmount = BigDecimal.ZERO;
         for (ShowtimeSeat ss : showtimeSeats) {
@@ -73,6 +97,7 @@ public class BookingServiceImpl implements BookingService {
         booking = bookingRepository.save(booking);
 
         for (ShowtimeSeat ss : showtimeSeats) {
+            ss.setHeldUntil(booking.getExpiresAt());
             BookingDetail item = BookingDetail.builder()
                     .booking(booking)
                     .showtimeSeat(ss)
@@ -81,6 +106,7 @@ public class BookingServiceImpl implements BookingService {
                     .build();
             bookingDetailRepository.save(item);
         }
+        showtimeSeatRepository.saveAll(showtimeSeats);
 
 //        emailService.sendBookingCreatedEmail(booking);
 

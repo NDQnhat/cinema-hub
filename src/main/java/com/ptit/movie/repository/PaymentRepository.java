@@ -15,10 +15,13 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     Optional<Payment> findByTransactionCode(String transactionCode);
     List<Payment> findByBookingId(Long bookingId);
 
-    @Query(value = "SELECT DATE(p.paid_at) AS `date`, COALESCE(SUM(p.amount), 0) AS revenue " +
+    @Query(value = "SELECT DATE(COALESCE(p.paid_at, p.created_at)) AS `date`, COALESCE(SUM(p.amount), 0) AS revenue " +
             "FROM payments p " +
-            "WHERE p.status = :status AND p.paid_at >= :from AND p.paid_at < :to " +
-            "GROUP BY DATE(p.paid_at) ORDER BY DATE(p.paid_at)", nativeQuery = true)
+            "WHERE p.status = :status " +
+            "AND COALESCE(p.paid_at, p.created_at) >= :from " +
+            "AND COALESCE(p.paid_at, p.created_at) <= :to " +
+            "GROUP BY DATE(COALESCE(p.paid_at, p.created_at)) " +
+            "ORDER BY DATE(COALESCE(p.paid_at, p.created_at))", nativeQuery = true)
     List<Object[]> findRevenueGroupedByDate(
             @Param("status") String status,
             @Param("from") LocalDateTime from,

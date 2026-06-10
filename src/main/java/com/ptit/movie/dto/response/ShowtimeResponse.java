@@ -8,6 +8,7 @@ public record ShowtimeResponse(
         Long id,
         Long movieId,
         Long roomId,
+        Long screenId,
         LocalDateTime startTime,
         LocalDateTime endTime,
         BigDecimal basePrice,

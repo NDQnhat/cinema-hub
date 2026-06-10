@@ -7,11 +7,14 @@ import com.ptit.movie.entity.Movie;
 import com.ptit.movie.entity.Room;
 import com.ptit.movie.entity.Showtime;
 import com.ptit.movie.entity.enums.ShowtimeStatus;
+import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.exception.ConflictException;
 import com.ptit.movie.exception.ResourceNotFoundException;
+import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.MovieRepository;
 import com.ptit.movie.repository.RoomRepository;
 import com.ptit.movie.repository.ShowtimeRepository;
+import com.ptit.movie.repository.ShowtimeSeatRepository;
 import com.ptit.movie.service.ShowtimeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -28,6 +31,8 @@ public class ShowtimeServiceImpl implements ShowtimeService {
     private final ShowtimeRepository showtimeRepository;
     private final MovieRepository movieRepository;
     private final RoomRepository roomRepository;
+    private final BookingRepository bookingRepository;
+    private final ShowtimeSeatRepository showtimeSeatRepository;
 
     @Override
     public List<Object> getShowtimesByMovieAndDate(Long movieId, LocalDate date) {
@@ -50,6 +55,9 @@ public class ShowtimeServiceImpl implements ShowtimeService {
 
         LocalDateTime startTime = request.startTime();
         LocalDateTime endTime = startTime.plusMinutes(movie.getDurationMinutes() != null ? movie.getDurationMinutes() : 120).plusMinutes(15);
+        if (!endTime.isAfter(startTime)) {
+            throw new BusinessException("End time must be after start time");
+        }
 
         boolean conflict = showtimeRepository.existsByRoomIdAndStartTimeBetweenOrEndTimeBetween(
                 room.getId(), startTime, endTime
@@ -111,6 +119,9 @@ public class ShowtimeServiceImpl implements ShowtimeService {
             int runtime = duration != null ? duration : 120;
             endTime = startTime.plusMinutes(runtime).plusMinutes(15);
         }
+        if (!endTime.isAfter(startTime)) {
+            throw new BusinessException("End time must be after start time");
+        }
 
         boolean conflict = showtimeRepository.existsByRoomIdAndTimeRangeAndIdNot(
                 showtime.getRoom().getId(), showtime.getId(), startTime, endTime);
@@ -136,6 +147,10 @@ public class ShowtimeServiceImpl implements ShowtimeService {
     public void deleteShowtime(Long id) {
         Showtime showtime = showtimeRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Showtime not found: " + id));
+        if (bookingRepository.existsByShowtimeId(id)) {
+            throw new BusinessException("Cannot delete showtime with existing bookings.");
+        }
+        showtimeSeatRepository.deleteByShowtimeId(id);
         showtimeRepository.delete(showtime);
     }
 
@@ -143,6 +158,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         return new ShowtimeResponse(
                 showtime.getId(),
                 showtime.getMovie() != null ? showtime.getMovie().getId() : null,
+                showtime.getRoom() != null ? showtime.getRoom().getId() : null,
                 showtime.getRoom() != null ? showtime.getRoom().getId() : null,
                 showtime.getStartTime(),
                 showtime.getEndTime(),

@@ -22,4 +22,13 @@ public interface BookingDetailRepository extends JpaRepository<BookingDetail, Lo
             "GROUP BY m.id, m.title " +
             "ORDER BY ticket_count DESC LIMIT :limit", nativeQuery = true)
     List<Object[]> findTopMoviesByTicketCount(@Param("limit") int limit);
+
+    @Query(value = "SELECT m.id, m.title, COUNT(b.id) AS ticket_count, COALESCE(SUM(b.final_amount), 0) AS revenue " +
+            "FROM bookings b " +
+            "JOIN showtimes s ON s.id = b.showtime_id " +
+            "JOIN movies m ON m.id = s.movie_id " +
+            "WHERE b.status IN ('PAID', 'CONFIRMED') " +
+            "GROUP BY m.id, m.title " +
+            "ORDER BY ticket_count DESC LIMIT :limit", nativeQuery = true)
+    List<Object[]> findTopMoviesByBookingCount(@Param("limit") int limit);
 }

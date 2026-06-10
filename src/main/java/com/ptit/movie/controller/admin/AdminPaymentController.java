@@ -5,6 +5,7 @@ import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.PaymentResponse;
 import com.ptit.movie.service.PaymentService;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -37,7 +38,7 @@ public class AdminPaymentController extends BaseAdminController {
     }
 
     @PostMapping("/payments")
-    public ResponseEntity<ApiResponse<PaymentResponse>> createPayment(@RequestBody PaymentRequest request) {
+    public ResponseEntity<ApiResponse<PaymentResponse>> createPayment(@Valid @RequestBody PaymentRequest request) {
         PaymentResponse response = paymentService.createPayment(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response, "Created successfully"));
     }
@@ -45,7 +46,7 @@ public class AdminPaymentController extends BaseAdminController {
     @PutMapping("/payments/{id}")
     public ResponseEntity<ApiResponse<PaymentResponse>> updatePayment(
             @PathVariable Long id,
-            @RequestBody PaymentRequest request) {
+            @Valid @RequestBody PaymentRequest request) {
         PaymentResponse response = paymentService.updatePayment(id, request);
         return ResponseEntity.ok(ApiResponse.success(response, "Updated successfully"));
     }

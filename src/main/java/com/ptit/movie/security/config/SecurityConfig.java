@@ -109,6 +109,7 @@ public class SecurityConfig {
                 // Protected: Actuator (ADMIN only in production)
                 .requestMatchers("/actuator/health").permitAll()
                 .requestMatchers("/actuator/**").hasRole("ADMIN")
+                .requestMatchers("/admin/**").hasRole("ADMIN")
                 // Everything else requires authentication
                 .anyRequest().authenticated()
             );
