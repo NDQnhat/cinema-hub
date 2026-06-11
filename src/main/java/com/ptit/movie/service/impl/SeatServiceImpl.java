@@ -84,7 +84,7 @@ public class SeatServiceImpl implements SeatService {
     @Override
     @Transactional(readOnly = true)
     public List<SeatResponse> getSeatsByRoomId(Long roomId) {
-        return seatRepository.findByRoomId(roomId).stream().map(this::mapToResponse).toList();
+        return seatRepository.findByRoomIdOrderByRowAscSeatNumberAsc(roomId).stream().map(this::mapToResponse).toList();
     }
 
     @Override
@@ -125,7 +125,8 @@ public class SeatServiceImpl implements SeatService {
             seat.setSeatNumber(request.seatNumber());
         }
         if (request.seatType() != null) {
-            SeatType st = seatTypeRepository.findByName(request.seatType())
+            String seatTypeName = normalizeSeatTypeName(request.seatType());
+            SeatType st = seatTypeRepository.findByName(seatTypeName)
                     .orElseThrow(() -> new ResourceNotFoundException("Seat type not found: " + request.seatType()));
             seat.setSeatType(st);
         }
@@ -140,8 +141,16 @@ public class SeatServiceImpl implements SeatService {
                 seat.getRoom() != null ? seat.getRoom().getId() : null,
                 seat.getRow(),
                 seat.getSeatNumber(),
-                seat.getSeatType() != null ? seat.getSeatType().getName() : null,
+                seat.getSeatType() != null ? normalizeSeatTypeForClient(seat.getSeatType().getName()) : null,
                 seat.getIsActive()
         );
+    }
+
+    private String normalizeSeatTypeName(String seatType) {
+        return "NORMAL".equalsIgnoreCase(seatType) ? "STANDARD" : seatType;
+    }
+
+    private String normalizeSeatTypeForClient(String seatType) {
+        return "STANDARD".equalsIgnoreCase(seatType) ? "NORMAL" : seatType;
     }
 }

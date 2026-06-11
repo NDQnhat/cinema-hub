@@ -26,9 +26,9 @@ public class AdminMovieController extends BaseAdminController {
 
     @GetMapping("/movies")
     public ResponseEntity<ApiResponse<PagedResponse<MovieResponseDTO>>> getMovies(
-            @RequestParam(required = false) MovieStatus status,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @RequestParam(name = "status", required = false) MovieStatus status,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "10") int size) {
         Pageable pageable = PageRequest.of(page, size);
         PagedResponse<MovieResponseDTO> response = movieService.getMovies(status, pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
@@ -42,8 +42,8 @@ public class AdminMovieController extends BaseAdminController {
 
     @GetMapping("/movies/now-playing")
     public ResponseEntity<ApiResponse<PagedResponse<MovieResponseDTO>>> getNowPlayingMovies(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "10") int size) {
         Pageable pageable = PageRequest.of(page, size);
         PagedResponse<MovieResponseDTO> response = movieService.getMovies(MovieStatus.NOW_SHOWING, pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
@@ -51,8 +51,8 @@ public class AdminMovieController extends BaseAdminController {
 
     @GetMapping("/movies/upcoming")
     public ResponseEntity<ApiResponse<PagedResponse<MovieResponseDTO>>> getUpcomingMovies(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "10") int size) {
         Pageable pageable = PageRequest.of(page, size);
         PagedResponse<MovieResponseDTO> response = movieService.getMovies(MovieStatus.COMING_SOON, pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
@@ -60,12 +60,12 @@ public class AdminMovieController extends BaseAdminController {
 
     @GetMapping("/movies/search")
     public ResponseEntity<ApiResponse<PagedResponse<MovieResponseDTO>>> searchMovies(
-            @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) Integer genreId,
-            @RequestParam(required = false) String country,
-            @RequestParam(required = false) Integer year,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @RequestParam(name = "keyword", required = false) String keyword,
+            @RequestParam(name = "genreId", required = false) Integer genreId,
+            @RequestParam(name = "country", required = false) String country,
+            @RequestParam(name = "year", required = false) Integer year,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "10") int size) {
         Pageable pageable = PageRequest.of(page, size);
         PagedResponse<MovieResponseDTO> response = movieService.searchMovies(keyword, genreId, country, year, pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));

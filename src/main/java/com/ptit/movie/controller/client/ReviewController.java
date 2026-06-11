@@ -4,6 +4,7 @@ import com.ptit.movie.dto.request.ReviewRequest;
 import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.ReviewResponse;
 import com.ptit.movie.entity.Review;
+import com.ptit.movie.security.config.CustomUserDetails;
 import com.ptit.movie.service.ReviewService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -12,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -26,9 +28,11 @@ public class ReviewController {
     @Operation(summary = "Đánh giá phim")
     @PostMapping
     @PreAuthorize("hasRole('USER')")
-    public ResponseEntity<ApiResponse<ReviewResponse>> createReview(@Valid @RequestBody ReviewRequest request) {
+    public ResponseEntity<ApiResponse<ReviewResponse>> createReview(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            @Valid @RequestBody ReviewRequest request) {
         Review review = reviewService.createReview(
-                request.userId(), request.movieId(), request.rating(), request.comment());
+                principal.getUser().getId(), request.movieId(), request.rating(), request.comment());
         ReviewResponse response = new ReviewResponse(
                 review.getId(), review.getUser().getId(), review.getMovie().getId(),
                 review.getRating(), review.getComment(), null, review.getCreatedAt());

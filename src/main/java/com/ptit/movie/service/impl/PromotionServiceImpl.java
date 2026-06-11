@@ -4,7 +4,9 @@ import com.ptit.movie.dto.request.PromotionRequest;
 import com.ptit.movie.dto.response.PromotionResponse;
 import com.ptit.movie.entity.Booking;
 import com.ptit.movie.entity.Promotion;
+import com.ptit.movie.entity.enums.BookingStatus;
 import com.ptit.movie.entity.enums.DiscountType;
+import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.PromotionRepository;
@@ -29,21 +31,45 @@ public class PromotionServiceImpl implements PromotionService {
     @Override
     @Transactional
     public void applyPromotion(Long bookingId, String code) {
+        applyPromotionInternal(bookingId, null, code);
+    }
+
+    @Override
+    @Transactional
+    public void applyPromotion(Long bookingId, Long userId, String code) {
+        applyPromotionInternal(bookingId, userId, code);
+    }
+
+    private void applyPromotionInternal(Long bookingId, Long userId, String code) {
         Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new RuntimeException("Booking not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
         Promotion promotion = promotionRepository.findByCode(code)
-                .orElseThrow(() -> new RuntimeException("Promotion not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Promotion not found"));
+
+        if (userId != null && !booking.getUser().getId().equals(userId)) {
+            throw new BusinessException("You do not own this booking");
+        }
+
+        if (booking.getStatus() != BookingStatus.PENDING && booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new BusinessException("Promotion can only be applied before payment");
+        }
+
+        if (booking.getDiscountAmount() != null && booking.getDiscountAmount().compareTo(BigDecimal.ZERO) > 0) {
+            throw new BusinessException("Promotion has already been applied to this booking");
+        }
 
         if (!promotion.getIsActive() || LocalDateTime.now().isBefore(promotion.getStartTime()) || LocalDateTime.now().isAfter(promotion.getEndTime())) {
-            throw new RuntimeException("Promotion is not valid");
+            throw new BusinessException("Promotion is not valid");
         }
 
-        if (promotion.getUsedCount() >= promotion.getUsageLimit()) {
-            throw new RuntimeException("Promotion usage limit reached");
+        if (promotion.getUsageLimit() != null && promotion.getUsedCount() != null
+                && promotion.getUsedCount() >= promotion.getUsageLimit()) {
+            throw new BusinessException("Promotion usage limit reached");
         }
 
-        if (booking.getFinalAmount().compareTo(promotion.getMinOrderValue()) < 0) {
-            throw new RuntimeException("Order value does not meet the minimum requirement");
+        if (promotion.getMinOrderValue() != null
+                && booking.getFinalAmount().compareTo(promotion.getMinOrderValue()) < 0) {
+            throw new BusinessException("Order value does not meet the minimum requirement");
         }
 
         BigDecimal discount = BigDecimal.ZERO;
@@ -64,7 +90,7 @@ public class PromotionServiceImpl implements PromotionService {
         bookingRepository.save(booking);
 
         // Update used count (optimistic lock is triggered by @Version in entity)
-        promotion.setUsedCount(promotion.getUsedCount() + 1);
+        promotion.setUsedCount((promotion.getUsedCount() != null ? promotion.getUsedCount() : 0) + 1);
         promotionRepository.save(promotion);
     }
 

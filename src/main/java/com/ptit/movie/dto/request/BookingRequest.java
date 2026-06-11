@@ -6,7 +6,6 @@ import jakarta.validation.constraints.NotNull;
 import java.util.List;
 
 public record BookingRequest(
-        @NotNull(message = "userId is required")
         Long userId,
 
         @NotNull(message = "showtimeId is required")

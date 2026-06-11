@@ -44,12 +44,24 @@ public class ShowtimeServiceImpl implements ShowtimeService {
 
     @Override
     public List<Object> getShowtimesByMovieAndDate(Long movieId, LocalDate date) {
-        return List.of();
+        LocalDateTime start = date.atStartOfDay();
+        LocalDateTime end = date.plusDays(1).atStartOfDay();
+        return showtimeRepository.findByMovieIdAndStartTimeBetweenOrderByStartTimeAsc(movieId, start, end)
+                .stream()
+                .map(this::mapToResponse)
+                .map(response -> (Object) response)
+                .toList();
     }
 
     @Override
     public List<Object> getShowtimesByCinemaAndDate(Long cinemaId, LocalDate date) {
-        return List.of();
+        LocalDateTime start = date.atStartOfDay();
+        LocalDateTime end = date.plusDays(1).atStartOfDay();
+        return showtimeRepository.findByRoomCinemaIdAndStartTimeBetweenOrderByStartTimeAsc(cinemaId, start, end)
+                .stream()
+                .map(this::mapToResponse)
+                .map(response -> (Object) response)
+                .toList();
     }
 
     // Tạo suất chiếu mới — kiểm tra xung đột phòng

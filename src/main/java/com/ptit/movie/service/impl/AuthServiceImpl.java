@@ -51,8 +51,8 @@ public class AuthServiceImpl implements AuthService {
 //                        .slug("ROLE_USER")
 //                        .build()));
 
-        Role userRole = roleRepository.findByName("Customer")
-                .orElseThrow(() -> new ResourceNotFoundException("Default role not found: Customer"));
+        Role userRole = roleRepository.findBySlug("ROLE_USER")
+                .orElseThrow(() -> new ResourceNotFoundException("Default role not found: ROLE_USER"));
 
         User user = User.builder()
                 .fullName(request.fullName())

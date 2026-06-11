@@ -6,7 +6,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 public record ReviewRequest(
-        @NotNull(message = "userId is required")
         Long userId,
 
         @NotNull(message = "movieId is required")

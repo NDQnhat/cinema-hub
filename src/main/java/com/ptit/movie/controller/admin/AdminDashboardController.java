@@ -35,7 +35,7 @@ public class AdminDashboardController extends BaseAdminController {
     @Operation(summary = "Top phim bán chạy", description = "Thống kê top phim có vé bán chạy nhất")
     @GetMapping("/dashboard/top-movies")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getTopMovies(
-            @RequestParam(defaultValue = "5") int limit) {
+            @RequestParam(name = "limit", defaultValue = "5") int limit) {
         List<Map<String, Object>> topMovies = adminAnalyticsService.getTopMovies(limit);
         return ResponseEntity.ok(ApiResponse.success(topMovies, "Success"));
     }

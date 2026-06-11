@@ -27,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,13 +53,14 @@ public class MovieServiceImpl implements MovieService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(value = "movies", key = "'movies::status::' + (#status != null ? #status : 'ALL') + '::page::' + #pageable.pageNumber + '::size::' + #pageable.pageSize")
+    @Cacheable(value = "movies", key = "'movies::status::' + (#status != null ? #status : 'ALL') + '::page::' + (#pageable != null ? #pageable.pageNumber : 0) + '::size::' + (#pageable != null ? #pageable.pageSize : 10)")
     public PagedResponse<MovieResponseDTO> getMovies(MovieStatus status, Pageable pageable) {
+        Pageable safePageable = pageable != null ? pageable : PageRequest.of(0, 10);
         Page<Movie> moviePage;
         if (status != null) {
-            moviePage = movieRepository.findByStatus(status, pageable);
+            moviePage = movieRepository.findByStatus(status, safePageable);
         } else {
-            moviePage = movieRepository.findAll(pageable);
+            moviePage = movieRepository.findAll(safePageable);
         }
         Page<MovieResponseDTO> dtoPage = moviePage.map(movieMapper::toResponseDTO);
         return new PagedResponse<>(dtoPage);

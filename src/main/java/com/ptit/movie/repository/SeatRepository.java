@@ -10,6 +10,8 @@ import java.util.List;
 public interface SeatRepository extends JpaRepository<Seat, Long> {
     List<Seat> findByRoomId(Long roomId);
 
+    List<Seat> findByRoomIdOrderByRowAscSeatNumberAsc(Long roomId);
+
     void deleteByRoomId(Long roomId);
 
     void deleteByRoomCinemaId(Long cinemaId);

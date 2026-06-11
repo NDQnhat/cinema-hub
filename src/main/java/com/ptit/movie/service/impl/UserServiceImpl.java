@@ -48,10 +48,10 @@ public class UserServiceImpl implements UserService {
             throw new RuntimeException("Email is already taken");
         }
 
-        Role userRole = roleRepository.findByName("ROLE_USER")
+        Role userRole = roleRepository.findBySlug("ROLE_USER")
                 .orElseGet(() -> roleRepository.save(Role.builder()
-                        .name("ROLE_USER")
-                        .slug("role-user")
+                        .name("Customer")
+                        .slug("ROLE_USER")
                         .build()));
 
         User user = new User();

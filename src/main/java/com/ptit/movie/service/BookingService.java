@@ -8,6 +8,7 @@ import java.util.List;
 public interface BookingService {
     Object createBooking(Long userId, Long showtimeId, java.util.List<Long> seatIds);
     void confirmBooking(Long bookingId);
+    void confirmBooking(Long bookingId, Long userId);
     void cancelBooking(Long bookingId, Long userId);
     void cancelExpiredBookings();
     void updateBookingStatus(Long bookingId, BookingStatus status);

@@ -5,6 +5,7 @@ import com.ptit.movie.dto.request.BookingStatusUpdateRequest;
 import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.BookingResponse;
 import com.ptit.movie.entity.Booking;
+import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.service.BookingService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -41,6 +42,9 @@ public class AdminBookingController extends BaseAdminController {
 
     @PostMapping("/bookings")
     public ResponseEntity<ApiResponse<BookingResponse>> createBooking(@Valid @RequestBody BookingRequest request) {
+        if (request.userId() == null) {
+            throw new BusinessException("userId is required");
+        }
         Booking booking = (Booking) bookingService.createBooking(request.userId(), request.showtimeId(), request.seatIds());
         BookingResponse response = bookingService.getBookingById(booking.getId());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response, "Created successfully"));

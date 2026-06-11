@@ -125,6 +125,21 @@ public class BookingServiceImpl implements BookingService {
         bookingRepository.save(booking);
     }
 
+    @Override
+    @Transactional
+    public void confirmBooking(Long bookingId, Long userId) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
+        if (!booking.getUser().getId().equals(userId)) {
+            throw new BusinessException("You do not own this booking");
+        }
+        if (booking.getStatus() != BookingStatus.PENDING) {
+            throw new BusinessException("Booking cannot be confirmed");
+        }
+        booking.setStatus(BookingStatus.CONFIRMED);
+        bookingRepository.save(booking);
+    }
+
     // Hủy đơn đặt vé — kiểm tra quyền sở hữu, giải phóng ghế về trạng thái trống
     @Override
     @Transactional

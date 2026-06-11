@@ -9,6 +9,7 @@ import com.ptit.movie.entity.enums.BookingStatus;
 import com.ptit.movie.entity.enums.PaymentProvider;
 import com.ptit.movie.entity.enums.PaymentStatus;
 import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
+import com.ptit.movie.exception.ForbiddenException;
 import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.BookingDetailRepository;
 import com.ptit.movie.repository.BookingRepository;
@@ -16,13 +17,19 @@ import com.ptit.movie.repository.PaymentRepository;
 import com.ptit.movie.service.PaymentService;
 import com.ptit.movie.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -31,6 +38,9 @@ public class PaymentServiceImpl implements PaymentService {
     private final BookingRepository bookingRepository;
     private final PaymentRepository paymentRepository;
     private final BookingDetailRepository bookingDetailRepository;
+
+    @Value("${app.payment.webhook-secret:}")
+    private String webhookSecret;
 
     // Khởi tạo giao dịch thanh toán — tạo URL redirect đến VNPay sandbox
     @Override
@@ -62,6 +72,8 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public void handleWebhook(Map<String, String> payload) {
+        verifyWebhookSignatureIfConfigured(payload);
+
         String transactionCode = payload.get("transactionCode");
         String vnpResponseCode = payload.get("vnp_ResponseCode");
 
@@ -81,15 +93,56 @@ public class PaymentServiceImpl implements PaymentService {
 
             Booking booking = payment.getBooking();
             booking.setStatus(BookingStatus.PAID);
+            markSeatsBooked(booking);
             bookingRepository.save(booking);
         } else {
             payment.setStatus(PaymentStatus.FAILED);
             Booking booking = payment.getBooking();
             booking.setStatus(BookingStatus.CANCELLED);
+            releaseSeats(booking);
             bookingRepository.save(booking);
         }
 
         paymentRepository.save(payment);
+    }
+
+    private void verifyWebhookSignatureIfConfigured(Map<String, String> payload) {
+        if (!StringUtils.hasText(webhookSecret)) {
+            return;
+        }
+
+        String providedHash = payload.get("vnp_SecureHash");
+        if (!StringUtils.hasText(providedHash)) {
+            throw new ForbiddenException("Missing payment signature");
+        }
+
+        String hashData = payload.entrySet().stream()
+                .filter(entry -> !"vnp_SecureHash".equals(entry.getKey()))
+                .filter(entry -> !"vnp_SecureHashType".equals(entry.getKey()))
+                .filter(entry -> StringUtils.hasText(entry.getValue()))
+                .sorted(Map.Entry.comparingByKey())
+                .map(entry -> entry.getKey() + "=" + entry.getValue())
+                .collect(Collectors.joining("&"));
+
+        String expectedHash = hmacSha512(webhookSecret, hashData);
+        if (!providedHash.equalsIgnoreCase(expectedHash)) {
+            throw new ForbiddenException("Invalid payment signature");
+        }
+    }
+
+    private String hmacSha512(String secret, String data) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA512");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA512"));
+            byte[] bytes = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
+            StringBuilder result = new StringBuilder(bytes.length * 2);
+            for (byte b : bytes) {
+                result.append(String.format("%02x", b));
+            }
+            return result.toString();
+        } catch (Exception ex) {
+            throw new BusinessException("Cannot verify payment signature");
+        }
     }
 
     @Override
