@@ -25,7 +25,10 @@ public class MovieResponseDTO {
     private MovieStatus status;
     private String country;
     
+    private Long directorId;
     private String directorName;
+    private List<Integer> genreIds;
     private List<String> genreNames;
+    private List<Long> actorIds;
     private List<String> actorNames;
 }
