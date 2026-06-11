@@ -120,7 +120,7 @@ CREATE TABLE movies (
     trailer_url      VARCHAR(500),
     release_date     DATE,
     end_date         DATE,
-    status           ENUM('COMING_SOON', 'NOW_SHOWING', 'STOPPED') NOT NULL DEFAULT 'COMING_SOON',
+    status           ENUM('COMING_SOON', 'NOW_SHOWING', 'ENDED') NOT NULL DEFAULT 'COMING_SOON',
     imdb_rating      DECIMAL(3, 1),
     is_3d            TINYINT(1) NOT NULL DEFAULT 0,
     created_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

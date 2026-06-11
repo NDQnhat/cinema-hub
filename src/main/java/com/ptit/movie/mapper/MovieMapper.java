@@ -25,8 +25,11 @@ public class MovieMapper {
                 .trailerUrl(movie.getTrailerUrl())
                 .status(movie.getStatus())
                 .country(movie.getCountry())
+                .directorId(movie.getDirector() != null ? movie.getDirector().getId() : null)
                 .directorName(movie.getDirector() != null ? movie.getDirector().getFullName() : null)
+                .genreIds(movie.getGenres().stream().map(Genre::getId).collect(Collectors.toList()))
                 .genreNames(movie.getGenres().stream().map(Genre::getName).collect(Collectors.toList()))
+                .actorIds(movie.getActors().stream().map(ma -> ma.getActor().getId()).collect(Collectors.toList()))
                 .actorNames(movie.getActors().stream().map(ma -> ma.getActor().getFullName()).collect(Collectors.toList()))
                 .build();
     }

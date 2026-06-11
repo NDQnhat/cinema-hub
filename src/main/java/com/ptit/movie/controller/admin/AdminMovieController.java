@@ -1,6 +1,7 @@
 package com.ptit.movie.controller.admin;
 
 import com.ptit.movie.dto.request.MovieCreateRequest;
+import com.ptit.movie.dto.request.MovieUpdateRequest;
 import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.MovieResponseDTO;
 import com.ptit.movie.dto.response.PagedResponse;
@@ -79,7 +80,7 @@ public class AdminMovieController extends BaseAdminController {
     @PutMapping("/movies/{id}")
     public ResponseEntity<ApiResponse<MovieResponseDTO>> updateMovie(
             @PathVariable Long id,
-            @Valid @RequestBody MovieCreateRequest request) {
+            @Valid @RequestBody MovieUpdateRequest request) {
         MovieResponseDTO response = movieService.updateMovie(id, request);
         return ResponseEntity.ok(ApiResponse.success(response, "Updated successfully"));
     }

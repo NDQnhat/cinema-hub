@@ -1,6 +1,7 @@
 package com.ptit.movie.service.impl;
 
 import com.ptit.movie.dto.request.MovieCreateRequest;
+import com.ptit.movie.dto.request.MovieUpdateRequest;
 import com.ptit.movie.dto.response.MovieResponseDTO;
 import com.ptit.movie.dto.response.PagedResponse;
 import com.ptit.movie.entity.Actor;
@@ -82,7 +83,7 @@ public class MovieServiceImpl implements MovieService {
     @CacheEvict(value = "movies", allEntries = true)
     public MovieResponseDTO createMovie(MovieCreateRequest request) {
         Movie movie = new Movie();
-        mapRequestToMovie(request, movie);
+        mapCreateRequestToMovie(request, movie);
         movie = movieRepository.save(movie);
         return movieMapper.toResponseDTO(movie);
     }
@@ -90,10 +91,10 @@ public class MovieServiceImpl implements MovieService {
     @Override
     @Transactional
     @CacheEvict(value = "movies", allEntries = true)
-    public MovieResponseDTO updateMovie(Long id, MovieCreateRequest request) {
+    public MovieResponseDTO updateMovie(Long id, MovieUpdateRequest request) {
         Movie movie = movieRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Movie not found with id: " + id));
-        mapRequestToMovie(request, movie);
+        applyUpdateRequestToMovie(request, movie);
         movie = movieRepository.save(movie);
         return movieMapper.toResponseDTO(movie);
     }
@@ -133,7 +134,7 @@ public class MovieServiceImpl implements MovieService {
         return new PagedResponse<>(dtoPage);
     }
 
-    private void mapRequestToMovie(MovieCreateRequest request, Movie movie) {
+    private void mapCreateRequestToMovie(MovieCreateRequest request, Movie movie) {
         movie.setTitle(request.getTitle());
         if (movie.getSlug() == null) {
             movie.setSlug(request.getTitle().toLowerCase().replace(" ", "-") + "-" + System.currentTimeMillis());
@@ -159,25 +160,71 @@ public class MovieServiceImpl implements MovieService {
         }
 
         if (request.getGenreIds() != null && !request.getGenreIds().isEmpty()) {
-            List<Genre> genres = genreRepository.findAllById(request.getGenreIds());
-            movie.setGenres(new HashSet<>(genres));
+            movie.setGenres(resolveGenres(request.getGenreIds()));
         }
 
         if (request.getActorIds() != null && !request.getActorIds().isEmpty()) {
-            List<Actor> actors = actorRepository.findAllById(request.getActorIds());
-            Set<MovieActor> movieActors = actors.stream().map(actor -> {
-                MovieActor ma = new MovieActor();
-                ma.setMovie(movie);
-                ma.setActor(actor);
-                return ma;
-            }).collect(Collectors.toSet());
-            
-            if (movie.getActors() != null) {
-                movie.getActors().clear();
-                movie.getActors().addAll(movieActors);
-            } else {
-                movie.setActors(movieActors);
-            }
+            replaceActors(movie, request.getActorIds());
         }
+    }
+
+    private void applyUpdateRequestToMovie(MovieUpdateRequest request, Movie movie) {
+        if (request.getTitle() != null) {
+            movie.setTitle(request.getTitle());
+        }
+        if (request.getDescription() != null) {
+            movie.setDescription(request.getDescription());
+        }
+        if (request.getDurationMinutes() != null) {
+            movie.setDurationMinutes(request.getDurationMinutes());
+        }
+        if (request.getReleaseDate() != null) {
+            movie.setReleaseDate(request.getReleaseDate());
+        }
+        if (request.getAgeLimit() != null) {
+            movie.setAgeLimit(request.getAgeLimit());
+        }
+        if (request.getPosterUrl() != null) {
+            movie.setPosterUrl(request.getPosterUrl());
+        }
+        if (request.getTrailerUrl() != null) {
+            movie.setTrailerUrl(request.getTrailerUrl());
+        }
+        if (request.getStatus() != null) {
+            movie.setStatus(request.getStatus());
+        }
+        if (request.getCountry() != null) {
+            movie.setCountry(request.getCountry());
+        }
+        if (request.getDirectorId() != null) {
+            Director director = directorRepository.findById(request.getDirectorId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Director not found"));
+            movie.setDirector(director);
+        }
+        if (request.getGenreIds() != null) {
+            movie.setGenres(resolveGenres(request.getGenreIds()));
+        }
+        if (request.getActorIds() != null) {
+            replaceActors(movie, request.getActorIds());
+        }
+        movie.setUpdatedAt(LocalDateTime.now());
+    }
+
+    private HashSet<Genre> resolveGenres(List<Integer> genreIds) {
+        List<Genre> genres = genreRepository.findAllById(genreIds);
+        return new HashSet<>(genres);
+    }
+
+    private void replaceActors(Movie movie, List<Long> actorIds) {
+        List<Actor> actors = actorRepository.findAllById(actorIds);
+        Set<MovieActor> movieActors = actors.stream().map(actor -> {
+            MovieActor ma = new MovieActor();
+            ma.setMovie(movie);
+            ma.setActor(actor);
+            return ma;
+        }).collect(Collectors.toSet());
+
+        movie.getActors().clear();
+        movie.getActors().addAll(movieActors);
     }
 }
