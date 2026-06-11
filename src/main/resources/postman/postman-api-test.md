@@ -330,7 +330,110 @@ pm.environment.set("user_id", json.data.user?.id || pm.environment.get("user_id"
 - URL: `{{base_url}}/swagger-ui.html`
 - Auth: Public
 
-## 16) Notes
+## 16) NEW UPDATES (SPRINTS 6 - 9)
+
+This section details all the new endpoints added to the system during Sprints 6 to 9 (News, Price Configuration, and Geolocation Mapping), keeping the original 15 sections above intact.
+
+### 16.1 Geolocation: Find nearby cinemas
+- Method: GET
+- URL: `{{base_url}}/cinemas/nearby?lat=10.7952&lng=106.7218&radius=10.0`
+- Auth: Public
+- Description: Retrieves cinemas within a specified radius (in km) sorted by distance.
+
+### 16.2 News: List all news posts
+- Method: GET
+- URL: `{{base_url}}/movies/news`
+- Auth: Public
+
+### 16.3 News: Get news posts by category
+- Method: GET
+- URL: `{{base_url}}/movies/news/category/NEWS`
+- Auth: Public
+- Path Variables: `category` (enum: `NEWS`, `REVIEW`, `PROMOTION`)
+
+### 16.4 News: Get news post detail by ID
+- Method: GET
+- URL: `{{base_url}}/movies/news/1`
+- Auth: Public
+
+### 16.5 News [ADMIN]: List all news posts
+- Method: GET
+- URL: `{{base_url}}/admin/news`
+- Auth: Bearer `{{admin_token}}`
+
+### 16.6 News [ADMIN]: Get news post detail by ID
+- Method: GET
+- URL: `{{base_url}}/admin/news/1`
+- Auth: Bearer `{{admin_token}}`
+
+### 16.7 News [ADMIN]: Create news post
+- Method: POST
+- URL: `{{base_url}}/admin/news`
+- Auth: Bearer `{{admin_token}}`
+- Body (JSON):
+```json
+{
+  "title": "Tin Tức Điện Ảnh Mới",
+  "content": "Nội dung bài viết tin tức...",
+  "category": "NEWS",
+  "isActive": true,
+  "imageUrl": "https://example.com/image.jpg"
+}
+```
+
+### 16.8 News [ADMIN]: Update news post
+- Method: PUT
+- URL: `{{base_url}}/admin/news/1`
+- Auth: Bearer `{{admin_token}}`
+- Body (JSON): same as Create news post
+
+### 16.9 News [ADMIN]: Delete news post
+- Method: DELETE
+- URL: `{{base_url}}/admin/news/1`
+- Auth: Bearer `{{admin_token}}`
+
+### 16.10 Price Config [ADMIN]: List all seat types
+- Method: GET
+- URL: `{{base_url}}/admin/seat-types`
+- Auth: Bearer `{{admin_token}}`
+
+### 16.11 Price Config [ADMIN]: List all price configs
+- Method: GET
+- URL: `{{base_url}}/admin/price-tickets`
+- Auth: Bearer `{{admin_token}}`
+
+### 16.12 Price Config [ADMIN]: Get price config detail by ID
+- Method: GET
+- URL: `{{base_url}}/admin/price-tickets/1`
+- Auth: Bearer `{{admin_token}}`
+
+### 16.13 Price Config [ADMIN]: Create price config
+- Method: POST
+- URL: `{{base_url}}/admin/price-tickets`
+- Auth: Bearer `{{admin_token}}`
+- Body (JSON):
+```json
+{
+  "dayType": "WEEKDAY",
+  "timeSlot": "MORNING",
+  "seatType": "STANDARD",
+  "hallType": "STANDARD_2D",
+  "surcharge": 10000.0
+}
+```
+
+### 16.14 Price Config [ADMIN]: Update price config
+- Method: PUT
+- URL: `{{base_url}}/admin/price-tickets/1`
+- Auth: Bearer `{{admin_token}}`
+- Body (JSON): same as Create price config
+
+### 16.15 Price Config [ADMIN]: Delete price config
+- Method: DELETE
+- URL: `{{base_url}}/admin/price-tickets/1`
+- Auth: Bearer `{{admin_token}}`
+
+## 17) Notes
 
 - This template follows the API list in `movie-api-docs.txt`.
 - If your JSON naming strategy is snake_case, keep request fields in snake_case as shown.

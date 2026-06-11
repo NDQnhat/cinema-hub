@@ -39,4 +39,15 @@ public class CinemaController {
     public ResponseEntity<ApiResponse<List<CinemaResponse>>> getCinemasByCity(@PathVariable String city) {
         return ResponseEntity.ok(ApiResponse.success(cinemaService.getCinemasByCity(city), "Success"));
     }
+
+    // Tìm rạp gần nhất theo bán kính (Geolocation)
+    @Operation(summary = "Tìm rạp gần nhất theo tọa độ")
+    @GetMapping("/nearby")
+    public ResponseEntity<ApiResponse<List<CinemaResponse>>> getNearbyCinemas(
+            @RequestParam Double lat,
+            @RequestParam Double lng,
+            @RequestParam(required = false) Double radius) {
+        List<CinemaResponse> response = cinemaService.getNearbyCinemas(lat, lng, radius);
+        return ResponseEntity.ok(ApiResponse.success(response, "Success"));
+    }
 }

@@ -8,10 +8,17 @@ import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.PriceConfigRepository;
 import com.ptit.movie.repository.SeatTypeRepository;
 import com.ptit.movie.service.PriceConfigService;
+import com.ptit.movie.entity.Showtime;
+import com.ptit.movie.entity.Seat;
+import com.ptit.movie.entity.enums.PriceDayType;
+import com.ptit.movie.entity.enums.TimeSlot;
+import com.ptit.movie.entity.enums.HallType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -89,6 +96,49 @@ public class PriceConfigServiceImpl implements PriceConfigService {
                 config.getHallType(),
                 config.getSurchargeAmount()
         );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public BigDecimal calculateSeatPrice(Showtime showtime, Seat seat) {
+        if (showtime == null || seat == null) {
+            return BigDecimal.ZERO;
+        }
+
+        LocalDateTime startTime = showtime.getStartTime();
+        PriceDayType dayType = PriceDayType.WEEKDAY;
+        if (startTime.getDayOfWeek() == java.time.DayOfWeek.SATURDAY || startTime.getDayOfWeek() == java.time.DayOfWeek.SUNDAY) {
+            dayType = PriceDayType.WEEKEND;
+        }
+
+        int hour = startTime.getHour();
+        TimeSlot timeSlot = TimeSlot.MORNING;
+        if (hour >= 12 && hour < 18) {
+            timeSlot = TimeSlot.AFTERNOON;
+        } else if (hour >= 18 && hour < 23) {
+            timeSlot = TimeSlot.EVENING;
+        } else if (hour >= 23 || hour < 6) {
+            timeSlot = TimeSlot.NIGHT;
+        }
+
+        HallType hallType = HallType.TWO_D;
+        if (showtime.getRoom() != null && showtime.getRoom().getRoomType() != null) {
+            try {
+                hallType = HallType.fromDbValue(showtime.getRoom().getRoomType());
+            } catch (Exception e) {
+                // Ignore conversion exception, default to TWO_D
+            }
+        }
+
+        BigDecimal basePrice = showtime.getBasePrice() != null ? showtime.getBasePrice() : BigDecimal.valueOf(80000);
+        BigDecimal surcharge = priceConfigRepository.findByDayTypeAndTimeSlotAndSeatTypeAndHallType(
+                dayType, timeSlot, seat.getSeatType(), hallType
+        ).map(PriceConfig::getSurchargeAmount).orElse(BigDecimal.ZERO);
+
+        BigDecimal seatExtra = (seat.getSeatType() != null && seat.getSeatType().getExtraPrice() != null) ?
+                seat.getSeatType().getExtraPrice() : BigDecimal.ZERO;
+
+        return basePrice.add(surcharge).add(seatExtra);
     }
 }
 

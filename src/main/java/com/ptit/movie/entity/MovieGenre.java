@@ -14,7 +14,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Table(name = "movie_genres")
+@Table(name = "movie_genres_mapping")
 @Getter
 @Setter
 @NoArgsConstructor

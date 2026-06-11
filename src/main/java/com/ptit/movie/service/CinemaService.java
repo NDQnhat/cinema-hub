@@ -12,4 +12,5 @@ public interface CinemaService {
     CinemaResponse createCinema(CinemaRequest request);
     CinemaResponse updateCinema(Long id, CinemaRequest request);
     void deleteCinema(Long id);
+    List<CinemaResponse> getNearbyCinemas(Double latitude, Double longitude, Double radiusKm);
 }

@@ -11,5 +11,6 @@ public interface PriceConfigService {
     PriceConfigResponse createPriceConfig(PriceConfigRequest request);
     PriceConfigResponse updatePriceConfig(Integer id, PriceConfigRequest request);
     void deletePriceConfig(Integer id);
+    java.math.BigDecimal calculateSeatPrice(com.ptit.movie.entity.Showtime showtime, com.ptit.movie.entity.Seat seat);
 }
 
