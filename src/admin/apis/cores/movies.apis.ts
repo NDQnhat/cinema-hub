@@ -15,6 +15,9 @@ const adaptMovie = (item: any) => {
     durationMinutes: item.durationMinutes || item.duration_minutes || item.duration || 0,
     releaseDate: item.releaseDate || item.release_date || '',
     ageLimit: item.ageLimit ?? item.age_limit ?? 0,
+    directorId: item.directorId ?? item.director_id ?? undefined,
+    genreIds: item.genreIds || item.genre_ids || [],
+    actorIds: item.actorIds || item.actor_ids || [],
     genreNames: item.genreNames || item.genre_names || [],
     actorNames: item.actorNames || item.actor_names || [],
     createdAt: item.createdAt || item.created_at || '',
@@ -27,25 +30,61 @@ const toNumberOrUndefined = (value: any) => {
   return Number.isFinite(numeric) && numeric > 0 ? numeric : undefined;
 };
 
+const toNumberArray = (value: any) => {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => Number(item))
+    .filter((item) => Number.isFinite(item) && item > 0);
+};
+
 const compactPayload = (payload: Record<string, any>) =>
   Object.fromEntries(
     Object.entries(payload).filter(([, value]) => value !== undefined && value !== null && value !== ""),
+  );
+
+const compactUpdatePayload = (payload: Record<string, any>) =>
+  Object.fromEntries(
+    Object.entries(payload).filter(([, value]) => value !== undefined && value !== null),
   );
 
 const buildMoviePayload = (data: any, fallbackStatus = "COMING_SOON") =>
   compactPayload({
     title: data.title,
     description: data.description || "",
-    durationMinutes: Number(data.durationMinutes || data.duration || 90),
-    releaseDate: data.releaseDate,
-    ageLimit: Number(data.ageLimit ?? data.age_limit ?? 0),
-    posterUrl: data.posterUrl || data.image || "",
-    trailerUrl: data.trailerUrl || "",
+    duration_minutes: Number(data.durationMinutes ?? data.duration_minutes ?? data.duration ?? 90),
+    release_date: data.releaseDate || data.release_date,
+    age_limit: Number(data.ageLimit ?? data.age_limit ?? 0),
+    poster_url: data.posterUrl || data.poster_url || data.image || "",
+    trailer_url: data.trailerUrl || data.trailer_url || "",
     status: data.status || fallbackStatus,
     country: data.country || "",
-    directorId: toNumberOrUndefined(data.directorId),
-    genreIds: data.genreIds || [],
-    actorIds: data.actorIds || [],
+    director_id: toNumberOrUndefined(data.directorId ?? data.director_id),
+    genre_ids: toNumberArray(data.genreIds ?? data.genre_ids),
+    actor_ids: toNumberArray(data.actorIds ?? data.actor_ids),
+  });
+
+const buildMovieUpdatePayload = (data: any) =>
+  compactUpdatePayload({
+    title: data.title,
+    description: data.description,
+    duration_minutes: data.durationMinutes !== undefined || data.duration_minutes !== undefined || data.duration !== undefined
+      ? Number(data.durationMinutes ?? data.duration_minutes ?? data.duration)
+      : undefined,
+    release_date: data.releaseDate ?? data.release_date,
+    age_limit: data.ageLimit !== undefined || data.age_limit !== undefined
+      ? Number(data.ageLimit ?? data.age_limit)
+      : undefined,
+    poster_url: data.posterUrl ?? data.poster_url ?? data.image,
+    trailer_url: data.trailerUrl ?? data.trailer_url,
+    status: data.status,
+    country: data.country,
+    director_id: toNumberOrUndefined(data.directorId ?? data.director_id),
+    genre_ids: data.genreIds !== undefined || data.genre_ids !== undefined
+      ? toNumberArray(data.genreIds ?? data.genre_ids)
+      : undefined,
+    actor_ids: data.actorIds !== undefined || data.actor_ids !== undefined
+      ? toNumberArray(data.actorIds ?? data.actor_ids)
+      : undefined,
   });
 
 export const MoviesApis = {
@@ -110,11 +149,13 @@ export const MoviesApis = {
   },
   create: async (data: any) => {
     const payload = buildMoviePayload(data, "COMING_SOON");
+    console.log("CREATE MOVIE PAYLOAD", payload);
     const res = await axiosClient.post("/admin/movies", payload);
     return adaptMovie(res.data?.data);
   },
   update: async (id: string | number, data: any) => {
-    const payload = buildMoviePayload(data, "NOW_SHOWING");
+    const payload = buildMovieUpdatePayload(data);
+    console.log("UPDATE MOVIE PAYLOAD", payload);
     const res = await axiosClient.put(`/admin/movies/${id}`, payload);
     return adaptMovie(res.data?.data);
   },

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { Search, ChevronLeft, CheckCircle, Clock, X } from 'lucide-react';
 import { AdminApis } from '../apis';
 import { message } from 'antd';
@@ -36,8 +36,11 @@ interface Genre {
     updatedAt: string;
 }
 
-const GenreDetailPage = () => {
-    const { genreId } = useParams<{ genreId: string }>();
+interface GenreDetailPageProps {
+    genreId?: string;
+}
+
+const GenreDetailPage = ({ genreId }: GenreDetailPageProps) => {
     const navigate = useNavigate();
     const location = useLocation();
     const genre = (location.state?.genre || null) as Genre | null;

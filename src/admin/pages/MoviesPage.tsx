@@ -23,6 +23,9 @@ interface Movie {
   ageLimit?: number;
   ageRating?: string;
   ageDescription?: string;
+  directorId?: number;
+  genreIds?: number[];
+  actorIds?: number[];
   genreNames?: string[];
   actorNames?: string[];
   createdAt?: string;
@@ -86,6 +89,9 @@ const parseIds = (value: string) =>
     .split(',')
     .map((item) => Number(item.trim()))
     .filter((item) => Number.isFinite(item) && item > 0);
+
+const formatIds = (value?: Array<number | string>) =>
+  Array.isArray(value) ? value.map(String).join(',') : '';
 
 const getApiErrorMessage = (error: unknown, fallback: string) =>
   (error as ApiError).response?.data?.message || fallback;
@@ -175,21 +181,29 @@ const MoviesPage = () => {
     setModalMode('add');
   };
 
-  const openEditModal = (movie: MovieTableData) => {
-    setSelectedMovie(movie);
+  const openEditModal = async (movie: MovieTableData) => {
+    let editableMovie = movie;
+    try {
+      const detail = await AdminApis.movies.getById(movie.id);
+      editableMovie = mapMovie(detail || movie);
+    } catch {
+      message.warning('KhÃ´ng thá»ƒ táº£i chi tiáº¿t phim, Ä‘ang dÃ¹ng dá»¯ liá»‡u hiá»‡n táº¡i');
+    }
+
+    setSelectedMovie(editableMovie);
     setFormData({
-      title: movie.title || '',
-      description: movie.description || '',
-      durationMinutes: movie.durationMinutes || movie.duration || 90,
-      releaseDate: movie.releaseDate || '',
-      ageLimit: movie.ageLimit || 0,
-      posterUrl: movie.posterUrl || movie.image || '',
-      trailerUrl: movie.trailerUrl || movie.trailer || '',
-      status: movie.status || 'COMING_SOON',
-      country: movie.country || '',
-      directorId: '',
-      genreIds: '',
-      actorIds: '',
+      title: editableMovie.title || '',
+      description: editableMovie.description || '',
+      durationMinutes: editableMovie.durationMinutes || editableMovie.duration || 90,
+      releaseDate: editableMovie.releaseDate || '',
+      ageLimit: editableMovie.ageLimit ?? 0,
+      posterUrl: editableMovie.posterUrl || editableMovie.image || '',
+      trailerUrl: editableMovie.trailerUrl || editableMovie.trailer || '',
+      status: editableMovie.status || 'COMING_SOON',
+      country: editableMovie.country || '',
+      directorId: editableMovie.directorId ? String(editableMovie.directorId) : '',
+      genreIds: formatIds(editableMovie.genreIds),
+      actorIds: formatIds(editableMovie.actorIds),
     });
     setModalMode('edit');
   };
@@ -202,6 +216,23 @@ const MoviesPage = () => {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+
+    if (
+      !formData.title.trim()
+      || !formData.description.trim()
+      || !formData.releaseDate
+      || formData.durationMinutes <= 0
+      || formData.ageLimit < 0
+      || !formData.posterUrl.trim()
+      || !formData.trailerUrl.trim()
+      || !formData.country.trim()
+      || !formData.directorId
+      || parseIds(formData.genreIds).length === 0
+      || parseIds(formData.actorIds).length === 0
+    ) {
+      message.warning('Vui long nhap day du thong tin phim hop le');
+      return;
+    }
 
     if (!formData.title.trim() || !formData.releaseDate || formData.durationMinutes <= 0) {
       message.warning('Vui lòng nhập tên phim, ngày phát hành và thời lượng hợp lệ');
@@ -263,6 +294,8 @@ const MoviesPage = () => {
         return 'bg-green-500/20 text-green-500';
       case 'COMING_SOON':
         return 'bg-yellow-500/20 text-yellow-500';
+      case 'ENDED':
+        return 'bg-red-500/20 text-red-500';
       default:
         return 'bg-red-500/20 text-red-500';
     }
@@ -495,9 +528,9 @@ const MovieFormModal = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormInput label="Thời lượng (phút)" type="number" value={formData.durationMinutes} required onChange={(value) => onChange('durationMinutes', Number(value))} />
           <FormInput label="Ngày phát hành" type="date" value={formData.releaseDate} required onChange={(value) => onChange('releaseDate', value)} />
-          <FormInput label="Quốc gia" value={formData.country} onChange={(value) => onChange('country', value)} />
-          <FormInput label="Giới hạn tuổi" type="number" value={formData.ageLimit} onChange={(value) => onChange('ageLimit', Number(value))} />
-          <FormInput label="Director ID" type="number" value={formData.directorId} onChange={(value) => onChange('directorId', value)} />
+          <FormInput label="Quốc gia" value={formData.country} required onChange={(value) => onChange('country', value)} />
+          <FormInput label="Giới hạn tuổi" type="number" value={formData.ageLimit} required onChange={(value) => onChange('ageLimit', Number(value))} />
+          <FormInput label="Director ID" type="number" value={formData.directorId} required onChange={(value) => onChange('directorId', value)} />
           <div>
             <label className="block text-white font-medium mb-2">Trạng thái</label>
             <select
@@ -511,17 +544,18 @@ const MovieFormModal = ({
             </select>
           </div>
         </div>
-        <FormInput label="Poster URL" value={formData.posterUrl} onChange={(value) => onChange('posterUrl', value)} />
-        <FormInput label="Trailer URL" value={formData.trailerUrl} onChange={(value) => onChange('trailerUrl', value)} />
+        <FormInput label="Poster URL" value={formData.posterUrl} required onChange={(value) => onChange('posterUrl', value)} />
+        <FormInput label="Trailer URL" value={formData.trailerUrl} required onChange={(value) => onChange('trailerUrl', value)} />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormInput label="Genre IDs" value={formData.genreIds} placeholder="Ví dụ: 1,2,3" onChange={(value) => onChange('genreIds', value)} />
-          <FormInput label="Actor IDs" value={formData.actorIds} placeholder="Ví dụ: 1,2,3" onChange={(value) => onChange('actorIds', value)} />
+          <FormInput label="Genre IDs" value={formData.genreIds} required placeholder="Ví dụ: 1,2,3" onChange={(value) => onChange('genreIds', value)} />
+          <FormInput label="Actor IDs" value={formData.actorIds} required placeholder="Ví dụ: 1,2,3" onChange={(value) => onChange('actorIds', value)} />
         </div>
         <div>
           <label className="block text-white font-medium mb-2">Mô tả</label>
           <textarea
             value={formData.description}
             onChange={(event) => onChange('description', event.target.value)}
+            required
             rows={4}
             className="w-full bg-dark-200 border border-dark-100 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-[#e50914] resize-none"
           />

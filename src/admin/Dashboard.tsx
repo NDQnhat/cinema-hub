@@ -115,7 +115,7 @@ const AdminDashboard = () => {
     const renderContent = () => {
         // Check if viewing genre detail
         if (currentPage === 'genres' && pathParts.length > 2) {
-            return <GenreDetailPage />;
+            return <GenreDetailPage genreId={pathParts[2]} />;
         }
 
         switch (currentPage) {
