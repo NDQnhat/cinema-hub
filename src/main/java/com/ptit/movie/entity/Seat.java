@@ -44,8 +44,9 @@ public class Seat {
     @Column(name = "seat_number", nullable = false)
     private Integer seatNumber;
 
-    @Column(name = "seat_type", nullable = false, length = 50)
-    private String seatType;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "seat_type_id", nullable = false)
+    private SeatType seatType;
 
     @Column(name = "is_active")
     private Boolean isActive;

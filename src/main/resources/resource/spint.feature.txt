@@ -1,0 +1,39 @@
+Sprint 6: News & Blog Module (5 SP)
+
+ Thêm JpaRepository cho 
+NewsPost.java
+ Hoàn thiện NewsPostServiceImpl và các DTO Request/Response
+ Triển khai AdminNewsController và liên kết phân quyền bảo mật
+ Viết các API cho client xem tin tức và bài viết chi tiết
+ Bổ sung Unit test & Integration test cho module tin tức
+ Thêm chỉ mục Index trên cột slug trong cơ sở dữ liệu
+
+
+
+ Sprint 7: Pricing Matrix Engine & Seat Refactoring (8 SP)
+
+ Viết script Migration di chuyển dữ liệu cột seats.seat_type sang khóa ngoại seat_types
+ Triển khai PricingEngine tính toán phụ thu theo 
+PriceConfig.java
+ Tích hợp logic tính giá vé động vào 
+BookingServiceImpl.java
+ Tạo API endpoint preview tính toán giá vé cho Client
+ Thiết lập kiểm thử đồng thời (Concurrency Tests) cho việc áp dụng giá vé động
+
+
+
+ Sprint 8: Locations & Geolocation Mapping (5 SP)
+
+ Cài đặt công thức Haversine tính khoảng cách địa lý GPS trong CinemaRepository
+ Triển khai API tìm rạp phim gần nhất theo bán kính
+ Tạo index trên cặp tọa độ (latitude, longitude) của bảng cinemas
+ Cấu hình cơ chế cache danh sách rạp chiếu phim (TTL 24h) và evict khi Admin cập nhật
+
+
+ 
+ Sprint 9: Concessions & Inventory Integration (8 SP)
+
+ Triển khai @Lock(PESSIMISTIC_WRITE) kiểm tra tồn kho combo bắp nước khi chọn thêm combo
+ Cập nhật đồng bộ tổng tiền hóa đơn subtotalFood và finalAmount trong đơn đặt vé
+ Thêm Check constraint stock >= 0 cho bảng concessions
+ Viết kiểm thử đồng thời (Concurrency Test) chống bán vượt mức (Oversell) combo bắp nước

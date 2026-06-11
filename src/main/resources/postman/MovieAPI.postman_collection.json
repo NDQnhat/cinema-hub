@@ -298,6 +298,16 @@
               "type": "noauth"
             }
           }
+        },
+        {
+          "name": "Nearby Cinemas",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/cinemas/nearby?lat=10.7952&lng=106.7218&radius=10.0",
+            "auth": {
+              "type": "noauth"
+            }
+          }
         }
       ]
     },
@@ -608,6 +618,273 @@
       ]
     },
     {
+      "name": "News",
+      "item": [
+        {
+          "name": "List News",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/movies/news",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "News By Category",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/movies/news/category/NEWS",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "News Detail",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/movies/news/1",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] List News",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/news",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] News Detail",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/news/1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Create News",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Tin Tức Điện Ảnh Mới\",\n  \"content\": \"Nội dung bài viết tin tức...\",\n  \"category\": \"NEWS\",\n  \"isActive\": true,\n  \"imageUrl\": \"https://example.com/image.jpg\"\n}"
+            },
+            "url": "{{base_url}}/admin/news",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Update News",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Tin Tức Điện Ảnh Mới Cập Nhật\",\n  \"content\": \"Nội dung bài viết tin tức mới...\",\n  \"category\": \"NEWS\",\n  \"isActive\": true,\n  \"imageUrl\": \"https://example.com/image.jpg\"\n}"
+            },
+            "url": "{{base_url}}/admin/news/1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Delete News",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/admin/news/1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Price Configuration",
+      "item": [
+        {
+          "name": "[ADMIN] List Seat Types",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/seat-types",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] List Price Configs",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/price-tickets",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Price Config Detail",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/price-tickets/1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Create Price Config",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dayType\": \"WEEKDAY\",\n  \"timeSlot\": \"MORNING\",\n  \"seatType\": \"STANDARD\",\n  \"hallType\": \"STANDARD_2D\",\n  \"surcharge\": 10000.0\n}"
+            },
+            "url": "{{base_url}}/admin/price-tickets",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Update Price Config",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dayType\": \"WEEKDAY\",\n  \"timeSlot\": \"MORNING\",\n  \"seatType\": \"STANDARD\",\n  \"hallType\": \"STANDARD_2D\",\n  \"surcharge\": 15000.0\n}"
+            },
+            "url": "{{base_url}}/admin/price-tickets/1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Delete Price Config",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/admin/price-tickets/1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "System",
       "item": [
         {
@@ -644,4 +921,3 @@
     }
   ]
 }
-

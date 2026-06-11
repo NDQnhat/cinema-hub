@@ -10,6 +10,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface GenreRepository extends JpaRepository<Genre, Integer> {
     @Modifying
-    @Query(value = "DELETE FROM movie_genres WHERE genre_id = :genreId", nativeQuery = true)
+    @Query(value = "DELETE FROM movie_genres_mapping WHERE genre_id = :genreId", nativeQuery = true)
     void deleteMovieAssociations(@Param("genreId") Integer genreId);
 }

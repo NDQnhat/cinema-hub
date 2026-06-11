@@ -57,6 +57,20 @@ public class CinemaServiceImpl implements CinemaService {
                 .collect(Collectors.toList());
     }
 
+    // Tìm rạp gần nhất
+    @Override
+    public List<CinemaResponse> getNearbyCinemas(Double latitude, Double longitude, Double radiusKm) {
+        List<Object[]> rows = cinemaRepository.findNearbyCinemas(latitude, longitude);
+        return rows.stream()
+                .filter(row -> {
+                    Double distance = (Double) row[1];
+                    return radiusKm == null || distance <= radiusKm;
+                })
+                .map(row -> (Cinema) row[0])
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
     @Override
     @Transactional
     public CinemaResponse createCinema(CinemaRequest request) {

@@ -11,6 +11,8 @@ import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.RoomRepository;
 import com.ptit.movie.repository.SeatRepository;
 import com.ptit.movie.repository.ShowtimeSeatRepository;
+import com.ptit.movie.repository.SeatTypeRepository;
+import com.ptit.movie.entity.SeatType;
 import com.ptit.movie.service.SeatService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -27,6 +29,7 @@ public class SeatServiceImpl implements SeatService {
     private final ShowtimeSeatRepository showtimeSeatRepository;
     private final SeatRepository seatRepository;
     private final RoomRepository roomRepository;
+    private final SeatTypeRepository seatTypeRepository;
 
     // Giữ ghế tạm thời (5 phút) — Pessimistic Lock chống race condition
     @Override
@@ -122,7 +125,9 @@ public class SeatServiceImpl implements SeatService {
             seat.setSeatNumber(request.seatNumber());
         }
         if (request.seatType() != null) {
-            seat.setSeatType(request.seatType());
+            SeatType st = seatTypeRepository.findByName(request.seatType())
+                    .orElseThrow(() -> new ResourceNotFoundException("Seat type not found: " + request.seatType()));
+            seat.setSeatType(st);
         }
         if (request.isActive() != null) {
             seat.setIsActive(request.isActive());
@@ -135,7 +140,7 @@ public class SeatServiceImpl implements SeatService {
                 seat.getRoom() != null ? seat.getRoom().getId() : null,
                 seat.getRow(),
                 seat.getSeatNumber(),
-                seat.getSeatType(),
+                seat.getSeatType() != null ? seat.getSeatType().getName() : null,
                 seat.getIsActive()
         );
     }

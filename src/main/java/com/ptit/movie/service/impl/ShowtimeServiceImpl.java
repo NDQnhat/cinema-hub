@@ -15,7 +15,13 @@ import com.ptit.movie.repository.MovieRepository;
 import com.ptit.movie.repository.RoomRepository;
 import com.ptit.movie.repository.ShowtimeRepository;
 import com.ptit.movie.repository.ShowtimeSeatRepository;
+import com.ptit.movie.repository.SeatRepository;
 import com.ptit.movie.service.ShowtimeService;
+import com.ptit.movie.service.PriceConfigService;
+import com.ptit.movie.entity.Seat;
+import com.ptit.movie.entity.ShowtimeSeat;
+import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
+import java.math.BigDecimal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +39,8 @@ public class ShowtimeServiceImpl implements ShowtimeService {
     private final RoomRepository roomRepository;
     private final BookingRepository bookingRepository;
     private final ShowtimeSeatRepository showtimeSeatRepository;
+    private final SeatRepository seatRepository;
+    private final PriceConfigService priceConfigService;
 
     @Override
     public List<Object> getShowtimesByMovieAndDate(Long movieId, LocalDate date) {
@@ -77,7 +85,21 @@ public class ShowtimeServiceImpl implements ShowtimeService {
                 .createdAt(LocalDateTime.now())
                 .build();
 
-        return mapToResponse(showtimeRepository.save(showtime));
+        Showtime savedShowtime = showtimeRepository.save(showtime);
+
+        List<Seat> seats = seatRepository.findByRoomId(room.getId());
+        for (Seat seat : seats) {
+            BigDecimal price = priceConfigService.calculateSeatPrice(savedShowtime, seat);
+            ShowtimeSeat showtimeSeat = ShowtimeSeat.builder()
+                    .showtime(savedShowtime)
+                    .seat(seat)
+                    .status(ShowtimeSeatStatus.AVAILABLE)
+                    .price(price)
+                    .build();
+            showtimeSeatRepository.save(showtimeSeat);
+        }
+
+        return mapToResponse(savedShowtime);
     }
 
     @Override
