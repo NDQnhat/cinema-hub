@@ -41,7 +41,7 @@ const NewsPage: React.FC = () => {
       setLoading(true);
       const data = await NewsApis.getAllNews();
       setNews(data);
-    } catch {
+    } catch (error) {
       message.error("Không thể tải dữ liệu tin tức");
       console.error(error);
     } finally {

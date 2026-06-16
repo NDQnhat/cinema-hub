@@ -9,11 +9,11 @@ export const GenresApis = {
     const res = await axiosClient.get(`/admin/genres/${id}`);
     return res.data?.data;
   },
-  create: async (data: { name: string; slug: string }) => {
+  create: async (data: { name: string; slug?: string }) => {
     const res = await axiosClient.post("/admin/genres", data);
     return res.data?.data;
   },
-  update: async (id: number | string, data: { name: string; slug: string }) => {
+  update: async (id: number | string, data: { name: string; slug?: string }) => {
     const res = await axiosClient.put(`/admin/genres/${id}`, data);
     return res.data?.data;
   },

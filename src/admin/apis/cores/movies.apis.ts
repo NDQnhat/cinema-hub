@@ -183,11 +183,14 @@ export const ShowtimeApis = {
     }));
   },
   createShowtime: async (data: any) => {
+    const movieId = Number(data.movieId);
+    const roomId = Number(data.roomId ?? data.screenroomId);
+    const basePrice = Number(data.basePrice ?? 75000);
     const payload = {
-      movieId: typeof data.movieId === 'string' ? parseInt(data.movieId, 10) : data.movieId,
-      roomId: typeof data.screenroomId === 'string' ? parseInt(data.screenroomId, 10) : data.screenroomId,
+      movieId,
+      roomId,
       startTime: data.startTime,
-      basePrice: data.basePrice || 75000,
+      basePrice: Number.isFinite(basePrice) ? basePrice : 75000,
     };
     const res = await axiosClient.post("/admin/showtimes", payload);
     const item = res.data?.data;
@@ -204,12 +207,15 @@ export const ShowtimeApis = {
     };
   },
   updateShowtime: async (id: string | number, data: any) => {
+    const movieId = Number(data.movieId);
+    const roomId = Number(data.roomId ?? data.screenroomId);
+    const basePrice = Number(data.basePrice ?? 75000);
     const payload = {
-      movieId: typeof data.movieId === 'string' ? parseInt(data.movieId, 10) : data.movieId,
-      roomId: typeof data.screenroomId === 'string' ? parseInt(data.screenroomId, 10) : data.screenroomId,
+      movieId,
+      roomId,
       startTime: data.startTime,
       endTime: data.endTime,
-      basePrice: data.basePrice || 75000,
+      basePrice: Number.isFinite(basePrice) ? basePrice : 75000,
       status: data.status || 'SCHEDULED',
     };
     const res = await axiosClient.put(`/admin/showtimes/${id}`, payload);

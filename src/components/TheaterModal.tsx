@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import { Building2, X } from "lucide-react";
 
 interface TheaterModalProps {
@@ -9,24 +9,15 @@ interface TheaterModalProps {
   value: {
     name: string;
     address: string;
-    screens: string;
     phone: string;
   };
 }
 
 const TheaterModal: React.FC<TheaterModalProps> = ({ isOpen, onClose, onConfirm, onChange, value }) => {
-  const [error, setError] = useState("");
-
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const screens = Number(value.screens);
-    if (!Number.isInteger(screens) || screens <= 0) {
-      setError("Số phòng phải là số nguyên dương");
-      return;
-    }
-    setError("");
     onConfirm();
   };
 
@@ -46,9 +37,7 @@ const TheaterModal: React.FC<TheaterModalProps> = ({ isOpen, onClose, onConfirm,
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <TheaterInput label="Tên rạp" name="name" value={value.name} onChange={onChange} required />
           <TheaterInput label="Địa chỉ" name="address" value={value.address} onChange={onChange} required />
-          <TheaterInput label="Số phòng" name="screens" value={value.screens} onChange={onChange} type="number" min={1} required />
           <TheaterInput label="Số điện thoại" name="phone" value={value.phone} onChange={onChange} required />
-          {error && <p className="text-sm text-red-500">{error}</p>}
 
           <div className="flex gap-4 pt-4 border-t border-dark-100">
             <button
@@ -76,16 +65,12 @@ const TheaterInput = ({
   name,
   value,
   onChange,
-  type = "text",
-  min,
   required = false,
 }: {
   label: string;
   name: string;
   value: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  type?: string;
-  min?: number;
   required?: boolean;
 }) => (
   <div>
@@ -93,13 +78,12 @@ const TheaterInput = ({
       {label} {required && <span className="text-red-500">*</span>}
     </label>
     <input
-      type={type}
+      type="text"
       className="w-full bg-dark-200 border border-dark-100 rounded-lg px-4 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-[#e50914]"
       placeholder={label}
       name={name}
       value={value}
       onChange={onChange}
-      min={min}
       required={required}
     />
   </div>

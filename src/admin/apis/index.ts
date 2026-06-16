@@ -12,6 +12,8 @@ import { ScreenSeatApis } from "./cores/screen-seats.apis";
 import { PriceTicketApis } from "./cores/price-tickets.apis";
 import { AuthApis } from "./cores/auth.apis";
 import { DashboardApis } from "./cores/dashboard.apis";
+import { DirectorsApis } from "./cores/directors.apis";
+import { ActorsApis } from "./cores/actors.apis";
 
 export const AdminApis = {
     dashboard: DashboardApis,
@@ -19,6 +21,8 @@ export const AdminApis = {
     user: UserApis,
     genres: GenresApis,
     movies: MoviesApis,
+    directors: DirectorsApis,
+    actors: ActorsApis,
     bookings: BookingApis,
     payments: PaymentsApis,
     festivals: FestivalApis,

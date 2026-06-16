@@ -14,6 +14,7 @@ import type { ShowtimeStatus } from "../../types/enum_type/ShowtimeStatus";
 import { createPortal } from "react-dom";
 import { ShowtimeApis } from "../apis/cores/movies.apis";
 import { AdminApis } from "../apis";
+import { message } from "antd";
 
 interface MovieOption {
   id: string;
@@ -481,15 +482,18 @@ const ShowtimesPage = () => {
           screenroomId: formData.screenroomId,
           startTime: startDateTime,
           endTime: endDateTime,
+          basePrice: 75000,
         });
+        message.success("Cap nhat suat chieu thanh cong");
       } else {
         // Create new showtime
         await ShowtimeApis.createShowtime({
           movieId: formData.movieId,
           screenroomId: formData.screenroomId,
           startTime: startDateTime,
-          endTime: endDateTime,
+          basePrice: 75000,
         });
+        message.success("Tao suat chieu thanh cong");
       }
 
       // Refresh showtimes list
@@ -508,7 +512,7 @@ const ShowtimesPage = () => {
         )?.response?.data?.message ||
         (error as { message?: string })?.message ||
         "Có lỗi xảy ra khi lưu lịch chiếu";
-      alert(errorMessage);
+      message.error(errorMessage);
     }
   };
 
@@ -534,6 +538,7 @@ const ShowtimesPage = () => {
       await ShowtimeApis.deleteShowtime(id);
       // Refresh showtimes list
       await refreshShowtimes();
+      message.success("Xóa suất chiếu thành công");
       setDeleteConfirmId(null);
     } catch (error: unknown) {
       console.error("Error deleting showtime:", error);
@@ -546,7 +551,7 @@ const ShowtimesPage = () => {
         )?.response?.data?.message ||
         (error as { message?: string })?.message ||
         "Có lỗi xảy ra khi xóa lịch chiếu";
-      alert(errorMessage);
+      message.error(errorMessage);
     }
   };
 

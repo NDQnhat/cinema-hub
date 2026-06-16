@@ -125,12 +125,11 @@ const SeatsPage = () => {
                         capacity: s.capacity || 0
                     }));
                 setScreens(filtered);
-                if (filtered.length > 0) {
-                    setSelectedScreenId(filtered[0].id);
-                } else {
-                    setSelectedScreenId(null);
-                    setSeats([]);
-                }
+                setSelectedScreenId((current) => {
+                    if (filtered.some((screen) => screen.id === current)) return current;
+                    return filtered.length > 0 ? filtered[0].id : null;
+                });
+                if (filtered.length === 0) setSeats([]);
             } catch (err) {
                 console.error(err);
                 message.error('Không thể tải phòng chiếu!');
@@ -233,7 +232,9 @@ const SeatsPage = () => {
         try {
             await AdminApis.screenSeats.delete(id);
             message.success('Xóa ghế thành công!');
-            setSeats(seats.filter(s => s.id !== id));
+            if (selectedScreenId) {
+                await fetchSeatsForScreen(selectedScreenId);
+            }
             setDeleteConfirmId(null);
             setIsEditModalOpen(false);
             setActiveSeat(null);

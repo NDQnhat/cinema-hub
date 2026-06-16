@@ -57,8 +57,13 @@ interface MovieFormData {
   status: MovieStatus;
   country: string;
   directorId: string;
-  genreIds: string;
-  actorIds: string;
+  genreIds: number[];
+  actorIds: number[];
+}
+
+interface SelectOption {
+  label: string;
+  value: number;
 }
 
 const ITEMS_PER_PAGE = 10;
@@ -74,8 +79,8 @@ const defaultFormData: MovieFormData = {
   status: 'COMING_SOON',
   country: '',
   directorId: '',
-  genreIds: '',
-  actorIds: '',
+  genreIds: [],
+  actorIds: [],
 };
 
 const formatDate = (value?: string) => {
@@ -83,15 +88,6 @@ const formatDate = (value?: string) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString('vi-VN');
 };
-
-const parseIds = (value: string) =>
-  value
-    .split(',')
-    .map((item) => Number(item.trim()))
-    .filter((item) => Number.isFinite(item) && item > 0);
-
-const formatIds = (value?: Array<number | string>) =>
-  Array.isArray(value) ? value.map(String).join(',') : '';
 
 const getApiErrorMessage = (error: unknown, fallback: string) =>
   (error as ApiError).response?.data?.message || fallback;
@@ -109,6 +105,9 @@ const MoviesPage = () => {
   const [deleteTarget, setDeleteTarget] = useState<MovieTableData | null>(null);
   const [formData, setFormData] = useState<MovieFormData>(defaultFormData);
   const [statusFilter, setStatusFilter] = useState<MovieStatus | 'ALL'>('ALL');
+  const [genreOptions, setGenreOptions] = useState<SelectOption[]>([]);
+  const [directorOptions, setDirectorOptions] = useState<SelectOption[]>([]);
+  const [actorOptions, setActorOptions] = useState<SelectOption[]>([]);
 
   const mapMovie = useCallback((movie: Movie): MovieTableData => ({
     ...movie,
@@ -133,6 +132,31 @@ const MoviesPage = () => {
       setLoading(false);
     }
   }, [mapMovie]);
+
+  const fetchMovieOptions = useCallback(async () => {
+    try {
+      const [genreData, directors, actors] = await Promise.all([
+        AdminApis.genres.getAlls(),
+        AdminApis.directors.getAll(),
+        AdminApis.actors.getAll(),
+      ]);
+
+      setGenreOptions((genreData.genres || []).map((genre: any) => ({
+        label: genre.name,
+        value: Number(genre.id),
+      })).filter((option: SelectOption) => Number.isFinite(option.value) && option.label));
+      setDirectorOptions((directors || []).map((director: any) => ({
+        label: director.name || director.fullName,
+        value: Number(director.id),
+      })).filter((option: SelectOption) => Number.isFinite(option.value) && option.label));
+      setActorOptions((actors || []).map((actor: any) => ({
+        label: actor.name || actor.fullName,
+        value: Number(actor.id),
+      })).filter((option: SelectOption) => Number.isFinite(option.value) && option.label));
+    } catch {
+      message.error('Khong the tai danh sach dao dien, dien vien hoac the loai');
+    }
+  }, []);
 
   const handleSearch = async (value: string) => {
     setSearchQuery(value);
@@ -160,10 +184,11 @@ const MoviesPage = () => {
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
       void fetchMovies(1);
+      void fetchMovieOptions();
     }, 0);
 
     return () => window.clearTimeout(timeoutId);
-  }, [fetchMovies]);
+  }, [fetchMovies, fetchMovieOptions]);
 
   const openViewModal = async (movie: MovieTableData) => {
     try {
@@ -202,8 +227,8 @@ const MoviesPage = () => {
       status: editableMovie.status || 'COMING_SOON',
       country: editableMovie.country || '',
       directorId: editableMovie.directorId ? String(editableMovie.directorId) : '',
-      genreIds: formatIds(editableMovie.genreIds),
-      actorIds: formatIds(editableMovie.actorIds),
+      genreIds: editableMovie.genreIds?.map(Number).filter(Number.isFinite) || [],
+      actorIds: editableMovie.actorIds?.map(Number).filter(Number.isFinite) || [],
     });
     setModalMode('edit');
   };
@@ -227,8 +252,8 @@ const MoviesPage = () => {
       || !formData.trailerUrl.trim()
       || !formData.country.trim()
       || !formData.directorId
-      || parseIds(formData.genreIds).length === 0
-      || parseIds(formData.actorIds).length === 0
+      || formData.genreIds.length === 0
+      || formData.actorIds.length === 0
     ) {
       message.warning('Vui long nhap day du thong tin phim hop le');
       return;
@@ -241,8 +266,9 @@ const MoviesPage = () => {
 
     const payload = {
       ...formData,
-      genreIds: parseIds(formData.genreIds),
-      actorIds: parseIds(formData.actorIds),
+      directorId: Number(formData.directorId),
+      genreIds: formData.genreIds,
+      actorIds: formData.actorIds,
     };
 
     try {
@@ -424,6 +450,9 @@ const MoviesPage = () => {
           onClose={closeModal}
           onSubmit={handleSubmit}
           onChange={(name, value) => setFormData((prev) => ({ ...prev, [name]: value }))}
+          genreOptions={genreOptions}
+          directorOptions={directorOptions}
+          actorOptions={actorOptions}
         />
       )}
 
@@ -508,12 +537,18 @@ const MovieFormModal = ({
   onClose,
   onSubmit,
   onChange,
+  genreOptions,
+  directorOptions,
+  actorOptions,
 }: {
   mode: 'add' | 'edit';
   formData: MovieFormData;
   onClose: () => void;
   onSubmit: (event: React.FormEvent) => void;
-  onChange: (name: keyof MovieFormData, value: string | number) => void;
+  onChange: (name: keyof MovieFormData, value: string | number | number[]) => void;
+  genreOptions: SelectOption[];
+  directorOptions: SelectOption[];
+  actorOptions: SelectOption[];
 }) => (
   <div className="fixed inset-0 z-50 bg-[#0f1115]/90 flex items-center justify-center p-4">
     <div className="bg-gray-800 border border-dark-100 rounded-lg w-full max-w-3xl max-h-[90vh] overflow-y-auto">
@@ -530,7 +565,7 @@ const MovieFormModal = ({
           <FormInput label="Ngày phát hành" type="date" value={formData.releaseDate} required onChange={(value) => onChange('releaseDate', value)} />
           <FormInput label="Quốc gia" value={formData.country} required onChange={(value) => onChange('country', value)} />
           <FormInput label="Giới hạn tuổi" type="number" value={formData.ageLimit} required onChange={(value) => onChange('ageLimit', Number(value))} />
-          <FormInput label="Director ID" type="number" value={formData.directorId} required onChange={(value) => onChange('directorId', value)} />
+          <SelectInput label="Đạo diễn" value={formData.directorId} options={directorOptions} required onChange={(value) => onChange('directorId', value)} />
           <div>
             <label className="block text-white font-medium mb-2">Trạng thái</label>
             <select
@@ -547,8 +582,8 @@ const MovieFormModal = ({
         <FormInput label="Poster URL" value={formData.posterUrl} required onChange={(value) => onChange('posterUrl', value)} />
         <FormInput label="Trailer URL" value={formData.trailerUrl} required onChange={(value) => onChange('trailerUrl', value)} />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormInput label="Genre IDs" value={formData.genreIds} required placeholder="Ví dụ: 1,2,3" onChange={(value) => onChange('genreIds', value)} />
-          <FormInput label="Actor IDs" value={formData.actorIds} required placeholder="Ví dụ: 1,2,3" onChange={(value) => onChange('actorIds', value)} />
+          <MultiSelectInput label="Thể loại" value={formData.genreIds} options={genreOptions} required onChange={(value) => onChange('genreIds', value)} />
+          <MultiSelectInput label="Diễn viên" value={formData.actorIds} options={actorOptions} required onChange={(value) => onChange('actorIds', value)} />
         </div>
         <div>
           <label className="block text-white font-medium mb-2">Mô tả</label>
@@ -600,6 +635,77 @@ const FormInput = ({
       onChange={(event) => onChange(event.target.value)}
       className="w-full bg-dark-200 border border-dark-100 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-[#e50914]"
     />
+  </div>
+);
+
+const SelectInput = ({
+  label,
+  value,
+  options,
+  onChange,
+  required = false,
+}: {
+  label: string;
+  value: string;
+  options: SelectOption[];
+  onChange: (value: string) => void;
+  required?: boolean;
+}) => (
+  <div>
+    <label className="block text-white font-medium mb-2">
+      {label} {required && <span className="text-red-500">*</span>}
+    </label>
+    <select
+      value={value}
+      required={required}
+      onChange={(event) => onChange(event.target.value)}
+      className="w-full bg-dark-200 border border-dark-100 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-[#e50914]"
+    >
+      <option value="">Chọn {label.toLowerCase()}</option>
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  </div>
+);
+
+const MultiSelectInput = ({
+  label,
+  value,
+  options,
+  onChange,
+  required = false,
+}: {
+  label: string;
+  value: number[];
+  options: SelectOption[];
+  onChange: (value: number[]) => void;
+  required?: boolean;
+}) => (
+  <div>
+    <label className="block text-white font-medium mb-2">
+      {label} {required && <span className="text-red-500">*</span>}
+    </label>
+    <select
+      multiple
+      value={value.map(String)}
+      onChange={(event) => {
+        const selected = Array.from(event.target.selectedOptions)
+          .map((option) => Number(option.value))
+          .filter((item) => Number.isFinite(item) && item > 0);
+        onChange(selected);
+      }}
+      className="w-full min-h-32 bg-dark-200 border border-dark-100 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-[#e50914]"
+    >
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+    <p className="text-xs text-gray-400 mt-1">Giữ Ctrl để chọn nhiều mục</p>
   </div>
 );
 

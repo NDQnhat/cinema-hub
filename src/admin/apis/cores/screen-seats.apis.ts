@@ -7,12 +7,17 @@ const toNumber = (value: unknown, fallback = 0): number => {
   return Number.isFinite(parsed) ? parsed : fallback;
 };
 
+const normalizeSeatType = (value: unknown) => {
+  if (value === "STANDARD") return "NORMAL";
+  return value || "NORMAL";
+};
+
 const adaptSeat = (item: any): ScreenSeatResponseDTO => ({
   id: toNumber(item?.id),
   roomId: toNumber(item?.roomId ?? item?.room_id),
   row: item?.row ?? item?.seatRow ?? item?.seat_row ?? "",
   seatNumber: toNumber(item?.seatNumber ?? item?.seat_number),
-  seatType: item?.seatType ?? item?.seat_type ?? "NORMAL",
+  seatType: normalizeSeatType(item?.seatType ?? item?.seat_type) as ScreenSeatResponseDTO["seatType"],
   isActive: item?.isActive ?? item?.is_active ?? true,
 });
 

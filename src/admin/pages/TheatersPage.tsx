@@ -3,6 +3,7 @@ import { Plus, Search, Edit, Trash2, MapPin } from 'lucide-react';
 import TheaterModal from '../../components/TheaterModal';
 import { AdminApis } from '../apis';
 import type { CinemaResponseDTO } from '../../types/response_type/CinemaResponseDto';
+import { message } from 'antd';
 
 interface Theater {
     id: number;
@@ -17,7 +18,7 @@ const TheatersPage = () => {
     const [search, setSearch] = useState('');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
-    const [modalValue, setModalValue] = useState({ name: '', address: '', screens: '', phone: '' });
+    const [modalValue, setModalValue] = useState({ name: '', address: '', phone: '' });
 
     const fetchTheaters = async () => {
         try {
@@ -43,7 +44,7 @@ const TheatersPage = () => {
     }, []);
 
     const handleAddTheater = () => {
-        setModalValue({ name: '', address: '', screens: '0', phone: '' });
+        setModalValue({ name: '', address: '', phone: '' });
         setEditId(null);
         setIsModalOpen(true);
     };
@@ -52,7 +53,6 @@ const TheatersPage = () => {
         setModalValue({
             name: theater.name,
             address: theater.address,
-            screens: String(theater.screens),
             phone: theater.phone
         });
         setEditId(theater.id);
@@ -63,10 +63,11 @@ const TheatersPage = () => {
         if (window.confirm('Bạn có chắc chắn muốn xóa rạp này?')) {
             try {
                 await AdminApis.theaters.delete(id);
-                setTheaters(theaters.filter(theater => theater.id !== id));
+                message.success('Xoa rap thanh cong');
+                await fetchTheaters();
             } catch (err) {
                 console.error('Lỗi khi xóa rạp:', err);
-                alert('Không thể xóa rạp này. Vui lòng kiểm tra lại!');
+                message.error('Khong the xoa rap nay');
             }
         }
     };
@@ -88,23 +89,25 @@ const TheatersPage = () => {
         try {
             if (editId !== null) {
                 await AdminApis.theaters.update(editId, payload);
+                message.success('Cap nhat rap thanh cong');
             } else {
                 await AdminApis.theaters.create(payload);
+                message.success('Tao rap thanh cong');
             }
             await fetchTheaters();
         } catch (err) {
             console.error('Lỗi khi lưu rạp:', err);
-            alert('Không thể lưu rạp. Vui lòng kiểm tra lại!');
+            message.error('Khong the luu rap');
         }
 
         setIsModalOpen(false);
-        setModalValue({ name: '', address: '', screens: '', phone: '' });
+        setModalValue({ name: '', address: '', phone: '' });
         setEditId(null);
     };
 
     const handleModalClose = () => {
         setIsModalOpen(false);
-        setModalValue({ name: '', address: '', screens: '', phone: '' });
+        setModalValue({ name: '', address: '', phone: '' });
         setEditId(null);
     };
 

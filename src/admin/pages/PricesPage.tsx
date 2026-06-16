@@ -296,7 +296,7 @@ const PricesPage = () => {
         if (!form.seatTypeId) return 'Vui lòng chọn loại ghế';
         if (!seatTypes.some((seatType) => seatType.id === form.seatTypeId)) return 'Loại ghế không hợp lệ';
         if (!Number.isFinite(form.surchargeAmount)) return 'Phụ thu phải là số hợp lệ';
-        if (form.surchargeAmount <= 0) return 'Phụ thu phải lớn hơn 0';
+        if (form.surchargeAmount < 0) return 'Phụ thu phải lớn hơn hoặc bằng 0';
         return null;
     };
 
@@ -312,7 +312,7 @@ const PricesPage = () => {
                 newErrors.seatTypeId = 'Loại ghế không hợp lệ';
             }
             if (!Number.isFinite(formData.surchargeAmount)) newErrors.surchargeAmount = 'Phụ thu phải là số hợp lệ';
-            else if (formData.surchargeAmount <= 0) newErrors.surchargeAmount = 'Phụ thu phải lớn hơn 0';
+            else if (formData.surchargeAmount < 0) newErrors.surchargeAmount = 'Phụ thu phải lớn hơn hoặc bằng 0';
             setErrors(newErrors);
             message.error(validationErr);
             return;

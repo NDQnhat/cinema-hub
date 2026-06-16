@@ -6,6 +6,7 @@ import { AdminApis } from '../apis';
 import type { RoomType } from '../../types/enum_type/RoomType';
 import type { CinemaResponseDTO } from '../../types/response_type/CinemaResponseDto';
 import type { ScreenRoomResponseDTO } from '../../types/response_type/ScreenRoomResponseDto';
+import { message } from 'antd';
 
 const ROOM_TYPE_LABELS: Record<RoomType, string> = {
     TWO_D: '2D',
@@ -123,30 +124,40 @@ const ScreensSeatsPage = () => {
         if (window.confirm('Bạn có chắc chắn muốn xóa phòng này?')) {
             try {
                 await AdminApis.screens.delete(id);
-                setScreens(screens.filter(screen => screen.id !== id));
+                message.success('Xoa phong chieu thanh cong');
+                await fetchData();
             } catch (err) {
                 console.error('Lỗi khi xóa phòng chiếu:', err);
-                alert('Không thể xóa phòng chiếu. Vui lòng kiểm tra lại!');
+                const apiError = err as ApiError;
+                message.error(apiError.response?.data?.message || 'Khong the xoa phong chieu');
             }
         }
     };
 
     const handleModalConfirm = async () => {
         if (!modalValue.name.trim() || !modalValue.theaterId.trim() || !modalValue.capacity.trim()) return;
+        const cinemaId = Number(modalValue.theaterId);
+        const capacity = Number(modalValue.capacity);
+        if (!Number.isInteger(cinemaId) || cinemaId <= 0 || !Number.isInteger(capacity) || capacity <= 0) {
+            message.warning('Vui long nhap thong tin phong chieu hop le');
+            return;
+        }
         
         const payload = {
-            cinemaId: Number(modalValue.theaterId),
+            cinemaId,
             name: modalValue.name,
-            roomType: modalValue.roomType,
-            capacity: Number(modalValue.capacity),
-            isActive: modalValue.isActive
+            roomType: modalValue.roomType || 'TWO_D',
+            capacity,
+            isActive: Boolean(modalValue.isActive)
         };
 
         try {
             if (editId !== null) {
                 await AdminApis.screens.update(editId, payload);
+                message.success('Cap nhat phong chieu thanh cong');
             } else {
                 await AdminApis.screens.create(payload);
+                message.success('Tao phong chieu thanh cong');
             }
             await fetchData();
             setIsModalOpen(false);
@@ -159,7 +170,7 @@ const ScreensSeatsPage = () => {
                 apiError.response?.data?.errors?.join(', ') ||
                 apiError.response?.data?.message ||
                 'Không thể lưu phòng chiếu. Vui lòng kiểm tra lại!';
-            alert(backendMessage);
+            message.error(backendMessage);
         }
 
     };
