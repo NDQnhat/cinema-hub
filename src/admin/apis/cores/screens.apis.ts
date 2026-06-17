@@ -42,11 +42,25 @@ export const ScreenApis = {
     return adaptScreen(res.data?.data);
   },
   create: async (data: ScreenRequestDTO): Promise<ScreenRoomResponseDTO> => {
-    const res = await axiosClient.post("/admin/screens", data);
+    const payload = {
+      cinema_id: data.cinemaId,
+      name: data.name,
+      room_type: data.roomType,
+      capacity: data.capacity,
+      is_active: data.isActive,
+    };
+    const res = await axiosClient.post("/admin/screens", payload);
     return adaptScreen(res.data?.data);
   },
   update: async (id: number | string, data: ScreenRequestDTO): Promise<ScreenRoomResponseDTO> => {
-    const res = await axiosClient.put(`/admin/screens/${id}`, data);
+    const payload = {
+      cinema_id: data.cinemaId,
+      name: data.name,
+      room_type: data.roomType,
+      capacity: data.capacity,
+      is_active: data.isActive,
+    };
+    const res = await axiosClient.put(`/admin/screens/${id}`, payload);
     return adaptScreen(res.data?.data);
   },
   delete: async (id: number | string): Promise<unknown> => {

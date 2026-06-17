@@ -28,11 +28,25 @@ export const PriceTicketApis = {
     return adaptPriceConfig(res.data?.data);
   },
   create: async (data: PriceTicketRequestDTO): Promise<PriceTicketResponseDTO> => {
-    const res = await axiosClient.post("/admin/price-tickets", data);
+    const payload = {
+      day_type: data.dayType,
+      time_slot: data.timeSlot,
+      seat_type_id: data.seatTypeId,
+      hall_type: data.hallType,
+      surcharge_amount: data.surchargeAmount,
+    };
+    const res = await axiosClient.post("/admin/price-tickets", payload);
     return adaptPriceConfig(res.data?.data);
   },
   update: async (id: number | string, data: PriceTicketRequestDTO): Promise<PriceTicketResponseDTO> => {
-    const res = await axiosClient.put(`/admin/price-tickets/${id}`, data);
+    const payload = {
+      day_type: data.dayType,
+      time_slot: data.timeSlot,
+      seat_type_id: data.seatTypeId,
+      hall_type: data.hallType,
+      surcharge_amount: data.surchargeAmount,
+    };
+    const res = await axiosClient.put(`/admin/price-tickets/${id}`, payload);
     return adaptPriceConfig(res.data?.data);
   },
   delete: async (id: number | string): Promise<any> => {

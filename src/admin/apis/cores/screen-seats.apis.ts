@@ -35,11 +35,25 @@ export const ScreenSeatApis = {
     return (res.data?.data || []).map(adaptSeat);
   },
   create: async (data: ScreenSeatRequestDTO): Promise<ScreenSeatResponseDTO> => {
-    const res = await axiosClient.post("/admin/screen-seats", data);
+    const payload = {
+      room_id: data.roomId,
+      row: data.row,
+      seat_number: data.seatNumber,
+      seat_type: data.seatType,
+      is_active: data.isActive,
+    };
+    const res = await axiosClient.post("/admin/screen-seats", payload);
     return adaptSeat(res.data?.data);
   },
   update: async (id: number | string, data: ScreenSeatRequestDTO): Promise<ScreenSeatResponseDTO> => {
-    const res = await axiosClient.put(`/admin/screen-seats/${id}`, data);
+    const payload = {
+      room_id: data.roomId,
+      row: data.row,
+      seat_number: data.seatNumber,
+      seat_type: data.seatType,
+      is_active: data.isActive,
+    };
+    const res = await axiosClient.put(`/admin/screen-seats/${id}`, payload);
     return adaptSeat(res.data?.data);
   },
   delete: async (id: number | string): Promise<any> => {

@@ -63,11 +63,13 @@ interface AddShowtimeModalProps {
     endDate: string;
     movieId: string;
     screenroomId: string;
+    theaterId: string;
     timeSlot: string;
   };
   errors: Record<string, string>;
   movies: MovieOption[];
   screenrooms: { id: string; name: string }[];
+  theaters: { id: string; name: string }[];
   isLoadingMovies: boolean;
   onClose: () => void;
   onChange: (
@@ -83,6 +85,7 @@ const AddShowtimeModal = ({
   errors,
   movies,
   screenrooms,
+  theaters,
   isLoadingMovies,
   onClose,
   onChange,
@@ -173,6 +176,31 @@ const AddShowtimeModal = ({
             )}
           </div>
 
+          {/* Rạp chiếu */}
+          <div>
+            <label className="block text-white font-medium mb-2">
+              Rạp chiếu <span className="text-red-500">*</span>
+            </label>
+            <select
+              name="theaterId"
+              value={formData.theaterId}
+              onChange={onChange}
+              className={`w-full bg-white border ${
+                errors.theaterId ? "border-red-500" : "border-gray-300"
+              } rounded-lg px-4 py-2.5 text-black focus:outline-none focus:border-[#e50914]`}
+            >
+              <option value="">-- Chọn rạp chiếu --</option>
+              {theaters.map((theater) => (
+                <option key={theater.id} value={theater.id} className="text-black">
+                  {theater.name}
+                </option>
+              ))}
+            </select>
+            {errors.theaterId && (
+              <p className="mt-1 text-sm text-red-500">{errors.theaterId}</p>
+            )}
+          </div>
+
           {/* Phòng chiếu */}
           <div>
             <label className="block text-white font-medium mb-2">
@@ -182,11 +210,14 @@ const AddShowtimeModal = ({
               name="screenroomId"
               value={formData.screenroomId}
               onChange={onChange}
+              disabled={!formData.theaterId}
               className={`w-full bg-white border ${
                 errors.screenroomId ? "border-red-500" : "border-gray-300"
-              } rounded-lg px-4 py-2.5 text-black focus:outline-none focus:border-[#e50914]`}
+              } rounded-lg px-4 py-2.5 text-black focus:outline-none focus:border-[#e50914] disabled:bg-gray-100 disabled:cursor-not-allowed`}
             >
-              <option value="">-- Chọn phòng chiếu --</option>
+              <option value="">
+                {formData.theaterId ? "-- Chọn phòng chiếu --" : "-- Vui lòng chọn rạp chiếu trước --"}
+              </option>
               {screenrooms.map((room) => (
                 <option key={room.id} value={room.id} className="text-black">
                   {room.name}
@@ -249,11 +280,13 @@ const ShowtimesPage = () => {
   const [showtimes, setShowtimes] = useState<
     (Showtime & { movieTitle?: string; screenroomName?: string })[]
   >([]);
+  const [theaters, setTheaters] = useState<{ id: string; name: string }[]>([]);
   const [formData, setFormData] = useState({
     startDate: "",
     endDate: "",
     movieId: "",
     screenroomId: "",
+    theaterId: "",
     timeSlot: "",
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -362,6 +395,22 @@ const ShowtimesPage = () => {
     }
   };
 
+  // Fetch theaters from API
+  useEffect(() => {
+    const fetchTheaters = async () => {
+      try {
+        const data = await AdminApis.theaters.getAll();
+        setTheaters((data || []).map((t: any) => ({
+          id: String(t.id),
+          name: t.name
+        })));
+      } catch (error) {
+        console.error("Error fetching theaters:", error);
+      }
+    };
+    fetchTheaters();
+  }, []);
+
   // Fetch screenrooms from API
   const [screenroomsFromApi, setScreenroomsFromApi] = useState<ScreenroomOption[]>([]);
 
@@ -381,17 +430,24 @@ const ShowtimesPage = () => {
     fetchScreenrooms();
   }, []);
 
-  const screenrooms = screenroomsFromApi.map((sr) => ({ id: sr.id, name: sr.name }));
-
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
   ) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
-    if (errors[e.target.name]) {
-      setErrors({ ...errors, [e.target.name]: "" });
+    const { name, value } = e.target;
+    if (name === "theaterId") {
+      setFormData(prev => ({
+        ...prev,
+        theaterId: value,
+        screenroomId: ""
+      }));
+    } else {
+      setFormData(prev => ({
+        ...prev,
+        [name]: value
+      }));
+    }
+    if (errors[name]) {
+      setErrors({ ...errors, [name]: "" });
     }
   };
 
@@ -451,6 +507,9 @@ const ShowtimesPage = () => {
 
     if (!formData.movieId) {
       newErrors.movieId = "Vui lòng chọn phim";
+    }
+    if (!formData.theaterId) {
+      newErrors.theaterId = "Vui lòng chọn rạp chiếu";
     }
     if (!formData.screenroomId) {
       newErrors.screenroomId = "Vui lòng chọn phòng chiếu";
@@ -521,12 +580,15 @@ const ShowtimesPage = () => {
   ) => {
     const startDate = new Date(showtime.startTime);
     const endDate = new Date(showtime.endTime);
+    const room = screenroomsFromApi.find((item) => item.id === showtime.screenroomId);
+    const theaterId = room ? room.theaterId : "";
 
     setFormData({
       startDate: startDate.toISOString().split("T")[0],
       endDate: endDate.toISOString().split("T")[0],
       movieId: showtime.movieId,
       screenroomId: showtime.screenroomId,
+      theaterId: theaterId,
       timeSlot: startDate.toTimeString().slice(0, 5), // HH:MM format
     });
     setEditingShowtimeId(showtime.id);
@@ -563,6 +625,7 @@ const ShowtimesPage = () => {
       endDate: "",
       movieId: "",
       screenroomId: "",
+      theaterId: "",
       timeSlot: "",
     });
     setErrors({});
@@ -610,6 +673,10 @@ const ShowtimesPage = () => {
     (currentPage - 1) * ITEMS_PER_PAGE,
     currentPage * ITEMS_PER_PAGE
   );
+
+  const filteredScreenrooms = screenroomsFromApi
+    .filter((sr) => sr.theaterId === formData.theaterId)
+    .map((sr) => ({ id: sr.id, name: sr.name }));
 
   return (
     <>
@@ -801,7 +868,8 @@ const ShowtimesPage = () => {
         formData={formData}
         errors={errors}
         movies={movies}
-        screenrooms={screenrooms}
+        screenrooms={filteredScreenrooms}
+        theaters={theaters}
         isLoadingMovies={isLoadingMovies}
         onClose={handleClose}
         onChange={handleChange}

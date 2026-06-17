@@ -35,15 +35,15 @@ export const PromotionApis = {
     const payload = {
       code: data.code,
       description: data.title || data.description || `Khuyến mại ${data.code}`,
-      discountType: "PERCENT",
-      discountValue: typeof data.discountPercent === "string" ? parseInt(data.discountPercent, 10) : (data.discountPercent || 20),
-      minOrderValue: 100000,
-      maxDiscount: 50000,
-      usageLimit: 1000,
-      usedCount: 0,
-      startTime: data.date ? new Date(data.date).toISOString() : new Date().toISOString(),
-      endTime: data.endDate ? new Date(data.endDate).toISOString() : new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
-      isActive: true,
+      discount_type: "PERCENT",
+      discount_value: typeof data.discountPercent === "string" ? parseInt(data.discountPercent, 10) : (data.discountPercent || 20),
+      min_order_value: 100000,
+      max_discount: 50000,
+      usage_limit: 1000,
+      used_count: 0,
+      start_time: data.date ? new Date(data.date).toISOString() : new Date().toISOString(),
+      end_time: data.endDate ? new Date(data.endDate).toISOString() : new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
+      is_active: true,
     };
     const res = await axiosClient.post("/admin/promotions", payload);
     return adaptPromotion(res.data?.data);
@@ -52,15 +52,15 @@ export const PromotionApis = {
     const payload = {
       code: data.code,
       description: data.title || data.description || `Khuyến mại ${data.code}`,
-      discountType: "PERCENT",
-      discountValue: typeof data.discountPercent === "string" ? parseInt(data.discountPercent, 10) : (data.discountPercent || 20),
-      minOrderValue: 100000,
-      maxDiscount: 50000,
-      usageLimit: 1000,
-      usedCount: data.usedCount || 0,
-      startTime: data.date ? new Date(data.date).toISOString() : new Date().toISOString(),
-      endTime: data.endDate ? new Date(data.endDate).toISOString() : new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
-      isActive: data.isActive !== false,
+      discount_type: "PERCENT",
+      discount_value: typeof data.discountPercent === "string" ? parseInt(data.discountPercent, 10) : (data.discountPercent || 20),
+      min_order_value: 100000,
+      max_discount: 50000,
+      usage_limit: 1000,
+      used_count: data.usedCount || 0,
+      start_time: data.date ? new Date(data.date).toISOString() : new Date().toISOString(),
+      end_time: data.endDate ? new Date(data.endDate).toISOString() : new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
+      is_active: data.isActive !== false,
     };
     const res = await axiosClient.put(`/admin/promotions/${id}`, payload);
     return adaptPromotion(res.data?.data);
