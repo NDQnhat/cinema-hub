@@ -61,6 +61,20 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(ex, HttpStatus.BAD_REQUEST);
     }
 
+    @ExceptionHandler(SoftDeleteBlockedException.class)
+    public ResponseEntity<ErrorResponse> handleSoftDeleteBlockedException(SoftDeleteBlockedException ex) {
+        logger.warn("Soft delete blocked: {}", ex.getMessage());
+        ErrorResponse response = ErrorResponse.builder()
+                .success(false)
+                .message(ex.getMessage())
+                .code("SOFT_DELETE_BLOCKED")
+                .data(ex.getPreview())
+                .errorId(MDC.get("requestId"))
+                .timestamp(LocalDateTime.now())
+                .build();
+        return new ResponseEntity<>(response, HttpStatus.CONFLICT);
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDataIntegrityViolationException(DataIntegrityViolationException ex) {
         logger.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());

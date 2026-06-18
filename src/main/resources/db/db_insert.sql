@@ -46,7 +46,7 @@ INSERT IGNORE INTO role_permissions (role_id, permission_id) VALUES
 (4,1),(4,2);
 -- ============================================================
 -- 4. USERS
--- Mật khẩu tất cả user: 123456
+-- Mật khẩu tất cả user: 12345678
 -- Hash BCrypt ($2a$10$...): $2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti
 -- ============================================================
 INSERT INTO users (id, email, phone, password_hash, full_name, date_of_birth, gender, is_active, created_at) VALUES
@@ -2330,4 +2330,54 @@ JOIN seats s ON s.room_id = sh.room_id;
 INSERT IGNORE INTO promotions (id, code, description, discount_type, discount_value, min_order_value, max_discount, start_time, end_time, is_active) VALUES
 (1, 'WELCOME2026', 'Mừng khách mới', 'FIXED_AMOUNT', 20000, 100000, 20000, NOW(), DATE_ADD(NOW(), INTERVAL 30 DAY), 1),
 (2, 'VNPAY50', 'Giảm qua VNPAY', 'PERCENT', 10, 0, 50000, NOW(), DATE_ADD(NOW(), INTERVAL 15 DAY), 1);
+-- ============================================================
+-- 15. ACTORS
+-- ============================================================
+INSERT IGNORE INTO actors (id, full_name, avatar_url, bio) VALUES
+(1, 'Lý Hải', 'https://example.com/avatars/lyhai.jpg', 'Đạo diễn, diễn viên nổi tiếng Việt Nam với series phim Lật Mặt.'),
+(2, 'Robert Downey Jr.', 'https://example.com/avatars/rdj.jpg', 'Nam diễn viên nổi tiếng người Mỹ, thủ vai Iron Man trong MCU.');
+-- ============================================================
+-- 16. MOVIE_ACTORS
+-- ============================================================
+INSERT IGNORE INTO movie_actors (movie_id, actor_id, character_name) VALUES
+(1, 1, 'Hải (Khách mời)'),
+(2, 2, 'Tony Stark / Iron Man');
+-- ============================================================
+-- 17. BOOKINGS (Vé đã đặt)
+-- ============================================================
+INSERT INTO bookings (id, booking_code, user_id, showtime_id, subtotal_ticket, subtotal_food, discount_amount, final_amount, status, expires_at, created_at) VALUES
+(1, 'BOOK001', 4, 1, 100000, 0, 0, 100000, 'PAID', '2026-05-16 13:55:00', '2026-05-16 13:30:00'),
+(2, 'BOOK002', 5, 1, 100000, 0, 0, 100000, 'PAID', '2026-05-16 13:55:00', '2026-05-16 13:35:00'),
+(3, 'BOOK003', 6, 2, 120000, 0, 0, 120000, 'PAID', '2026-05-16 18:55:00', '2026-05-16 18:20:00'),
+(4, 'BOOK004', 7, 2, 240000, 0, 0, 240000, 'PAID', '2026-05-16 18:55:00', '2026-05-16 18:25:00'),
+(5, 'BOOK005', 8, 3, 100000, 89000, 20000, 169000, 'PAID', '2026-05-17 13:55:00', '2026-05-17 13:15:00');
+-- ============================================================
+-- 18. BOOKING_DETAILS
+-- ============================================================
+INSERT INTO booking_details (id, booking_id, showtime_seat_id, ticket_price, created_at) VALUES
+(1, 1, 1, 100000, '2026-05-16 13:30:00'),
+(2, 2, 2, 100000, '2026-05-16 13:35:00'),
+(3, 3, 151, 120000, '2026-05-16 18:20:00'),
+(4, 4, 152, 120000, '2026-05-16 18:25:00'),
+(5, 4, 153, 120000, '2026-05-16 18:25:00'),
+(6, 5, 301, 100000, '2026-05-17 13:15:00');
+-- ============================================================
+-- 19. TICKETS
+-- ============================================================
+INSERT INTO tickets (id, booking_detail_id, ticket_code, qr_token, status, checked_in, checked_in_at, created_at) VALUES
+(1, 1, 'TICKET001', 'QR001', 'VALID', 0, NULL, '2026-05-16 13:30:00'),
+(2, 2, 'TICKET002', 'QR002', 'VALID', 0, NULL, '2026-05-16 13:35:00'),
+(3, 3, 'TICKET003', 'QR003', 'VALID', 0, NULL, '2026-05-16 18:20:00'),
+(4, 4, 'TICKET004', 'QR004', 'VALID', 0, NULL, '2026-05-16 18:25:00'),
+(5, 5, 'TICKET005', 'QR005', 'VALID', 0, NULL, '2026-05-16 18:25:00'),
+(6, 6, 'TICKET006', 'QR006', 'VALID', 0, NULL, '2026-05-17 13:15:00');
+-- ============================================================
+-- 20. PAYMENTS (Thanh toán)
+-- ============================================================
+INSERT INTO payments (id, booking_id, provider, transaction_code, amount, status, paid_at, raw_response, created_at) VALUES
+(1, 1, 'CASH', 'TXN001', 100000, 'SUCCESS', '2026-05-16 13:32:00', NULL, '2026-05-16 13:32:00'),
+(2, 2, 'MOMO', 'TXN002', 100000, 'SUCCESS', '2026-05-16 13:36:00', NULL, '2026-05-16 13:36:00'),
+(3, 3, 'VNPAY', 'TXN003', 120000, 'SUCCESS', '2026-05-16 18:22:00', NULL, '2026-05-16 18:22:00'),
+(4, 4, 'ZALOPAY', 'TXN004', 240000, 'SUCCESS', '2026-05-16 18:27:00', NULL, '2026-05-16 18:27:00'),
+(5, 5, 'MOMO', 'TXN005', 169000, 'SUCCESS', '2026-05-17 13:17:00', NULL, '2026-05-17 13:17:00');
 SET FOREIGN_KEY_CHECKS = 1;

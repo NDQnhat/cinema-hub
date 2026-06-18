@@ -15,7 +15,9 @@ import java.util.List;
 public class ErrorResponse {
     private boolean success;
     private String message;
+    private String code;
     private List<String> errors;
+    private Object data;
     private String errorId;
     private LocalDateTime timestamp;
 }

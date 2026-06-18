@@ -26,10 +26,15 @@ public class SeatController {
     @GetMapping("/showtime/{showtimeId}")
     public ResponseEntity<ApiResponse<List<ShowtimeSeatResponse>>> getSeatsByShowtime(
             @PathVariable Long showtimeId) {
-        List<ShowtimeSeat> seats = showtimeSeatRepository.findByShowtimeId(showtimeId);
+        List<ShowtimeSeat> seats = showtimeSeatRepository.findByShowtimeIdWithSeatDetails(showtimeId);
         List<ShowtimeSeatResponse> response = seats.stream()
                 .map(s -> new ShowtimeSeatResponse(
                         s.getId(), s.getShowtime().getId(), s.getSeat().getId(),
+                        s.getSeat().getRow(),
+                        s.getSeat().getSeatNumber(),
+                        s.getSeat().getRow() + s.getSeat().getSeatNumber(),
+                        s.getSeat().getSeatType() != null ? s.getSeat().getSeatType().getId() : null,
+                        s.getSeat().getSeatType() != null ? s.getSeat().getSeatType().getName() : null,
                         s.getStatus(), s.getPrice(), null))
                 .collect(Collectors.toList());
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));

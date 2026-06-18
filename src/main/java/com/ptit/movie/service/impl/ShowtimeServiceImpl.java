@@ -43,10 +43,11 @@ public class ShowtimeServiceImpl implements ShowtimeService {
     private final PriceConfigService priceConfigService;
 
     @Override
+    @Transactional(readOnly = true)
     public List<Object> getShowtimesByMovieAndDate(Long movieId, LocalDate date) {
         LocalDateTime start = date.atStartOfDay();
         LocalDateTime end = date.plusDays(1).atStartOfDay();
-        return showtimeRepository.findByMovieIdAndStartTimeBetweenOrderByStartTimeAsc(movieId, start, end)
+        return showtimeRepository.findByMovieIdAndStartTimeBetweenWithRoomAndCinema(movieId, start, end)
                 .stream()
                 .map(this::mapToResponse)
                 .map(response -> (Object) response)
@@ -54,10 +55,11 @@ public class ShowtimeServiceImpl implements ShowtimeService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<Object> getShowtimesByCinemaAndDate(Long cinemaId, LocalDate date) {
         LocalDateTime start = date.atStartOfDay();
         LocalDateTime end = date.plusDays(1).atStartOfDay();
-        return showtimeRepository.findByRoomCinemaIdAndStartTimeBetweenOrderByStartTimeAsc(cinemaId, start, end)
+        return showtimeRepository.findByRoomCinemaIdAndStartTimeBetweenWithRoomAndCinema(cinemaId, start, end)
                 .stream()
                 .map(this::mapToResponse)
                 .map(response -> (Object) response)
@@ -70,7 +72,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
     public ShowtimeResponse createShowtime(ShowtimeCreateRequest request) {
         Movie movie = movieRepository.findById(request.movieId())
                 .orElseThrow(() -> new ResourceNotFoundException("Movie not found: " + request.movieId()));
-        Room room = roomRepository.findById(request.roomId())
+        Room room = roomRepository.findByIdAndIsDeletedFalse(request.roomId())
                 .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + request.roomId()));
 
         LocalDateTime startTime = request.startTime();
@@ -99,7 +101,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
 
         Showtime savedShowtime = showtimeRepository.save(showtime);
 
-        List<Seat> seats = seatRepository.findByRoomId(room.getId());
+        List<Seat> seats = seatRepository.findByRoomIdAndIsDeletedFalse(room.getId());
         for (Seat seat : seats) {
             BigDecimal price = priceConfigService.calculateSeatPrice(savedShowtime, seat);
             ShowtimeSeat showtimeSeat = ShowtimeSeat.builder()
@@ -141,7 +143,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         }
 
         if (request.roomId() != null) {
-            Room room = roomRepository.findById(request.roomId())
+            Room room = roomRepository.findByIdAndIsDeletedFalse(request.roomId())
                     .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + request.roomId()));
             showtime.setRoom(room);
         }
@@ -189,11 +191,16 @@ public class ShowtimeServiceImpl implements ShowtimeService {
     }
 
     private ShowtimeResponse mapToResponse(Showtime showtime) {
+        Room room = showtime.getRoom();
         return new ShowtimeResponse(
                 showtime.getId(),
                 showtime.getMovie() != null ? showtime.getMovie().getId() : null,
-                showtime.getRoom() != null ? showtime.getRoom().getId() : null,
-                showtime.getRoom() != null ? showtime.getRoom().getId() : null,
+                room != null ? room.getId() : null,
+                room != null ? room.getId() : null,
+                room != null ? room.getName() : null,
+                room != null && room.getCinema() != null ? room.getCinema().getId() : null,
+                room != null && room.getCinema() != null ? room.getCinema().getName() : null,
+                room != null && room.getCinema() != null ? room.getCinema().getAddress() : null,
                 showtime.getStartTime(),
                 showtime.getEndTime(),
                 showtime.getBasePrice(),

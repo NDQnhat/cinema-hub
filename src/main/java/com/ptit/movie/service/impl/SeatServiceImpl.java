@@ -70,13 +70,16 @@ public class SeatServiceImpl implements SeatService {
     @Override
     @Transactional(readOnly = true)
     public List<SeatResponse> getAllSeats() {
-        return seatRepository.findAll().stream().map(this::mapToResponse).toList();
+        return seatRepository.findAll().stream()
+                .filter(seat -> !Boolean.TRUE.equals(seat.getIsDeleted()))
+                .map(this::mapToResponse)
+                .toList();
     }
 
     @Override
     @Transactional(readOnly = true)
     public SeatResponse getSeatById(Long id) {
-        Seat seat = seatRepository.findById(id)
+        Seat seat = seatRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Seat not found: " + id));
         return mapToResponse(seat);
     }
@@ -84,7 +87,7 @@ public class SeatServiceImpl implements SeatService {
     @Override
     @Transactional(readOnly = true)
     public List<SeatResponse> getSeatsByRoomId(Long roomId) {
-        return seatRepository.findByRoomIdOrderByRowAscSeatNumberAsc(roomId).stream().map(this::mapToResponse).toList();
+        return seatRepository.findByRoomIdAndIsDeletedFalseOrderByRowAscSeatNumberAsc(roomId).stream().map(this::mapToResponse).toList();
     }
 
     @Override
@@ -98,7 +101,7 @@ public class SeatServiceImpl implements SeatService {
     @Override
     @Transactional
     public SeatResponse updateSeat(Long id, SeatRequest request) {
-        Seat seat = seatRepository.findById(id)
+        Seat seat = seatRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Seat not found: " + id));
         applyRequest(seat, request);
         return mapToResponse(seatRepository.save(seat));
@@ -107,14 +110,14 @@ public class SeatServiceImpl implements SeatService {
     @Override
     @Transactional
     public void deleteSeat(Long id) {
-        Seat seat = seatRepository.findById(id)
+        Seat seat = seatRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Seat not found: " + id));
-        seatRepository.delete(seat);
+        seatRepository.softDeleteById(id, LocalDateTime.now());
     }
 
     private void applyRequest(Seat seat, SeatRequest request) {
         if (request.roomId() != null) {
-            Room room = roomRepository.findById(request.roomId())
+            Room room = roomRepository.findByIdAndIsDeletedFalse(request.roomId())
                     .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + request.roomId()));
             seat.setRoom(room);
         }

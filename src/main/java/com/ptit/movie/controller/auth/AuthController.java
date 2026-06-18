@@ -30,6 +30,13 @@ public class AuthController {
                 .body(ApiResponse.success(null, "User registered successfully"));
     }
 
+    @PostMapping("/register-staff")
+    public ResponseEntity<ApiResponse<Void>> registerStaff(@Valid @RequestBody RegisterRequest request) {
+        authService.registerStaff(request);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(null, "Staff registered successfully"));
+    }
+
     // Đăng nhập hệ thống, trả về cặp JWT access/refresh token
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {

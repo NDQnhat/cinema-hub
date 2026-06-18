@@ -2,22 +2,25 @@ package com.ptit.movie.service.impl;
 
 import com.ptit.movie.dto.request.CinemaRequest;
 import com.ptit.movie.dto.response.CinemaResponse;
+import com.ptit.movie.dto.response.SoftDeletePreviewResponse;
 import com.ptit.movie.entity.Cinema;
 import com.ptit.movie.entity.Room;
 import com.ptit.movie.entity.enums.ShowtimeStatus;
-import com.ptit.movie.exception.BusinessException;
+import com.ptit.movie.entity.enums.TicketStatus;
 import com.ptit.movie.exception.ResourceNotFoundException;
-import com.ptit.movie.repository.BookingRepository;
+import com.ptit.movie.exception.SoftDeleteBlockedException;
 import com.ptit.movie.repository.CinemaRepository;
 import com.ptit.movie.repository.RoomRepository;
 import com.ptit.movie.repository.SeatRepository;
 import com.ptit.movie.repository.ShowtimeRepository;
 import com.ptit.movie.repository.ShowtimeSeatRepository;
+import com.ptit.movie.repository.TicketRepository;
 import com.ptit.movie.service.CinemaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -31,12 +34,12 @@ public class CinemaServiceImpl implements CinemaService {
     private final ShowtimeRepository showtimeRepository;
     private final ShowtimeSeatRepository showtimeSeatRepository;
     private final SeatRepository seatRepository;
-    private final BookingRepository bookingRepository;
+    private final TicketRepository ticketRepository;
 
     // Lấy danh sách tất cả rạp đang hoạt động
     @Override
     public List<CinemaResponse> getAllCinemas() {
-        return cinemaRepository.findAll().stream()
+        return cinemaRepository.findByIsDeletedFalse().stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
@@ -44,7 +47,7 @@ public class CinemaServiceImpl implements CinemaService {
     // Lấy chi tiết rạp theo ID
     @Override
     public CinemaResponse getCinemaById(Long id) {
-        Cinema cinema = cinemaRepository.findById(id)
+        Cinema cinema = cinemaRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Cinema not found: " + id));
         return mapToResponse(cinema);
     }
@@ -52,7 +55,7 @@ public class CinemaServiceImpl implements CinemaService {
     // Tìm rạp theo thành phố
     @Override
     public List<CinemaResponse> getCinemasByCity(String city) {
-        return cinemaRepository.findByCityIgnoreCaseAndIsActiveTrue(city).stream()
+        return cinemaRepository.findByCityIgnoreCaseAndIsActiveTrueAndIsDeletedFalse(city).stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
@@ -82,33 +85,34 @@ public class CinemaServiceImpl implements CinemaService {
     @Override
     @Transactional
     public CinemaResponse updateCinema(Long id, CinemaRequest request) {
-        Cinema cinema = cinemaRepository.findById(id)
+        Cinema cinema = cinemaRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Cinema not found: " + id));
         applyRequest(cinema, request);
         return mapToResponse(cinemaRepository.save(cinema));
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public SoftDeletePreviewResponse previewDeleteCinema(Long id) {
+        Cinema cinema = cinemaRepository.findByIdAndIsDeletedFalse(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Cinema not found: " + id));
+        return buildDeletePreview(cinema);
+    }
+
+    @Override
     @Transactional
     public void deleteCinema(Long id) {
-        Cinema cinema = cinemaRepository.findById(id)
+        Cinema cinema = cinemaRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Cinema not found: " + id));
-        if (showtimeRepository.existsByRoomCinemaIdAndStatusIn(id, List.of(ShowtimeStatus.SCHEDULED, ShowtimeStatus.ONGOING))) {
-            throw new BusinessException("Cannot delete cinema with active showtimes. Cancel them first.");
+        SoftDeletePreviewResponse preview = buildDeletePreview(cinema);
+        if (preview.blocked()) {
+            throw new SoftDeleteBlockedException("Cannot delete cinema because it still has active showtimes or sold tickets.", preview);
         }
-        for (Room room : roomRepository.findByCinemaId(id)) {
-            for (var showtime : showtimeRepository.findByRoomId(room.getId())) {
-                if (bookingRepository.existsByShowtimeId(showtime.getId())) {
-                    throw new BusinessException("Cannot delete cinema with showtimes that already have bookings.");
-                }
-                showtimeSeatRepository.deleteByShowtimeId(showtime.getId());
-                showtimeRepository.delete(showtime);
-            }
-        }
-        showtimeSeatRepository.deleteBySeatRoomCinemaId(id);
-        seatRepository.deleteByRoomCinemaId(id);
-        roomRepository.deleteByCinemaId(id);
-        cinemaRepository.delete(cinema);
+
+        LocalDateTime deletedAt = LocalDateTime.now();
+        seatRepository.softDeleteByRoomCinemaId(id, deletedAt);
+        roomRepository.softDeleteByCinemaId(id, deletedAt);
+        cinemaRepository.softDeleteById(id, deletedAt);
     }
 
     private CinemaResponse mapToResponse(Cinema cinema) {
@@ -122,7 +126,51 @@ public class CinemaServiceImpl implements CinemaService {
                 cinema.getLatitude(),
                 cinema.getLongitude(),
                 cinema.getIsActive(),
-                cinema.getRooms() != null ? cinema.getRooms().size() : 0
+                Math.toIntExact(roomRepository.countByCinemaIdAndIsDeletedFalse(cinema.getId()))
+        );
+    }
+
+    private SoftDeletePreviewResponse buildDeletePreview(Cinema cinema) {
+        var blockingStatuses = List.of(ShowtimeStatus.SCHEDULED, ShowtimeStatus.ONGOING);
+        var ticketStatuses = List.of(TicketStatus.VALID, TicketStatus.USED, TicketStatus.EXPIRED);
+        var showtimes = showtimeRepository
+                .findDeleteBlockingShowtimesByCinemaId(cinema.getId(), blockingStatuses, LocalDateTime.now())
+                .stream()
+                .map(showtime -> new SoftDeletePreviewResponse.ShowtimeDeleteConstraint(
+                        showtime.getId(),
+                        showtime.getRoom().getId(),
+                        showtime.getRoom().getName(),
+                        showtime.getMovie().getTitle(),
+                        showtime.getStartTime(),
+                        showtime.getStatus().name()
+                ))
+                .toList();
+        var tickets = ticketRepository
+                .findDeleteBlockingTicketsByCinemaId(cinema.getId(), ticketStatuses)
+                .stream()
+                .map(ticket -> {
+                    var showtime = ticket.getBookingDetail().getShowtimeSeat().getShowtime();
+                    var room = showtime.getRoom();
+                    return new SoftDeletePreviewResponse.TicketDeleteConstraint(
+                            ticket.getId(),
+                            ticket.getTicketCode(),
+                            showtime.getId(),
+                            room.getId(),
+                            room.getName(),
+                            showtime.getMovie().getTitle(),
+                            showtime.getStartTime(),
+                            ticket.getStatus().name()
+                    );
+                })
+                .toList();
+        return new SoftDeletePreviewResponse(
+                "CINEMA",
+                cinema.getId(),
+                cinema.getName(),
+                roomRepository.countByCinemaIdAndIsDeletedFalse(cinema.getId()),
+                seatRepository.countByRoomCinemaIdAndIsDeletedFalse(cinema.getId()),
+                showtimes,
+                tickets
         );
     }
 

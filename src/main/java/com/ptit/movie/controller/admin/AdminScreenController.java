@@ -3,6 +3,7 @@ package com.ptit.movie.controller.admin;
 import com.ptit.movie.dto.request.RoomRequest;
 import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.RoomResponse;
+import com.ptit.movie.dto.response.SoftDeletePreviewResponse;
 import com.ptit.movie.service.RoomService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -44,6 +45,11 @@ public class AdminScreenController extends BaseAdminController {
             @Valid @RequestBody RoomRequest request) {
         RoomResponse response = roomService.updateRoom(id, request);
         return ResponseEntity.ok(ApiResponse.success(response, "Updated successfully"));
+    }
+
+    @GetMapping("/screens/{id}/delete-preview")
+    public ResponseEntity<ApiResponse<SoftDeletePreviewResponse>> previewDeleteScreen(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(roomService.previewDeleteRoom(id), "Delete preview"));
     }
 
     @DeleteMapping("/screens/{id}")

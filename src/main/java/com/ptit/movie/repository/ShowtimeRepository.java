@@ -32,9 +32,59 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, Long> {
 
     List<Showtime> findByRoomCinemaId(Long cinemaId);
 
-    List<Showtime> findByMovieIdAndStartTimeBetweenOrderByStartTimeAsc(
-            Long movieId, LocalDateTime startTime, LocalDateTime endTime);
+    @Query("""
+            SELECT s FROM Showtime s
+            JOIN FETCH s.room room
+            JOIN FETCH s.movie movie
+            WHERE room.id = :roomId
+            AND s.status IN :statuses
+            AND s.startTime >= :now
+            ORDER BY s.startTime ASC
+            """)
+    List<Showtime> findDeleteBlockingShowtimesByRoomId(
+            @Param("roomId") Long roomId,
+            @Param("statuses") Collection<ShowtimeStatus> statuses,
+            @Param("now") LocalDateTime now);
 
-    List<Showtime> findByRoomCinemaIdAndStartTimeBetweenOrderByStartTimeAsc(
-            Long cinemaId, LocalDateTime startTime, LocalDateTime endTime);
+    @Query("""
+            SELECT s FROM Showtime s
+            JOIN FETCH s.room room
+            JOIN FETCH s.movie movie
+            WHERE room.cinema.id = :cinemaId
+            AND s.status IN :statuses
+            AND s.startTime >= :now
+            ORDER BY s.startTime ASC
+            """)
+    List<Showtime> findDeleteBlockingShowtimesByCinemaId(
+            @Param("cinemaId") Long cinemaId,
+            @Param("statuses") Collection<ShowtimeStatus> statuses,
+            @Param("now") LocalDateTime now);
+
+    @Query("""
+            SELECT s FROM Showtime s
+            JOIN FETCH s.room room
+            JOIN FETCH room.cinema
+            WHERE s.movie.id = :movieId
+            AND s.startTime >= :startTime
+            AND s.startTime < :endTime
+            ORDER BY s.startTime ASC
+            """)
+    List<Showtime> findByMovieIdAndStartTimeBetweenWithRoomAndCinema(
+            @Param("movieId") Long movieId,
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime);
+
+    @Query("""
+            SELECT s FROM Showtime s
+            JOIN FETCH s.room room
+            JOIN FETCH room.cinema cinema
+            WHERE cinema.id = :cinemaId
+            AND s.startTime >= :startTime
+            AND s.startTime < :endTime
+            ORDER BY s.startTime ASC
+            """)
+    List<Showtime> findByRoomCinemaIdAndStartTimeBetweenWithRoomAndCinema(
+            @Param("cinemaId") Long cinemaId,
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime);
 }

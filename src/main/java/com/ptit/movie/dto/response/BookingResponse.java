@@ -15,7 +15,17 @@ public record BookingResponse(
         BigDecimal finalAmount,
         BookingStatus status,
         LocalDateTime expiresAt,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        String movieTitle,
+        String seatCodes,
+        Integer totalSeats,
+        String userFullName,
+        String userEmail,
+        Long cinemaId,
+        String cinemaName,
+        Long roomId,
+        String roomName,
+        LocalDateTime showtimeStartTime
 ) {
 }
 

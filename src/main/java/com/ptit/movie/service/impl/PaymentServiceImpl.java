@@ -263,11 +263,13 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     private PaymentResponse mapToResponse(Payment payment) {
+        var user = payment.getBooking() != null ? payment.getBooking().getUser() : null;
         return new PaymentResponse(
                 payment.getId(),
                 payment.getBooking() != null ? payment.getBooking().getId() : null,
                 payment.getBooking() != null ? payment.getBooking().getBookingCode() : null,
-                payment.getBooking() != null && payment.getBooking().getUser() != null ? payment.getBooking().getUser().getEmail() : null,
+                user != null ? user.getFullName() : null,
+                user != null ? user.getEmail() : null,
                 payment.getProvider(),
                 payment.getTransactionCode(),
                 payment.getAmount(),

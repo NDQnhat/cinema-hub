@@ -2,22 +2,25 @@ package com.ptit.movie.service.impl;
 
 import com.ptit.movie.dto.request.RoomRequest;
 import com.ptit.movie.dto.response.RoomResponse;
+import com.ptit.movie.dto.response.SoftDeletePreviewResponse;
 import com.ptit.movie.entity.Cinema;
 import com.ptit.movie.entity.Room;
 import com.ptit.movie.entity.enums.ShowtimeStatus;
-import com.ptit.movie.exception.BusinessException;
+import com.ptit.movie.entity.enums.TicketStatus;
 import com.ptit.movie.exception.ResourceNotFoundException;
-import com.ptit.movie.repository.BookingRepository;
+import com.ptit.movie.exception.SoftDeleteBlockedException;
 import com.ptit.movie.repository.CinemaRepository;
 import com.ptit.movie.repository.RoomRepository;
 import com.ptit.movie.repository.SeatRepository;
 import com.ptit.movie.repository.ShowtimeRepository;
 import com.ptit.movie.repository.ShowtimeSeatRepository;
+import com.ptit.movie.repository.TicketRepository;
 import com.ptit.movie.service.RoomService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -29,18 +32,18 @@ public class RoomServiceImpl implements RoomService {
     private final ShowtimeRepository showtimeRepository;
     private final ShowtimeSeatRepository showtimeSeatRepository;
     private final SeatRepository seatRepository;
-    private final BookingRepository bookingRepository;
+    private final TicketRepository ticketRepository;
 
     @Override
     @Transactional(readOnly = true)
     public List<RoomResponse> getAllRooms() {
-        return roomRepository.findAll().stream().map(this::mapToResponse).toList();
+        return roomRepository.findByIsDeletedFalse().stream().map(this::mapToResponse).toList();
     }
 
     @Override
     @Transactional(readOnly = true)
     public RoomResponse getRoomById(Long id) {
-        Room room = roomRepository.findById(id)
+        Room room = roomRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + id));
         return mapToResponse(room);
     }
@@ -56,35 +59,38 @@ public class RoomServiceImpl implements RoomService {
     @Override
     @Transactional
     public RoomResponse updateRoom(Long id, RoomRequest request) {
-        Room room = roomRepository.findById(id)
+        Room room = roomRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + id));
         applyRequest(room, request);
         return mapToResponse(roomRepository.save(room));
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public SoftDeletePreviewResponse previewDeleteRoom(Long id) {
+        Room room = roomRepository.findByIdAndIsDeletedFalse(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + id));
+        return buildDeletePreview(room);
+    }
+
+    @Override
     @Transactional
     public void deleteRoom(Long id) {
-        Room room = roomRepository.findById(id)
+        Room room = roomRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + id));
-        if (showtimeRepository.existsByRoomIdAndStatusIn(id, List.of(ShowtimeStatus.SCHEDULED, ShowtimeStatus.ONGOING))) {
-            throw new BusinessException("Cannot delete screen with active showtimes. Cancel them first.");
+        SoftDeletePreviewResponse preview = buildDeletePreview(room);
+        if (preview.blocked()) {
+            throw new SoftDeleteBlockedException("Cannot delete room because it still has active showtimes or sold tickets.", preview);
         }
-        for (var showtime : showtimeRepository.findByRoomId(id)) {
-            if (bookingRepository.existsByShowtimeId(showtime.getId())) {
-                throw new BusinessException("Cannot delete screen with showtimes that already have bookings.");
-            }
-            showtimeSeatRepository.deleteByShowtimeId(showtime.getId());
-            showtimeRepository.delete(showtime);
-        }
-        showtimeSeatRepository.deleteBySeatRoomId(id);
-        seatRepository.deleteByRoomId(id);
-        roomRepository.delete(room);
+
+        LocalDateTime deletedAt = LocalDateTime.now();
+        seatRepository.softDeleteByRoomId(id, deletedAt);
+        roomRepository.softDeleteById(id, deletedAt);
     }
 
     private void applyRequest(Room room, RoomRequest request) {
         if (request.cinemaId() != null) {
-            Cinema cinema = cinemaRepository.findById(request.cinemaId())
+            Cinema cinema = cinemaRepository.findByIdAndIsDeletedFalse(request.cinemaId())
                     .orElseThrow(() -> new ResourceNotFoundException("Cinema not found: " + request.cinemaId()));
             room.setCinema(cinema);
         }
@@ -110,6 +116,49 @@ public class RoomServiceImpl implements RoomService {
                 room.getRoomType(),
                 room.getCapacity(),
                 room.getIsActive()
+        );
+    }
+
+    private SoftDeletePreviewResponse buildDeletePreview(Room room) {
+        var blockingStatuses = List.of(ShowtimeStatus.SCHEDULED, ShowtimeStatus.ONGOING);
+        var ticketStatuses = List.of(TicketStatus.VALID, TicketStatus.USED, TicketStatus.EXPIRED);
+        var showtimes = showtimeRepository
+                .findDeleteBlockingShowtimesByRoomId(room.getId(), blockingStatuses, LocalDateTime.now())
+                .stream()
+                .map(showtime -> new SoftDeletePreviewResponse.ShowtimeDeleteConstraint(
+                        showtime.getId(),
+                        room.getId(),
+                        room.getName(),
+                        showtime.getMovie().getTitle(),
+                        showtime.getStartTime(),
+                        showtime.getStatus().name()
+                ))
+                .toList();
+        var tickets = ticketRepository
+                .findDeleteBlockingTicketsByRoomId(room.getId(), ticketStatuses)
+                .stream()
+                .map(ticket -> {
+                    var showtime = ticket.getBookingDetail().getShowtimeSeat().getShowtime();
+                    return new SoftDeletePreviewResponse.TicketDeleteConstraint(
+                            ticket.getId(),
+                            ticket.getTicketCode(),
+                            showtime.getId(),
+                            room.getId(),
+                            room.getName(),
+                            showtime.getMovie().getTitle(),
+                            showtime.getStartTime(),
+                            ticket.getStatus().name()
+                    );
+                })
+                .toList();
+        return new SoftDeletePreviewResponse(
+                "ROOM",
+                room.getId(),
+                room.getName(),
+                1,
+                seatRepository.countByRoomIdAndIsDeletedFalse(room.getId()),
+                showtimes,
+                tickets
         );
     }
 }

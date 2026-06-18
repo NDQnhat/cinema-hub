@@ -20,7 +20,8 @@ import jakarta.persistence.OneToMany;
 
 @Entity
 @Table(name = "cinemas", indexes = {
-    @jakarta.persistence.Index(name = "idx_cinema_city", columnList = "city")
+    @jakarta.persistence.Index(name = "idx_cinema_city", columnList = "city"),
+    @jakarta.persistence.Index(name = "idx_cinema_deleted_active", columnList = "is_deleted, is_active")
 })
 @Getter
 @Setter
@@ -56,6 +57,13 @@ public class Cinema {
 
     @Column(name = "is_active")
     private Boolean isActive;
+
+    @Column(name = "is_deleted", nullable = false)
+    @Builder.Default
+    private Boolean isDeleted = false;
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
 
     @OneToMany(mappedBy = "cinema", cascade = jakarta.persistence.CascadeType.PERSIST, fetch = jakarta.persistence.FetchType.LAZY)
     @lombok.Builder.Default

@@ -7,6 +7,7 @@ import com.ptit.movie.dto.response.LoginResponse;
 
 public interface AuthService {
     void register(RegisterRequest request);
+    void registerStaff(RegisterRequest request);
     LoginResponse login(LoginRequest request);
     LoginResponse refreshToken(RefreshTokenRequest request);
     void logout(RefreshTokenRequest request);

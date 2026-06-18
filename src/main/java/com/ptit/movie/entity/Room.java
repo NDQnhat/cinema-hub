@@ -8,7 +8,8 @@ import java.util.Set;
 
 @Entity
 @Table(name = "rooms", indexes = {
-    @Index(name = "idx_room_cinema_id", columnList = "cinema_id")
+    @Index(name = "idx_room_cinema_id", columnList = "cinema_id"),
+    @Index(name = "idx_room_deleted_cinema", columnList = "is_deleted, cinema_id")
 })
 @Getter
 @Setter
@@ -35,6 +36,13 @@ public class Room {
 
     @Column(name = "is_active")
     private Boolean isActive;
+
+    @Column(name = "is_deleted", nullable = false)
+    @Builder.Default
+    private Boolean isDeleted = false;
+
+    @Column(name = "deleted_at")
+    private java.time.LocalDateTime deletedAt;
 
     @OneToMany(mappedBy = "room", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @Builder.Default

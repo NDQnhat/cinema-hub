@@ -238,6 +238,22 @@ public class BookingServiceImpl implements BookingService {
     }
 
     private BookingResponse mapToResponse(Booking booking) {
+        Showtime showtime = booking.getShowtime();
+        var room = showtime != null ? showtime.getRoom() : null;
+        var cinema = room != null ? room.getCinema() : null;
+        var user = booking.getUser();
+        String movieTitle = showtime != null && showtime.getMovie() != null
+                ? showtime.getMovie().getTitle() : "N/A";
+        
+        List<BookingDetail> details = bookingDetailRepository.findByBookingId(booking.getId());
+        String seatCodes = details.stream()
+                .map(d -> d.getShowtimeSeat() != null && d.getShowtimeSeat().getSeat() != null 
+                        ? d.getShowtimeSeat().getSeat().getRow() + d.getShowtimeSeat().getSeat().getSeatNumber() : "")
+                .filter(c -> !c.isEmpty())
+                .collect(Collectors.joining(", "));
+        
+        int totalSeats = details.size();
+
         return new BookingResponse(
                 booking.getId(),
                 booking.getBookingCode(),
@@ -249,7 +265,17 @@ public class BookingServiceImpl implements BookingService {
                 booking.getFinalAmount(),
                 booking.getStatus(),
                 booking.getExpiresAt(),
-                booking.getCreatedAt()
+                booking.getCreatedAt(),
+                movieTitle,
+                seatCodes,
+                totalSeats,
+                user != null ? user.getFullName() : null,
+                user != null ? user.getEmail() : null,
+                cinema != null ? cinema.getId() : null,
+                cinema != null ? cinema.getName() : null,
+                room != null ? room.getId() : null,
+                room != null ? room.getName() : null,
+                showtime != null ? showtime.getStartTime() : null
         );
     }
 }

@@ -3,6 +3,7 @@ package com.ptit.movie.controller.admin;
 import com.ptit.movie.dto.request.CinemaRequest;
 import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.CinemaResponse;
+import com.ptit.movie.dto.response.SoftDeletePreviewResponse;
 import com.ptit.movie.service.CinemaService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -44,6 +45,11 @@ public class AdminTheaterController extends BaseAdminController {
             @Valid @RequestBody CinemaRequest request) {
         CinemaResponse response = cinemaService.updateCinema(id, request);
         return ResponseEntity.ok(ApiResponse.success(response, "Updated successfully"));
+    }
+
+    @GetMapping("/theaters/{id}/delete-preview")
+    public ResponseEntity<ApiResponse<SoftDeletePreviewResponse>> previewDeleteTheater(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(cinemaService.previewDeleteCinema(id), "Delete preview"));
     }
 
     @DeleteMapping("/theaters/{id}")

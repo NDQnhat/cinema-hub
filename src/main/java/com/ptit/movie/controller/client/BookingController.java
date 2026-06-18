@@ -74,18 +74,6 @@ public class BookingController {
     }
 
     private BookingResponse mapToResponse(Booking booking) {
-        return new BookingResponse(
-                booking.getId(),
-                booking.getBookingCode(),
-                booking.getUser().getId(),
-                booking.getShowtime().getId(),
-                booking.getSubtotalTicket(),
-                booking.getSubtotalFood(),
-                booking.getDiscountAmount(),
-                booking.getFinalAmount(),
-                booking.getStatus(),
-                booking.getExpiresAt(),
-                booking.getCreatedAt()
-        );
+        return bookingService.getBookingById(booking.getId());
     }
 }

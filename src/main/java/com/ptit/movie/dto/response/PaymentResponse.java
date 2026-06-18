@@ -9,6 +9,7 @@ public record PaymentResponse(
         Long id,
         Long bookingId,
         String bookingCode,
+        String userFullName,
         String userEmail,
         PaymentProvider provider,
         String transactionCode,

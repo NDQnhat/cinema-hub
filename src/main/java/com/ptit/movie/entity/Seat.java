@@ -8,8 +8,10 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -21,6 +23,9 @@ import lombok.Setter;
         name = "seats",
         uniqueConstraints = {
                 @UniqueConstraint(name = "uq_room_seat", columnNames = {"room_id", "seat_row", "seat_number"})
+        },
+        indexes = {
+                @Index(name = "idx_seat_deleted_room", columnList = "is_deleted, room_id")
         }
 )
 @Getter
@@ -50,5 +55,12 @@ public class Seat {
 
     @Column(name = "is_active")
     private Boolean isActive;
+
+    @Column(name = "is_deleted", nullable = false)
+    @Builder.Default
+    private Boolean isDeleted = false;
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
 }
 

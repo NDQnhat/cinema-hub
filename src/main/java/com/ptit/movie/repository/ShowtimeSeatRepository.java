@@ -21,6 +21,16 @@ public interface ShowtimeSeatRepository extends JpaRepository<ShowtimeSeat, Long
 
     List<ShowtimeSeat> findByStatusAndHeldUntilBefore(ShowtimeSeatStatus status, LocalDateTime heldUntil);
 
+    @Query("""
+            SELECT ss FROM ShowtimeSeat ss
+            JOIN FETCH ss.seat seat
+            LEFT JOIN FETCH seat.seatType
+            LEFT JOIN FETCH seat.room
+            WHERE ss.showtime.id = :showtimeId
+            ORDER BY seat.row ASC, seat.seatNumber ASC
+            """)
+    List<ShowtimeSeat> findByShowtimeIdWithSeatDetails(@Param("showtimeId") Long showtimeId);
+
     List<ShowtimeSeat> findByShowtimeId(Long showtimeId);
 
     List<ShowtimeSeat> findBySeatRoomId(Long roomId);

@@ -41,25 +41,29 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public void register(RegisterRequest request) {
+        registerWithRole(request, "ROLE_USER", "Default role not found: ROLE_USER");
+    }
+
+    @Override
+    @Transactional
+    public void registerStaff(RegisterRequest request) {
+        registerWithRole(request, "ROLE_STAFF", "Staff role not found: ROLE_STAFF");
+    }
+
+    private void registerWithRole(RegisterRequest request, String roleSlug, String roleMissingMessage) {
         if (userRepository.existsByEmail(request.email())) {
             throw new RuntimeException("Email is already taken");
         }
 
-//        Role userRole = roleRepository.findByName("Customer")
-//                .orElseGet(() -> roleRepository.save(Role.builder()
-//                        .name("Customer")
-//                        .slug("ROLE_USER")
-//                        .build()));
-
-        Role userRole = roleRepository.findBySlug("ROLE_USER")
-                .orElseThrow(() -> new ResourceNotFoundException("Default role not found: ROLE_USER"));
+        Role role = roleRepository.findBySlug(roleSlug)
+                .orElseThrow(() -> new ResourceNotFoundException(roleMissingMessage));
 
         User user = User.builder()
                 .fullName(request.fullName())
                 .email(request.email())
                 .phone(request.phone())
                 .passwordHash(passwordEncoder.encode(request.password()))
-                .roles(Collections.singleton(userRole))
+                .roles(Collections.singleton(role))
                 .isActive(true)
                 .build();
 
