@@ -34,7 +34,14 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
     int softDeleteByRoomId(@Param("roomId") Long roomId, @Param("deletedAt") java.time.LocalDateTime deletedAt);
 
     @Modifying
-    @Query("UPDATE Seat s SET s.isDeleted = true, s.deletedAt = :deletedAt, s.isActive = false WHERE s.room.cinema.id = :cinemaId")
+    @Query(value = """
+            UPDATE seats s
+            JOIN rooms r ON r.id = s.room_id
+            SET s.is_deleted = true,
+                s.deleted_at = :deletedAt,
+                s.is_active = false
+            WHERE r.cinema_id = :cinemaId
+            """, nativeQuery = true)
     int softDeleteByRoomCinemaId(@Param("cinemaId") Long cinemaId, @Param("deletedAt") java.time.LocalDateTime deletedAt);
 }
 

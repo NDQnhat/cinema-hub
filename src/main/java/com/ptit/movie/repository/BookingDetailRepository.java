@@ -12,15 +12,14 @@ import java.util.List;
 public interface BookingDetailRepository extends JpaRepository<BookingDetail, Long> {
     List<BookingDetail> findByBookingId(Long bookingId);
 
-    @Query(value = "SELECT m.id, m.title, COUNT(bd.id) AS ticket_count, COALESCE(SUM(bd.ticket_price), 0) AS revenue " +
-            "FROM booking_details bd " +
-            "JOIN bookings b ON b.id = bd.booking_id " +
-            "JOIN showtime_seats ss ON ss.id = bd.showtime_seat_id " +
-            "JOIN showtimes s ON s.id = ss.showtime_id " +
+    @Query(value = "SELECT m.id, m.title, COALESCE(SUM(tc.ticket_count), 0) AS ticket_count, COALESCE(SUM(pt.revenue), 0) AS revenue " +
+            "FROM bookings b " +
+            "JOIN (SELECT booking_id, SUM(amount) AS revenue FROM payments WHERE status = 'SUCCESS' GROUP BY booking_id) pt ON pt.booking_id = b.id " +
+            "LEFT JOIN (SELECT booking_id, COUNT(*) AS ticket_count FROM booking_details GROUP BY booking_id) tc ON tc.booking_id = b.id " +
+            "JOIN showtimes s ON s.id = b.showtime_id " +
             "JOIN movies m ON m.id = s.movie_id " +
-            "WHERE b.status IN ('PAID', 'CONFIRMED') " +
             "GROUP BY m.id, m.title " +
-            "ORDER BY ticket_count DESC LIMIT :limit", nativeQuery = true)
+            "ORDER BY ticket_count DESC, revenue DESC LIMIT :limit", nativeQuery = true)
     List<Object[]> findTopMoviesByTicketCount(@Param("limit") int limit);
 
     @Query(value = "SELECT m.id, m.title, COUNT(b.id) AS ticket_count, COALESCE(SUM(b.final_amount), 0) AS revenue " +
