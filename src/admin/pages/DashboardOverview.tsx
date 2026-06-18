@@ -18,10 +18,11 @@ const DashboardOverview = () => {
 
   useEffect(() => {
     const load = async () => {
-      const [moviesResult, usersResult, bookingsResult, revenueResult, topMoviesResult] = await Promise.allSettled([
+      const [moviesResult, usersResult, bookingsResult, paymentsResult, revenueResult, topMoviesResult] = await Promise.allSettled([
         AdminApis.movies.getAll(1),
         AdminApis.user.getAll(),
         AdminApis.bookings.getAll(),
+        AdminApis.payments.getAll(),
         AdminApis.dashboard.getRevenueLast7Days(),
         AdminApis.dashboard.getTopMovies(5),
       ]);
@@ -29,6 +30,7 @@ const DashboardOverview = () => {
       const moviesRes = moviesResult.status === 'fulfilled' ? moviesResult.value : { movies: [] };
       const users = usersResult.status === 'fulfilled' ? usersResult.value : [];
       const bookings = bookingsResult.status === 'fulfilled' ? bookingsResult.value : [];
+      const payments = paymentsResult.status === 'fulfilled' ? paymentsResult.value : [];
       const revenue7Days = revenueResult.status === 'fulfilled' ? revenueResult.value : [];
       const topMovies = topMoviesResult.status === 'fulfilled' ? topMoviesResult.value : [];
 
@@ -38,9 +40,14 @@ const DashboardOverview = () => {
         date: item.date,
         revenue: Number(item.revenue || 0),
       }));
+      const totalRevenue = paymentsResult.status === 'fulfilled'
+        ? payments
+          .filter((payment: any) => payment.status === 'COMPLETED' || payment.status === 'SUCCESS')
+          .reduce((sum: number, payment: any) => sum + Number(payment.amount || 0), 0)
+        : normalizedRevenue.reduce((sum, item) => sum + item.revenue, 0);
 
       setData({
-        totalRevenue: normalizedRevenue.reduce((sum, item) => sum + item.revenue, 0),
+        totalRevenue,
         ticketsSold: topMovies.reduce((sum, movie: any) => sum + Number(movie.ticketCount || 0), 0) || paidBookings.length,
         nowPlayingCount: nowPlaying,
         totalUsers: users.length,

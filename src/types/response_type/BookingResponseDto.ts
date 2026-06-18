@@ -12,4 +12,14 @@ export interface BookingResponseDTO {
   status: BookingStatus;
   expiresAt: string;
   createdAt: string;
+  movieTitle?: string;
+  seatCodes?: string;
+  totalSeats?: number;
+  userFullName?: string;
+  userEmail?: string;
+  cinemaId?: number;
+  cinemaName?: string;
+  roomId?: number;
+  roomName?: string;
+  showtimeStartTime?: string;
 }

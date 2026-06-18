@@ -1,6 +1,7 @@
 import { axiosClient } from "./axios-client";
 import type { CinemaResponseDTO } from "../../../types/response_type/CinemaResponseDto";
 import type { CinemaRequestDTO } from "../../../types/request_type/CinemaRequestDto";
+import type { SoftDeletePreviewDTO } from "../../../types/response_type/SoftDeletePreviewDto";
 
 const toNumber = (value: unknown, fallback = 0): number => {
   const parsed = Number(value);
@@ -8,7 +9,7 @@ const toNumber = (value: unknown, fallback = 0): number => {
 };
 
 const adaptCinema = (item: any): CinemaResponseDTO => ({
-  id: toNumber(item?.id),
+  id: toNumber(item?.id ?? item?.cinemaId ?? item?.cinema_id ?? item?.theaterId ?? item?.theater_id),
   name: item?.name ?? "",
   address: item?.address ?? "",
   city: item?.city ?? "",
@@ -18,6 +19,32 @@ const adaptCinema = (item: any): CinemaResponseDTO => ({
   longitude: toNumber(item?.longitude),
   isActive: item?.isActive ?? item?.is_active ?? true,
   roomCount: toNumber(item?.roomCount ?? item?.room_count),
+});
+
+const adaptDeletePreview = (item: any): SoftDeletePreviewDTO => ({
+  targetType: item?.targetType ?? "",
+  targetId: toNumber(item?.targetId ?? item?.target_id ?? item?.id ?? item?.cinemaId ?? item?.theaterId),
+  targetName: item?.targetName ?? "",
+  roomCount: toNumber(item?.roomCount),
+  seatCount: toNumber(item?.seatCount),
+  showtimes: (item?.showtimes || []).map((showtime: any) => ({
+    showtimeId: toNumber(showtime?.showtimeId),
+    roomId: toNumber(showtime?.roomId),
+    roomName: showtime?.roomName ?? "",
+    movieTitle: showtime?.movieTitle ?? "",
+    startTime: showtime?.startTime ?? "",
+    status: showtime?.status ?? "",
+  })),
+  tickets: (item?.tickets || []).map((ticket: any) => ({
+    ticketId: toNumber(ticket?.ticketId),
+    ticketCode: ticket?.ticketCode ?? "",
+    showtimeId: toNumber(ticket?.showtimeId),
+    roomId: toNumber(ticket?.roomId),
+    roomName: ticket?.roomName ?? "",
+    movieTitle: ticket?.movieTitle ?? "",
+    startTime: ticket?.startTime ?? "",
+    status: ticket?.status ?? "",
+  })),
 });
 
 export const CinemaApis = {
@@ -41,6 +68,10 @@ export const CinemaApis = {
     const res = await axiosClient.put(`/admin/cinemas/${id}`, data);
     return adaptCinema(res.data?.data);
   },
+  previewDelete: async (id: number | string): Promise<SoftDeletePreviewDTO> => {
+    const res = await axiosClient.get(`/admin/cinemas/${id}/delete-preview`);
+    return adaptDeletePreview(res.data?.data);
+  },
   delete: async (id: number | string): Promise<any> => {
     const res = await axiosClient.delete(`/admin/cinemas/${id}`);
     return res.data?.data;
@@ -63,6 +94,10 @@ export const TheaterApis = {
   update: async (id: number | string, data: CinemaRequestDTO): Promise<CinemaResponseDTO> => {
     const res = await axiosClient.put(`/admin/theaters/${id}`, data);
     return adaptCinema(res.data?.data);
+  },
+  previewDelete: async (id: number | string): Promise<SoftDeletePreviewDTO> => {
+    const res = await axiosClient.get(`/admin/theaters/${id}/delete-preview`);
+    return adaptDeletePreview(res.data?.data);
   },
   delete: async (id: number | string): Promise<any> => {
     const res = await axiosClient.delete(`/admin/theaters/${id}`);

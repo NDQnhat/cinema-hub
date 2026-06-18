@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Plus, Search, Edit, Trash2, MapPin } from 'lucide-react';
 import TheaterModal from '../../components/TheaterModal';
+import { SoftDeleteBlockedModal, SoftDeleteConfirmModal } from '../../components/SoftDeleteModals';
 import { AdminApis } from '../apis';
 import type { CinemaResponseDTO } from '../../types/response_type/CinemaResponseDto';
+import type { SoftDeletePreviewDTO } from '../../types/response_type/SoftDeletePreviewDto';
 import { message } from 'antd';
 
 interface Theater {
@@ -19,6 +21,10 @@ const TheatersPage = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
     const [modalValue, setModalValue] = useState({ name: '', address: '', phone: '' });
+    const [blockedPreview, setBlockedPreview] = useState<SoftDeletePreviewDTO | null>(null);
+    const [deletePreview, setDeletePreview] = useState<SoftDeletePreviewDTO | null>(null);
+    const [deleteConfirmText, setDeleteConfirmText] = useState('');
+    const [deleteLoading, setDeleteLoading] = useState(false);
 
     const fetchTheaters = async () => {
         try {
@@ -60,18 +66,51 @@ const TheatersPage = () => {
     };
 
     const handleDeleteTheater = async (id: number) => {
-        if (window.confirm('Bạn có chắc chắn muốn xóa rạp này?')) {
-            try {
-                await AdminApis.theaters.delete(id);
-                message.success('Xoa rap thanh cong');
-                await fetchTheaters();
-            } catch (err) {
-                console.error('Lỗi khi xóa rạp:', err);
-                message.error('Khong the xoa rap nay');
+        if (!Number.isFinite(id) || id <= 0) {
+            message.error('Khong tim thay id rap can xoa');
+            return;
+        }
+        try {
+            const preview = await AdminApis.theaters.previewDelete(id);
+            if (preview.showtimes.length > 0 || preview.tickets.length > 0) {
+                setBlockedPreview(preview);
+                return;
             }
+            setDeleteConfirmText('');
+            setDeletePreview(preview);
+        } catch (err: any) {
+            const preview = err?.response?.data?.data as SoftDeletePreviewDTO | undefined;
+            if (err?.response?.data?.code === 'SOFT_DELETE_BLOCKED' && preview) {
+                setBlockedPreview(preview);
+                return;
+            }
+            console.error('Loi khi kiem tra xoa rap:', err);
+            message.error('Khong the kiem tra rang buoc xoa rap');
         }
     };
 
+    const handleConfirmDeleteTheater = async () => {
+        if (!deletePreview) return;
+        setDeleteLoading(true);
+        try {
+            await AdminApis.theaters.delete(deletePreview.targetId);
+            message.success('Xoa mem rap thanh cong');
+            setDeletePreview(null);
+            setDeleteConfirmText('');
+            await fetchTheaters();
+        } catch (err: any) {
+            const preview = err?.response?.data?.data as SoftDeletePreviewDTO | undefined;
+            if (err?.response?.data?.code === 'SOFT_DELETE_BLOCKED' && preview) {
+                setDeletePreview(null);
+                setBlockedPreview(preview);
+                return;
+            }
+            console.error('Loi khi xoa rap:', err);
+            message.error('Khong the xoa rap nay');
+        } finally {
+            setDeleteLoading(false);
+        }
+    };
     const handleModalConfirm = async () => {
         if (!modalValue.name.trim() || !modalValue.address.trim() || !modalValue.phone.trim()) return;
         
@@ -186,6 +225,21 @@ const TheatersPage = () => {
                 onConfirm={handleModalConfirm}
                 onChange={handleModalChange}
                 value={modalValue}
+            />
+            <SoftDeleteBlockedModal
+                preview={blockedPreview}
+                onClose={() => setBlockedPreview(null)}
+            />
+            <SoftDeleteConfirmModal
+                preview={deletePreview}
+                confirmText={deleteConfirmText}
+                loading={deleteLoading}
+                onConfirmTextChange={setDeleteConfirmText}
+                onClose={() => {
+                    setDeletePreview(null);
+                    setDeleteConfirmText('');
+                }}
+                onConfirm={handleConfirmDeleteTheater}
             />
         </div>
     );

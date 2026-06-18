@@ -2,10 +2,12 @@
 import { useState, useEffect } from 'react';
 import { Plus, Edit, Trash2, Search, ChevronDown, ChevronRight } from 'lucide-react';
 import ScreenModal from '../../components/ScreenModal';
+import { SoftDeleteBlockedModal, SoftDeleteConfirmModal } from '../../components/SoftDeleteModals';
 import { AdminApis } from '../apis';
 import type { RoomType } from '../../types/enum_type/RoomType';
 import type { CinemaResponseDTO } from '../../types/response_type/CinemaResponseDto';
 import type { ScreenRoomResponseDTO } from '../../types/response_type/ScreenRoomResponseDto';
+import type { SoftDeletePreviewDTO } from '../../types/response_type/SoftDeletePreviewDto';
 import { message } from 'antd';
 
 const ROOM_TYPE_LABELS: Record<RoomType, string> = {
@@ -57,6 +59,10 @@ const ScreensSeatsPage = () => {
     const [modalValue, setModalValue] = useState(emptyModalValue);
     const [search, setSearch] = useState('');
     const [expanded, setExpanded] = useState<number[]>([]);
+    const [blockedPreview, setBlockedPreview] = useState<SoftDeletePreviewDTO | null>(null);
+    const [deletePreview, setDeletePreview] = useState<SoftDeletePreviewDTO | null>(null);
+    const [deleteConfirmText, setDeleteConfirmText] = useState('');
+    const [deleteLoading, setDeleteLoading] = useState(false);
 
     const fetchData = async () => {
         try {
@@ -121,19 +127,51 @@ const ScreensSeatsPage = () => {
     };
 
     const handleDeleteScreen = async (id: number) => {
-        if (window.confirm('Bạn có chắc chắn muốn xóa phòng này?')) {
-            try {
-                await AdminApis.screens.delete(id);
-                message.success('Xoa phong chieu thanh cong');
-                await fetchData();
-            } catch (err) {
-                console.error('Lỗi khi xóa phòng chiếu:', err);
-                const apiError = err as ApiError;
-                message.error(apiError.response?.data?.message || 'Khong the xoa phong chieu');
+        if (!Number.isFinite(id) || id <= 0) {
+            message.error('Khong tim thay id phong chieu can xoa');
+            return;
+        }
+        try {
+            const preview = await AdminApis.screens.previewDelete(id);
+            if (preview.showtimes.length > 0 || preview.tickets.length > 0) {
+                setBlockedPreview(preview);
+                return;
             }
+            setDeleteConfirmText('');
+            setDeletePreview(preview);
+        } catch (err: any) {
+            const preview = err?.response?.data?.data as SoftDeletePreviewDTO | undefined;
+            if (err?.response?.data?.code === 'SOFT_DELETE_BLOCKED' && preview) {
+                setBlockedPreview(preview);
+                return;
+            }
+            console.error('Loi khi kiem tra xoa phong chieu:', err);
+            message.error('Khong the kiem tra rang buoc xoa phong chieu');
         }
     };
 
+    const handleConfirmDeleteScreen = async () => {
+        if (!deletePreview) return;
+        setDeleteLoading(true);
+        try {
+            await AdminApis.screens.delete(deletePreview.targetId);
+            message.success('Xoa mem phong chieu thanh cong');
+            setDeletePreview(null);
+            setDeleteConfirmText('');
+            await fetchData();
+        } catch (err: any) {
+            const preview = err?.response?.data?.data as SoftDeletePreviewDTO | undefined;
+            if (err?.response?.data?.code === 'SOFT_DELETE_BLOCKED' && preview) {
+                setDeletePreview(null);
+                setBlockedPreview(preview);
+                return;
+            }
+            console.error('Loi khi xoa phong chieu:', err);
+            message.error('Khong the xoa phong chieu');
+        } finally {
+            setDeleteLoading(false);
+        }
+    };
     const handleModalConfirm = async () => {
         if (!modalValue.name.trim() || !modalValue.theaterId.trim() || !modalValue.capacity.trim()) return;
         const cinemaId = Number(modalValue.theaterId);
@@ -270,6 +308,21 @@ const ScreensSeatsPage = () => {
                 value={modalValue}
                 isEdit={editId !== null}
                 theaterList={theaters}
+            />
+            <SoftDeleteBlockedModal
+                preview={blockedPreview}
+                onClose={() => setBlockedPreview(null)}
+            />
+            <SoftDeleteConfirmModal
+                preview={deletePreview}
+                confirmText={deleteConfirmText}
+                loading={deleteLoading}
+                onConfirmTextChange={setDeleteConfirmText}
+                onClose={() => {
+                    setDeletePreview(null);
+                    setDeleteConfirmText('');
+                }}
+                onConfirm={handleConfirmDeleteScreen}
             />
         </div>
     );

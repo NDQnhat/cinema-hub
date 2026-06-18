@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 import { StatCard } from "../../components/StatCard";
 import { AdminApis } from "../apis";
 
-type PaymentStatus = "COMPLETED" | "PENDING" | "REFUNDED";
+type PaymentStatus = "COMPLETED" | "PENDING" | "FAILED" | "REFUNDED";
 
 interface Payment {
     id: string;
@@ -55,6 +55,12 @@ const statusBadge = (status: PaymentStatus) => {
                     REFUNDED
                 </span>
             );
+        case "FAILED":
+            return (
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium bg-red-900/20 text-red-400 border border-red-900/30">
+                    FAILED
+                </span>
+            );
     }
 };
 
@@ -101,7 +107,9 @@ const PaymentPage: React.FC = () => {
     });
 
     const totalTransactions = payments.length;
-    const totalRevenue = payments.reduce((sum, p) => sum + p.amount, 0);
+    const totalRevenue = payments
+        .filter(p => p.status === "COMPLETED")
+        .reduce((sum, p) => sum + p.amount, 0);
     const completedTransactions = payments.filter(p => p.status === "COMPLETED").length;
 
     return (

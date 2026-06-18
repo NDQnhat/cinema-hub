@@ -5,6 +5,7 @@ export interface PaymentResponseDTO {
   id: number;
   bookingId: number;
   bookingCode: string;
+  userFullName?: string;
   userEmail: string;
   provider: PaymentProvider;
   transactionCode: string;

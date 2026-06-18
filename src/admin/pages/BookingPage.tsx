@@ -32,7 +32,7 @@ interface EnrichedBooking {
     date: string;
     time: string;
     customer: string;
-    seats: number;
+    seats: string;
     total: number;
     status: BookingStatus;
 }
@@ -91,62 +91,37 @@ const BookingPage: React.FC = () => {
             setLoading(true);
             const data = await AdminApis.bookings.getAll();
             
-            // Transform booking data to match UI structure
             const enrichedBookings: EnrichedBooking[] = (data || []).map((booking: any) => {
-                // Lấy tên phim - ưu tiên booking.movie.title
-                let movieTitle = 'N/A';
-                if (booking.movie?.title) {
-                    movieTitle = booking.movie.title;
-                } else if (booking.showtime?.movieId) {
-                    // Nếu không có movie object, thử lấy từ TMDB
-                    movieTitle = `Movie ${booking.showtime.movieId}`;
-                } else {
-                    movieTitle = `Phim ${booking.id}`;
-                }
-                
-                // Lấy format (có thể từ movie hoặc mặc định 2D)
+                const movieTitle = booking.movieTitle || booking.movie?.title || `Phim ${booking.id}`;
                 const format = booking.movie?.type || booking.movie?.format || "2D";
-                
-                // Lấy tên rạp
-                const cinemaName = booking.theater?.name || "Rạp";
-                
-                // Lấy tên phòng
-                const hallName = booking.screenroom?.name || "Phòng";
-                
-                // Lấy thông tin suất chiếu
-                const showtimeDate = booking.showtime?.startTime 
-                    ? new Date(booking.showtime.startTime).toLocaleDateString("vi-VN")
-                    : new Date(booking.createdAt).toLocaleDateString("vi-VN");
-                const showtimeTime = booking.showtime?.startTime
-                    ? new Date(booking.showtime.startTime).toLocaleTimeString("vi-VN", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                    })
-                    : new Date(booking.createdAt).toLocaleTimeString("vi-VN", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                    });
-                
-                // Lấy tên người dùng
-                const customerName = booking.user 
-                    ? `${booking.user.firstName || ''} ${booking.user.lastName || ''}`.trim() || booking.user.email || booking.userId
-                    : booking.userId;
+                const cinemaName = booking.cinemaName || booking.theater?.name || "N/A";
+                const hallName = booking.roomName || booking.screenroom?.name || "N/A";
+                const showtimeStartTime = booking.showtimeStartTime || booking.showtime?.startTime;
+                const fallbackTime = booking.createdAt || new Date().toISOString();
+                const dateSource = showtimeStartTime || fallbackTime;
+                const customerName = booking.userFullName || booking.userEmail || (
+                    booking.user
+                        ? `${booking.user.firstName || ''} ${booking.user.lastName || ''}`.trim() || booking.user.email || booking.userId
+                        : booking.userId
+                );
 
                 return {
                     id: booking.id,
                     movie: movieTitle,
-                    format: format,
+                    format,
                     cinema: cinemaName,
                     hall: hallName,
-                    date: showtimeDate,
-                    time: showtimeTime,
+                    date: new Date(dateSource).toLocaleDateString("vi-VN"),
+                    time: new Date(dateSource).toLocaleTimeString("vi-VN", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                    }),
                     customer: customerName,
-                    seats: booking.totalSeats,
+                    seats: booking.seatCodes || String(booking.totalSeats || ""),
                     total: booking.totalPrice,
                     status: normalizeBookingStatus(booking.status),
                 };
             });
-
             setBookings(enrichedBookings);
             setError(null);
         } catch (err) {
@@ -203,7 +178,7 @@ const BookingPage: React.FC = () => {
                                 <th className="px-6 py-4">Rạp / Phòng</th>
                                 <th className="px-6 py-4">Suất chiếu</th>
                                 <th className="px-6 py-4">Người đặt</th>
-                                <th className="px-6 py-4 text-center">Số ghế</th>
+                                <th className="px-6 py-4 text-center">Ghe</th>
                                 <th className="px-6 py-4 text-right">Tổng tiền</th>
                                 <th className="px-6 py-4">Trạng thái</th>
                             </tr>

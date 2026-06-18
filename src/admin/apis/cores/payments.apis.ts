@@ -2,28 +2,35 @@ import { axiosClient } from "./axios-client";
 
 const adaptPayment = (item: any) => {
   if (!item) return null;
-  const idStr = String(item.id);
-  const bookingIdStr = String(item.bookingId);
+  const idStr = String(item.id ?? item.paymentId ?? item.payment_id ?? "");
+  const bookingIdStr = String(item.bookingId ?? item.booking_id ?? "");
+  const userFullName = item.userFullName ?? item.user_full_name ?? item.user?.fullName ?? "";
+  const userEmail = item.userEmail ?? item.user_email ?? item.user?.email ?? "";
+  const transactionCode = item.transactionCode ?? item.transaction_code ?? item.transactionId ?? item.transaction_id ?? "";
+  const paidAt = item.paidAt ?? item.paid_at ?? item.paymentTime ?? item.payment_time ?? null;
+  const createdAt = item.createdAt ?? item.created_at ?? null;
+
   return {
     ...item,
     id: idStr,
     bookingId: bookingIdStr,
-    bookingCode: item.bookingCode || item.booking_code || "",
-    userEmail: item.userEmail || item.user_email || item.user?.email || "",
-    amount: item.amount || 0,
-    paymentMethod: item.provider || item.paymentMethod || "UNKNOWN",
+    bookingCode: item.bookingCode || item.booking_code || bookingIdStr,
+    userFullName,
+    userEmail,
+    amount: Number(item.amount || 0),
+    paymentMethod: item.provider || item.paymentMethod || item.payment_method || "UNKNOWN",
     status: item.status === "SUCCESS" ? "COMPLETED" : item.status,
-    transactionId: item.transactionCode || item.transactionId || idStr,
-    paymentTime: item.paidAt || item.paymentTime || item.createdAt || null,
+    transactionId: transactionCode || idStr,
+    paymentTime: paidAt || createdAt,
+    createdAt,
     user: item.user || {
-      id: "1",
-      firstName: "Khách hàng",
+      id: String(item.userId ?? item.user_id ?? ""),
+      firstName: userFullName,
       lastName: "",
-      email: item.userEmail || item.user_email || "khachhang@email.com",
+      email: userEmail,
     },
   };
 };
-
 export const PaymentsApis = {
   getAll: async () => {
     const res = await axiosClient.get("/admin/payments");

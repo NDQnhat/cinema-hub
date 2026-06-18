@@ -5,13 +5,22 @@ const adaptBooking = (item: any) => {
 
   return {
     ...item,
-    id: String(item.id),
+    id: String(item.id ?? item.bookingId ?? item.booking_id ?? ""),
     userId: String(item.userId ?? item.user_id ?? ""),
     showtimeId: String(item.showtimeId ?? item.showtime_id ?? ""),
     totalSeats: item.totalSeats ?? item.total_seats ?? 0,
     totalPrice: item.finalAmount ?? item.final_amount ?? item.totalPrice ?? item.total_price ?? 0,
     createdAt: item.createdAt || item.created_at || "",
     updatedAt: item.updatedAt || item.updated_at || "",
+    movieTitle: item.movieTitle ?? item.movie_title ?? "",
+    seatCodes: item.seatCodes ?? item.seat_codes ?? "",
+    userFullName: item.userFullName ?? item.user_full_name ?? "",
+    userEmail: item.userEmail ?? item.user_email ?? "",
+    cinemaId: item.cinemaId ?? item.cinema_id ?? null,
+    cinemaName: item.cinemaName ?? item.cinema_name ?? "",
+    roomId: item.roomId ?? item.room_id ?? null,
+    roomName: item.roomName ?? item.room_name ?? "",
+    showtimeStartTime: item.showtimeStartTime ?? item.showtime_start_time ?? item.showtime?.startTime ?? "",
     user: item.user,
     showtime: item.showtime,
     movie: item.movie,
@@ -20,7 +29,6 @@ const adaptBooking = (item: any) => {
     payment: item.payment || null,
   };
 };
-
 export const BookingApis = {
   getAll: async () => {
     const res = await axiosClient.get("/admin/bookings");
