@@ -6,6 +6,7 @@ import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.MovieResponseDTO;
 import com.ptit.movie.dto.response.PagedResponse;
 import com.ptit.movie.entity.enums.MovieStatus;
+import com.ptit.movie.entity.enums.MovieType;
 import com.ptit.movie.service.MovieService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -62,12 +63,13 @@ public class AdminMovieController extends BaseAdminController {
     public ResponseEntity<ApiResponse<PagedResponse<MovieResponseDTO>>> searchMovies(
             @RequestParam(name = "keyword", required = false) String keyword,
             @RequestParam(name = "genreId", required = false) Integer genreId,
+            @RequestParam(name = "type", required = false) MovieType type,
             @RequestParam(name = "country", required = false) String country,
             @RequestParam(name = "year", required = false) Integer year,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size) {
         Pageable pageable = PageRequest.of(page, size);
-        PagedResponse<MovieResponseDTO> response = movieService.searchMovies(keyword, genreId, country, year, pageable);
+        PagedResponse<MovieResponseDTO> response = movieService.searchMovies(keyword, genreId, type, country, year, pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
     }
 

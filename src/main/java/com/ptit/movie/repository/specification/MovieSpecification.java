@@ -4,6 +4,7 @@ import com.ptit.movie.entity.Actor;
 import com.ptit.movie.entity.Genre;
 import com.ptit.movie.entity.Movie;
 import com.ptit.movie.entity.MovieActor;
+import com.ptit.movie.entity.enums.MovieType;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
@@ -14,7 +15,7 @@ import java.util.List;
 
 public class MovieSpecification {
 
-    public static Specification<Movie> filterMovies(String keyword, Integer genreId, String country, Integer year) {
+    public static Specification<Movie> filterMovies(String keyword, Integer genreId, MovieType type, String country, Integer year) {
         return (root, query, criteriaBuilder) -> {
             List<Predicate> predicates = new ArrayList<>();
 
@@ -32,6 +33,10 @@ public class MovieSpecification {
             if (genreId != null) {
                 Join<Movie, Genre> genreJoin = root.join("genres", JoinType.INNER);
                 predicates.add(criteriaBuilder.equal(genreJoin.get("id"), genreId));
+            }
+
+            if (type != null) {
+                predicates.add(criteriaBuilder.equal(root.get("type"), type));
             }
 
             if (country != null && !country.trim().isEmpty()) {

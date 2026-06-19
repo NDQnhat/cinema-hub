@@ -1,6 +1,7 @@
 package com.ptit.movie.entity;
 
 import com.ptit.movie.entity.enums.MovieStatus;
+import com.ptit.movie.entity.enums.MovieType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -102,6 +103,10 @@ public class Movie {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private MovieStatus status;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "type", length = 30)
+    private MovieType type;
 
     @Column(name = "imdb_rating", precision = 3, scale = 1)
     private BigDecimal imdbRating;
