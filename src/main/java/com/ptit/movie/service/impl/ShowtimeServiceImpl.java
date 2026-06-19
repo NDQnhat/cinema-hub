@@ -6,6 +6,7 @@ import com.ptit.movie.dto.response.ShowtimeResponse;
 import com.ptit.movie.entity.Movie;
 import com.ptit.movie.entity.Room;
 import com.ptit.movie.entity.Showtime;
+import com.ptit.movie.entity.enums.MovieStatus;
 import com.ptit.movie.entity.enums.ShowtimeStatus;
 import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.exception.ConflictException;
@@ -102,6 +103,10 @@ public class ShowtimeServiceImpl implements ShowtimeService {
                 .orElseThrow(() -> new ResourceNotFoundException("Movie not found: " + request.movieId()));
         Room room = roomRepository.findByIdAndIsDeletedFalse(request.roomId())
                 .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + request.roomId()));
+
+        if (movie.getStatus() != MovieStatus.NOW_SHOWING) {
+            throw new BusinessException("Chỉ có thể tạo suất chiếu cho phim đang chiếu");
+        }
 
         LocalDateTime startTime = request.startTime();
         LocalDateTime endTime = calculateEndTime(startTime, movie);

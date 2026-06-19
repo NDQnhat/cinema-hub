@@ -26,6 +26,8 @@ public class MovieMapper {
                 .status(movie.getStatus())
                 .type(movie.getType())
                 .country(movie.getCountry())
+                .createdAt(movie.getCreatedAt())
+                .updatedAt(movie.getUpdatedAt())
                 .directorId(movie.getDirector() != null ? movie.getDirector().getId() : null)
                 .directorName(movie.getDirector() != null ? movie.getDirector().getFullName() : null)
                 .genreIds(movie.getGenres().stream().map(Genre::getId).collect(Collectors.toList()))

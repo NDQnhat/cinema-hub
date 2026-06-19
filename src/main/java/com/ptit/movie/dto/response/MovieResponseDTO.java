@@ -8,6 +8,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Data
@@ -26,7 +27,10 @@ public class MovieResponseDTO {
     private MovieStatus status;
     private MovieType type;
     private String country;
-    
+
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
+
     private Long directorId;
     private String directorName;
     private List<Integer> genreIds;

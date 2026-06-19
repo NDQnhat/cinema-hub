@@ -97,6 +97,7 @@ public class SeatServiceImpl implements SeatService {
     public SeatResponse createSeat(SeatRequest request) {
         Seat seat = new Seat();
         applyRequest(seat, request);
+        validateRoomCapacity(seat, null);
         return mapToResponse(seatRepository.save(seat));
     }
 
@@ -105,7 +106,9 @@ public class SeatServiceImpl implements SeatService {
     public SeatResponse updateSeat(Long id, SeatRequest request) {
         Seat seat = seatRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Seat not found: " + id));
+        Long originalRoomId = seat.getRoom() != null ? seat.getRoom().getId() : null;
         applyRequest(seat, request);
+        validateRoomCapacity(seat, originalRoomId);
         return mapToResponse(seatRepository.save(seat));
     }
 
@@ -137,6 +140,22 @@ public class SeatServiceImpl implements SeatService {
         }
         if (request.isActive() != null) {
             seat.setIsActive(request.isActive());
+        }
+    }
+
+    private void validateRoomCapacity(Seat seat, Long originalRoomId) {
+        Room room = seat.getRoom();
+        if (room == null || room.getCapacity() == null) {
+            return;
+        }
+
+        long currentSeatCount = seatRepository.countByRoomIdAndIsDeletedFalse(room.getId());
+        boolean existingSeatInSameRoom = seat.getId() != null && room.getId().equals(originalRoomId);
+        long targetSeatCount = existingSeatInSameRoom ? currentSeatCount : currentSeatCount + 1;
+
+        if (targetSeatCount > room.getCapacity()) {
+            throw new BusinessException("Cannot create seat because room capacity is " + room.getCapacity()
+                    + " and the room already has " + currentSeatCount + " seats");
         }
     }
 
