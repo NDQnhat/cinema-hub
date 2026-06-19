@@ -51,6 +51,12 @@ public class AdminPaymentController extends BaseAdminController {
         return ResponseEntity.ok(ApiResponse.success(response, "Updated successfully"));
     }
 
+    @PostMapping("/payments/{id}/refund")
+    public ResponseEntity<ApiResponse<PaymentResponse>> refundPayment(@PathVariable Long id) {
+        PaymentResponse response = paymentService.refundPayment(id);
+        return ResponseEntity.ok(ApiResponse.success(response, "Refunded successfully"));
+    }
+
     @DeleteMapping("/payments/{id}")
     public ResponseEntity<ApiResponse<Void>> deletePayment(@PathVariable Long id) {
         paymentService.deletePayment(id);

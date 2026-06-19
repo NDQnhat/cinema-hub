@@ -3,22 +3,31 @@ package com.ptit.movie.service.impl;
 import com.ptit.movie.dto.response.BookingResponse;
 import com.ptit.movie.entity.Booking;
 import com.ptit.movie.entity.BookingDetail;
+import com.ptit.movie.entity.Payment;
 import com.ptit.movie.entity.Showtime;
 import com.ptit.movie.entity.ShowtimeSeat;
+import com.ptit.movie.entity.Ticket;
 import com.ptit.movie.entity.User;
 import com.ptit.movie.entity.enums.BookingStatus;
+import com.ptit.movie.entity.enums.PaymentProvider;
+import com.ptit.movie.entity.enums.PaymentStatus;
 import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
+import com.ptit.movie.entity.enums.TicketStatus;
 import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.BookingDetailRepository;
+import com.ptit.movie.repository.PaymentRepository;
 import com.ptit.movie.repository.ShowtimeRepository;
 import com.ptit.movie.repository.ShowtimeSeatRepository;
+import com.ptit.movie.repository.TicketRepository;
 import com.ptit.movie.repository.UserRepository;
 import com.ptit.movie.service.BookingService;
 import com.ptit.movie.service.EmailService;
+import com.ptit.movie.service.PaymentService;
 import com.ptit.movie.service.SeatService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +41,7 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class BookingServiceImpl implements BookingService {
 
     private final BookingRepository bookingRepository;
@@ -39,8 +49,11 @@ public class BookingServiceImpl implements BookingService {
     private final ShowtimeRepository showtimeRepository;
     private final UserRepository userRepository;
     private final ShowtimeSeatRepository showtimeSeatRepository;
+    private final PaymentRepository paymentRepository;
+    private final TicketRepository ticketRepository;
     private final SeatService seatService;
     private final EmailService emailService;
+    private final PaymentService paymentService;
 
     // Tạo đơn đặt vé — hold ghế, snapshot giá, đặt thời hạn thanh toán 10 phút
     @Override
@@ -117,9 +130,10 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional
     public void confirmBooking(Long bookingId) {
-        Booking booking = bookingRepository.findById(bookingId).orElseThrow(() -> new RuntimeException("Booking not found"));
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
         if (booking.getStatus() != BookingStatus.PENDING) {
-            throw new RuntimeException("Booking cannot be confirmed");
+            throw new BusinessException("Booking cannot be confirmed");
         }
         booking.setStatus(BookingStatus.CONFIRMED);
         bookingRepository.save(booking);
@@ -144,15 +158,45 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional
     public void cancelBooking(Long bookingId, Long userId) {
-        Booking booking = bookingRepository.findById(bookingId).orElseThrow(() -> new RuntimeException("Booking not found"));
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
         if (!booking.getUser().getId().equals(userId)) {
-            throw new RuntimeException("You do not own this booking");
+            throw new BusinessException("You do not own this booking");
         }
-        
+        if (booking.getStatus() == BookingStatus.PAID) {
+            cancelPaidBooking(bookingId, userId);
+            return;
+        }
+        if (booking.getStatus() != BookingStatus.PENDING && booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new BusinessException("Booking cannot be cancelled");
+        }
+
+        assertNoUsedOrCheckedInTickets(bookingId);
         booking.setStatus(BookingStatus.CANCELLED);
         bookingRepository.save(booking);
 
+        cancelTicketsForBooking(bookingId);
         releaseSeatsForBooking(bookingId);
+    }
+
+    @Override
+    @Transactional
+    public void cancelPaidBooking(Long bookingId, Long userId) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
+        if (!booking.getUser().getId().equals(userId)) {
+            throw new BusinessException("You do not own this booking");
+        }
+        if (booking.getStatus() != BookingStatus.PAID) {
+            throw new BusinessException("Only paid bookings can be refunded");
+        }
+        Payment payment = paymentRepository.findByBookingId(bookingId).stream()
+                .filter(item -> item.getStatus() == PaymentStatus.SUCCESS)
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Successful payment not found for booking: " + bookingId));
+
+        paymentService.refundPayment(payment.getId(), true, "Refunded by customer cancellation");
+        sendRefundEmail(booking);
     }
 
     // [BACKGROUND JOB] Quét và hủy các đơn PENDING đã quá hạn 10 phút, giải phóng ghế
@@ -161,7 +205,11 @@ public class BookingServiceImpl implements BookingService {
     @Scheduled(fixedDelay = 60000)
     public void cancelExpiredBookings() {
         List<Booking> expiredBookings = bookingRepository.findByStatusAndExpiresAtBefore(BookingStatus.PENDING, LocalDateTime.now());
+        LocalDateTime activePaymentCutoff = LocalDateTime.now().minusMinutes(15);
         for (Booking booking : expiredBookings) {
+            if (hasActivePendingPayment(booking, activePaymentCutoff)) {
+                continue;
+            }
             booking.setStatus(BookingStatus.EXPIRED);
             releaseSeatsForBooking(booking.getId());
         }
@@ -172,7 +220,7 @@ public class BookingServiceImpl implements BookingService {
     @Transactional
     public void updateBookingStatus(Long bookingId, BookingStatus status) {
         if (status == null) {
-            throw new RuntimeException("Status is required");
+            throw new BusinessException("Status is required");
         }
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
@@ -181,12 +229,32 @@ public class BookingServiceImpl implements BookingService {
             return;
         }
 
-        booking.setStatus(status);
-        bookingRepository.save(booking);
+        if (status == BookingStatus.PAID) {
+            paymentService.finalizeSuccessfulBooking(bookingId);
+            return;
+        }
+
+        if (status == BookingStatus.REFUNDED) {
+            Payment payment = paymentRepository.findByBookingId(bookingId).stream()
+                    .filter(item -> item.getStatus() == PaymentStatus.SUCCESS)
+                    .findFirst()
+                    .orElseThrow(() -> new BusinessException("Successful payment is required before refunding booking"));
+            paymentService.refundPayment(payment.getId(), false, "Refunded by booking status update");
+            return;
+        }
+
+        if ((status == BookingStatus.CANCELLED || status == BookingStatus.EXPIRED) && booking.getStatus() == BookingStatus.PAID) {
+            throw new BusinessException("Paid bookings must be refunded instead of cancelled or expired");
+        }
 
         if (status == BookingStatus.CANCELLED || status == BookingStatus.EXPIRED) {
+            assertNoUsedOrCheckedInTickets(bookingId);
             releaseSeatsForBooking(bookingId);
+            cancelTicketsForBooking(bookingId);
         }
+
+        booking.setStatus(status);
+        bookingRepository.save(booking);
     }
 
     @Override
@@ -231,10 +299,54 @@ public class BookingServiceImpl implements BookingService {
 
         for (ShowtimeSeat seat : seats) {
             seat.setStatus(ShowtimeSeatStatus.AVAILABLE);
+            seat.setBookedAt(null);
             seat.setHeldBy(null);
             seat.setHeldUntil(null);
         }
         showtimeSeatRepository.saveAll(seats);
+    }
+
+    private boolean hasActivePendingPayment(Booking booking, LocalDateTime activePaymentCutoff) {
+        return paymentRepository.findByBookingId(booking.getId()).stream()
+                .filter(payment -> payment.getProvider() == PaymentProvider.SEPAY)
+                .filter(payment -> payment.getStatus() == PaymentStatus.PENDING)
+                .map(payment -> payment.getUpdatedAt() != null ? payment.getUpdatedAt() : payment.getCreatedAt())
+                .anyMatch(lastTouchedAt -> lastTouchedAt != null && lastTouchedAt.isAfter(activePaymentCutoff));
+    }
+
+    private void assertNoUsedOrCheckedInTickets(Long bookingId) {
+        boolean hasUsedTicket = ticketRepository.findByBookingDetailBookingId(bookingId).stream()
+                .anyMatch(ticket -> ticket.getStatus() == TicketStatus.USED || Boolean.TRUE.equals(ticket.getCheckedIn()));
+        if (hasUsedTicket) {
+            throw new BusinessException("Cannot change booking because at least one ticket was used or checked in");
+        }
+    }
+
+    private void cancelTicketsForBooking(Long bookingId) {
+        assertNoUsedOrCheckedInTickets(bookingId);
+        List<Ticket> tickets = ticketRepository.findByBookingDetailBookingId(bookingId);
+        for (Ticket ticket : tickets) {
+            if (ticket.getStatus() != TicketStatus.USED) {
+                ticket.setStatus(TicketStatus.CANCELLED);
+            }
+        }
+        ticketRepository.saveAll(tickets);
+    }
+
+    private void sendRefundEmail(Booking booking) {
+        User user = booking.getUser();
+        if (user == null || user.getEmail() == null || user.getEmail().isBlank()) {
+            return;
+        }
+        try {
+            emailService.sendEmail(
+                    user.getEmail(),
+                    "Đã hủy vé và hoàn tiền - " + booking.getBookingCode(),
+                    "Đơn đặt vé " + booking.getBookingCode() + " đã được hủy và ghi nhận hoàn tiền."
+            );
+        } catch (Exception ex) {
+            log.warn("Cannot send refund email for booking {}", booking.getBookingCode(), ex);
+        }
     }
 
     private BookingResponse mapToResponse(Booking booking) {

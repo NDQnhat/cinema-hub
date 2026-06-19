@@ -1,26 +1,28 @@
 package com.ptit.movie.service.impl;
 
+import java.time.LocalDateTime;
+import java.util.List;
+
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.ptit.movie.dto.request.SeatRequest;
 import com.ptit.movie.dto.response.SeatResponse;
 import com.ptit.movie.entity.Room;
 import com.ptit.movie.entity.Seat;
+import com.ptit.movie.entity.SeatType;
 import com.ptit.movie.entity.ShowtimeSeat;
 import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
 import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.RoomRepository;
 import com.ptit.movie.repository.SeatRepository;
-import com.ptit.movie.repository.ShowtimeSeatRepository;
 import com.ptit.movie.repository.SeatTypeRepository;
-import com.ptit.movie.entity.SeatType;
+import com.ptit.movie.repository.ShowtimeSeatRepository;
 import com.ptit.movie.service.SeatService;
-import lombok.RequiredArgsConstructor;
-import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
-import java.util.List;
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor

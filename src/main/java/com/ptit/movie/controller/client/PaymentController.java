@@ -2,6 +2,7 @@ package com.ptit.movie.controller.client;
 
 import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.CreateSePayQrResponse;
+import com.ptit.movie.security.config.CustomUserDetails;
 import com.ptit.movie.service.PaymentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -10,6 +11,7 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,24 +32,30 @@ public class PaymentController {
     @Operation(summary = "Khởi tạo thanh toán cho đơn đặt vé")
     @PostMapping("/initiate")
     @PreAuthorize("hasRole('USER')")
-    public ResponseEntity<ApiResponse<String>> initiatePayment(@RequestParam @NotNull Long bookingId) {
-        String paymentUrl = paymentService.initiatePayment(bookingId);
+    public ResponseEntity<ApiResponse<String>> initiatePayment(
+            @RequestParam @NotNull Long bookingId,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        String paymentUrl = paymentService.initiatePayment(bookingId, userDetails.getUser().getId());
         return ResponseEntity.ok(ApiResponse.success(paymentUrl, "URL thanh toán"));
     }
 
     @Operation(summary = "Create SePay payment QR")
     @PostMapping("/sepay/create")
     @PreAuthorize("hasRole('USER')")
-    public ResponseEntity<ApiResponse<CreateSePayQrResponse>> createSePayQrPayment(@RequestParam @NotNull Long bookingId) {
-        CreateSePayQrResponse response = paymentService.createSePayQrPayment(bookingId);
+    public ResponseEntity<ApiResponse<CreateSePayQrResponse>> createSePayQrPayment(
+            @RequestParam @NotNull Long bookingId,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        CreateSePayQrResponse response = paymentService.createSePayQrPayment(bookingId, userDetails.getUser().getId());
         return ResponseEntity.ok(ApiResponse.success(response, "SePay QR created"));
     }
 
     @Operation(summary = "Check SePay payment status")
     @GetMapping("/sepay/check-status/{orderCode}")
     @PreAuthorize("hasRole('USER')")
-    public ResponseEntity<ApiResponse<String>> checkSePayPaymentStatus(@PathVariable String orderCode) {
-        String status = paymentService.checkSePayPaymentStatus(orderCode);
+    public ResponseEntity<ApiResponse<String>> checkSePayPaymentStatus(
+            @PathVariable String orderCode,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        String status = paymentService.checkSePayPaymentStatus(orderCode, userDetails.getUser().getId());
         return ResponseEntity.ok(ApiResponse.success(status, "SePay payment status"));
     }
 

@@ -8,13 +8,19 @@ import java.util.List;
 
 public interface PaymentService {
     String initiatePayment(Long bookingId);
+    String initiatePayment(Long bookingId, Long userId);
     void handleWebhook(java.util.Map<String, String> payload);
     CreateSePayQrResponse createSePayQrPayment(Long bookingId);
+    CreateSePayQrResponse createSePayQrPayment(Long bookingId, Long userId);
     String checkSePayPaymentStatus(String orderCode);
+    String checkSePayPaymentStatus(String orderCode, Long userId);
     List<PaymentResponse> getAllPayments();
     PaymentResponse getPaymentById(Long id);
     List<PaymentResponse> getPaymentsByBookingId(Long bookingId);
     PaymentResponse createPayment(PaymentRequest request);
     PaymentResponse updatePayment(Long id, PaymentRequest request);
+    PaymentResponse refundPayment(Long id);
+    PaymentResponse refundPayment(Long id, boolean enforceShowtimeWindow, String auditMessage);
+    void finalizeSuccessfulBooking(Long bookingId);
     void deletePayment(Long id);
 }

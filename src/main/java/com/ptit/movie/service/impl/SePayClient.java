@@ -6,6 +6,8 @@ import com.ptit.movie.exception.BusinessException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
@@ -20,6 +22,14 @@ import org.springframework.web.client.RestTemplate;
 @Service
 @RequiredArgsConstructor
 public class SePayClient {
+    private static final Set<String> SUCCESSFUL_STATUSES = Set.of(
+            "success",
+            "successful",
+            "completed",
+            "complete",
+            "paid",
+            "settled"
+    );
 
     @Value("${app.sepay.api-key:}")
     private String apiKey;
@@ -33,7 +43,7 @@ public class SePayClient {
     @Value("${app.sepay.account-name:}")
     private String accountName;
 
-    @Value("${app.sepay.api-url:https://my.sepay.vn/userapi/transactions/list}")
+    @Value("${app.sepay.api-url:https://sandbox.sepay.vn/userapi/transactions/list}")
     private String apiUrl;
 
     private final RestTemplate restTemplate = new RestTemplate();
@@ -79,12 +89,20 @@ public class SePayClient {
     }
 
     public Optional<SePayTransaction> findMatchingTransaction(String orderCode, BigDecimal requiredAmount) {
-        String expectedContent = "MOV_" + orderCode;
+        Pattern memoToken = Pattern.compile("(?<![A-Za-z0-9])" + Pattern.quote("MOV_" + orderCode) + "(?![A-Za-z0-9])");
         return fetchRecentTransactions().stream()
                 .filter(transaction -> transaction.transaction_content() != null)
-                .filter(transaction -> transaction.transaction_content().contains(expectedContent))
+                .filter(transaction -> memoToken.matcher(transaction.transaction_content()).find())
+                .filter(this::hasSuccessfulStatusIfProvided)
                 .filter(transaction -> transaction.amount() != null)
                 .filter(transaction -> transaction.amount().compareTo(requiredAmount) >= 0)
                 .findFirst();
+    }
+
+    private boolean hasSuccessfulStatusIfProvided(SePayTransaction transaction) {
+        if (!StringUtils.hasText(transaction.status())) {
+            return true;
+        }
+        return SUCCESSFUL_STATUSES.contains(transaction.status().trim().toLowerCase());
     }
 }

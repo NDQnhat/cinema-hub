@@ -325,13 +325,14 @@ CREATE TABLE booking_details (
 CREATE TABLE payments (
     id               INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     booking_id       INT UNSIGNED NOT NULL,
-    provider         ENUM('MOMO', 'ZALOPAY', 'VNPAY', 'STRIPE', 'CASH') NOT NULL,
+    provider         ENUM('MOMO', 'ZALOPAY', 'VNPAY', 'SEPAY', 'STRIPE', 'CASH') NOT NULL,
     transaction_code VARCHAR(100) UNIQUE,
     amount           DECIMAL(10, 0) NOT NULL,
     status           ENUM('PENDING', 'SUCCESS', 'FAILED', 'REFUNDED') DEFAULT 'PENDING',
     paid_at          TIMESTAMP NULL,
     raw_response     JSON,                          -- Lưu response gốc từ cổng thanh toán
     created_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (booking_id) REFERENCES bookings(id),
     INDEX idx_payment_booking (booking_id),
     INDEX idx_payment_status (status)

@@ -1,7 +1,10 @@
 package com.ptit.movie.service.impl;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.ptit.movie.dto.request.PaymentRequest;
 import com.ptit.movie.dto.response.CreateSePayQrResponse;
 import com.ptit.movie.dto.response.PaymentResponse;
@@ -9,18 +12,23 @@ import com.ptit.movie.dto.response.SePayTransaction;
 import com.ptit.movie.entity.Booking;
 import com.ptit.movie.entity.BookingDetail;
 import com.ptit.movie.entity.Payment;
+import com.ptit.movie.entity.Ticket;
 import com.ptit.movie.entity.enums.BookingStatus;
 import com.ptit.movie.entity.enums.PaymentProvider;
 import com.ptit.movie.entity.enums.PaymentStatus;
 import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
+import com.ptit.movie.entity.enums.TicketStatus;
 import com.ptit.movie.exception.ForbiddenException;
 import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.BookingDetailRepository;
 import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.PaymentRepository;
+import com.ptit.movie.repository.TicketRepository;
+import com.ptit.movie.service.EmailService;
 import com.ptit.movie.service.PaymentService;
 import com.ptit.movie.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,11 +46,15 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class PaymentServiceImpl implements PaymentService {
+    private static final int SEPAY_PAYMENT_WINDOW_MINUTES = 15;
 
     private final BookingRepository bookingRepository;
     private final PaymentRepository paymentRepository;
     private final BookingDetailRepository bookingDetailRepository;
+    private final TicketRepository ticketRepository;
+    private final EmailService emailService;
     private final SePayClient sePayClient;
     private final ObjectMapper objectMapper;
 
@@ -53,10 +65,21 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public String initiatePayment(Long bookingId) {
-        Booking booking = bookingRepository.findById(bookingId).orElseThrow(() -> new RuntimeException("Booking not found"));
-        
+        Booking booking = getBookingForPayment(bookingId);
+        return initiatePayment(booking);
+    }
+
+    @Override
+    @Transactional
+    public String initiatePayment(Long bookingId, Long userId) {
+        Booking booking = getBookingForPayment(bookingId);
+        assertBookingOwnedBy(booking, userId);
+        return initiatePayment(booking);
+    }
+
+    private String initiatePayment(Booking booking) {
         if (booking.getStatus() != BookingStatus.CONFIRMED && booking.getStatus() != BookingStatus.PENDING) {
-            throw new RuntimeException("Invalid booking status for payment");
+            throw new BusinessException("Invalid booking status for payment");
         }
 
         String transactionCode = "VNP_" + UUID.randomUUID().toString().substring(0, 10).toUpperCase();
@@ -97,17 +120,10 @@ public class PaymentServiceImpl implements PaymentService {
         if ("00".equals(vnpResponseCode)) {
             payment.setStatus(PaymentStatus.SUCCESS);
             payment.setPaidAt(LocalDateTime.now());
-
-            Booking booking = payment.getBooking();
-            booking.setStatus(BookingStatus.PAID);
-            markSeatsBooked(booking);
-            bookingRepository.save(booking);
+            finalizeSuccessfulPayment(payment);
         } else {
             payment.setStatus(PaymentStatus.FAILED);
-            Booking booking = payment.getBooking();
-            booking.setStatus(BookingStatus.CANCELLED);
-            releaseSeats(booking);
-            bookingRepository.save(booking);
+            finalizeFailedPayment(payment);
         }
 
         paymentRepository.save(payment);
@@ -116,14 +132,25 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public CreateSePayQrResponse createSePayQrPayment(Long bookingId) {
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
+        Booking booking = getBookingForPayment(bookingId);
+        return createSePayQrPayment(booking);
+    }
 
+    @Override
+    @Transactional
+    public CreateSePayQrResponse createSePayQrPayment(Long bookingId, Long userId) {
+        Booking booking = getBookingForPayment(bookingId);
+        assertBookingOwnedBy(booking, userId);
+        return createSePayQrPayment(booking);
+    }
+
+    private CreateSePayQrResponse createSePayQrPayment(Booking booking) {
         if (booking.getStatus() != BookingStatus.CONFIRMED && booking.getStatus() != BookingStatus.PENDING) {
             throw new BusinessException("Invalid booking status for payment");
         }
 
         booking.setStatus(BookingStatus.PENDING);
+        booking.setExpiresAt(LocalDateTime.now().plusMinutes(SEPAY_PAYMENT_WINDOW_MINUTES));
         bookingRepository.save(booking);
 
         String transactionCode = "SEPAY_" + booking.getBookingCode();
@@ -156,7 +183,20 @@ public class PaymentServiceImpl implements PaymentService {
         Payment payment = paymentRepository.findByBookingBookingCode(orderCode).stream()
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found for orderCode: " + orderCode));
+        return checkSePayPaymentStatus(payment);
+    }
 
+    @Override
+    @Transactional
+    public String checkSePayPaymentStatus(String orderCode, Long userId) {
+        Payment payment = paymentRepository.findByBookingBookingCode(orderCode).stream()
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found for orderCode: " + orderCode));
+        assertBookingOwnedBy(payment.getBooking(), userId);
+        return checkSePayPaymentStatus(payment);
+    }
+
+    private String checkSePayPaymentStatus(Payment payment) {
         if (payment.getStatus() == PaymentStatus.SUCCESS) {
             return "SUCCESS";
         }
@@ -167,7 +207,10 @@ public class PaymentServiceImpl implements PaymentService {
             return "PENDING";
         }
 
-        Optional<SePayTransaction> matchedTransaction = sePayClient.findMatchingTransaction(orderCode, payment.getAmount());
+        Optional<SePayTransaction> matchedTransaction = sePayClient.findMatchingTransaction(
+                payment.getBooking().getBookingCode(),
+                payment.getAmount()
+        );
         payment.setUpdatedAt(LocalDateTime.now());
 
         if (matchedTransaction.isEmpty()) {
@@ -177,14 +220,9 @@ public class PaymentServiceImpl implements PaymentService {
 
         SePayTransaction sePayTransaction = matchedTransaction.get();
         payment.setStatus(PaymentStatus.SUCCESS);
-        payment.setTransactionCode(sePayTransaction.id().toString());
         payment.setPaidAt(LocalDateTime.now());
-        payment.setRawResponse(toJson(sePayTransaction));
-
-        Booking booking = payment.getBooking();
-        booking.setStatus(BookingStatus.PAID);
-        markSeatsBooked(booking);
-        bookingRepository.save(booking);
+        payment.setRawResponse(toJson(Map.of("sepayTransaction", sePayTransaction)));
+        finalizeSuccessfulPayment(payment);
         paymentRepository.save(payment);
 
         return "SUCCESS";
@@ -192,7 +230,7 @@ public class PaymentServiceImpl implements PaymentService {
 
     private void verifyWebhookSignatureIfConfigured(Map<String, String> payload) {
         if (!StringUtils.hasText(webhookSecret)) {
-            return;
+            throw new ForbiddenException("Payment webhook secret is not configured");
         }
 
         String providedHash = payload.get("vnp_SecureHash");
@@ -267,6 +305,9 @@ public class PaymentServiceImpl implements PaymentService {
     public PaymentResponse createPayment(PaymentRequest request) {
         Booking booking = bookingRepository.findById(request.bookingId())
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + request.bookingId()));
+        if (request.status() == PaymentStatus.REFUNDED) {
+            throw new BusinessException("Use the refund endpoint to refund a payment");
+        }
 
         Payment payment = Payment.builder()
                 .booking(booking)
@@ -280,7 +321,7 @@ public class PaymentServiceImpl implements PaymentService {
                 .build();
 
         payment = paymentRepository.save(payment);
-        syncBookingStatus(booking, payment.getStatus());
+        applyPaymentStatus(payment, payment.getStatus(), "Payment created manually");
         return mapToResponse(payment);
     }
 
@@ -289,6 +330,9 @@ public class PaymentServiceImpl implements PaymentService {
     public PaymentResponse updatePayment(Long id, PaymentRequest request) {
         Payment payment = paymentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found: " + id));
+        if (request.status() == PaymentStatus.REFUNDED) {
+            throw new BusinessException("Use the refund endpoint to refund a payment");
+        }
 
         if (request.provider() != null) {
             payment.setProvider(request.provider());
@@ -299,9 +343,7 @@ public class PaymentServiceImpl implements PaymentService {
         if (request.amount() != null) {
             payment.setAmount(request.amount());
         }
-        if (request.status() != null) {
-            payment.setStatus(request.status());
-        }
+        PaymentStatus requestedStatus = request.status();
         if (request.paidAt() != null) {
             payment.setPaidAt(request.paidAt());
         }
@@ -309,9 +351,44 @@ public class PaymentServiceImpl implements PaymentService {
             payment.setRawResponse(request.rawResponse());
         }
 
-        payment = paymentRepository.save(payment);
-        syncBookingStatus(payment.getBooking(), payment.getStatus());
+        if (requestedStatus != null) {
+            applyPaymentStatus(payment, requestedStatus, "Payment status updated manually");
+        } else {
+            payment = paymentRepository.save(payment);
+        }
         return mapToResponse(payment);
+    }
+
+    @Override
+    @Transactional
+    public PaymentResponse refundPayment(Long id) {
+        return refundPayment(id, false, "Refunded manually");
+    }
+
+    @Override
+    @Transactional
+    public PaymentResponse refundPayment(Long id, boolean enforceShowtimeWindow, String auditMessage) {
+        Payment payment = paymentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found: " + id));
+
+        if (payment.getStatus() == PaymentStatus.REFUNDED) {
+            return mapToResponse(payment);
+        }
+        validateRefundAllowed(payment, enforceShowtimeWindow);
+        applyPaymentStatus(payment, PaymentStatus.REFUNDED, auditMessage);
+        payment = paymentRepository.save(payment);
+        return mapToResponse(payment);
+    }
+
+    @Override
+    @Transactional
+    public void finalizeSuccessfulBooking(Long bookingId) {
+        Payment payment = paymentRepository.findByBookingId(bookingId).stream()
+                .filter(item -> item.getStatus() == PaymentStatus.SUCCESS)
+                .findFirst()
+                .orElseThrow(() -> new BusinessException("Successful payment is required before marking booking as paid"));
+        finalizeSuccessfulPayment(payment);
+        paymentRepository.save(payment);
     }
 
     @Override
@@ -322,19 +399,194 @@ public class PaymentServiceImpl implements PaymentService {
         paymentRepository.delete(payment);
     }
 
-    private void syncBookingStatus(Booking booking, PaymentStatus status) {
-        if (booking == null || status == null) {
+    private void applyPaymentStatus(Payment payment, PaymentStatus status, String auditMessage) {
+        if (payment == null || status == null) {
             return;
         }
 
-        if (status == PaymentStatus.SUCCESS) {
-            booking.setStatus(BookingStatus.PAID);
-            markSeatsBooked(booking);
-        } else if (status == PaymentStatus.FAILED || status == PaymentStatus.REFUNDED) {
-            booking.setStatus(BookingStatus.CANCELLED);
-            releaseSeats(booking);
+        if (payment.getStatus() == PaymentStatus.SUCCESS && status == PaymentStatus.FAILED) {
+            throw new BusinessException("Successful payments cannot be marked failed");
         }
+
+        if (status == PaymentStatus.SUCCESS) {
+            payment.setStatus(PaymentStatus.SUCCESS);
+            if (payment.getPaidAt() == null) {
+                payment.setPaidAt(LocalDateTime.now());
+            }
+            finalizeSuccessfulPayment(payment);
+        } else if (status == PaymentStatus.FAILED || status == PaymentStatus.REFUNDED) {
+            if (status == PaymentStatus.REFUNDED) {
+                validateRefundAllowed(payment, false);
+                payment.setRawResponse(appendRawResponse(payment.getRawResponse(), auditMessage));
+                payment.setStatus(PaymentStatus.REFUNDED);
+                finalizeRefundedPayment(payment);
+            } else {
+                payment.setStatus(PaymentStatus.FAILED);
+                finalizeFailedPayment(payment);
+            }
+        } else {
+            payment.setStatus(status);
+        }
+        paymentRepository.save(payment);
+    }
+
+    private void finalizeSuccessfulPayment(Payment payment) {
+        Booking booking = payment.getBooking();
+        boolean alreadyPaid = booking.getStatus() == BookingStatus.PAID;
+        payment.setStatus(PaymentStatus.SUCCESS);
+        if (payment.getPaidAt() == null) {
+            payment.setPaidAt(LocalDateTime.now());
+        }
+        booking.setStatus(BookingStatus.PAID);
+        markSeatsBooked(booking);
+        createTicketsIfMissing(booking);
         bookingRepository.save(booking);
+        if (!alreadyPaid) {
+            sendPaymentSuccessEmail(booking);
+        }
+    }
+
+    private void finalizeFailedPayment(Payment payment) {
+        Booking booking = payment.getBooking();
+        if (booking.getStatus() == BookingStatus.PAID) {
+            throw new BusinessException("Paid bookings cannot be failed");
+        }
+        booking.setStatus(BookingStatus.CANCELLED);
+        releaseSeats(booking);
+        cancelTickets(booking);
+        bookingRepository.save(booking);
+    }
+
+    private void finalizeRefundedPayment(Payment payment) {
+        Booking booking = payment.getBooking();
+        booking.setStatus(BookingStatus.REFUNDED);
+        releaseSeats(booking);
+        cancelTickets(booking);
+        bookingRepository.save(booking);
+    }
+
+    private void createTicketsIfMissing(Booking booking) {
+        List<BookingDetail> items = bookingDetailRepository.findByBookingId(booking.getId());
+        for (BookingDetail item : items) {
+            if (ticketRepository.existsByBookingDetailId(item.getId())) {
+                continue;
+            }
+            Ticket ticket = Ticket.builder()
+                    .bookingDetail(item)
+                    .ticketCode("TCK_" + booking.getBookingCode() + "_" + item.getId())
+                    .qrToken(UUID.randomUUID().toString())
+                    .status(TicketStatus.VALID)
+                    .checkedIn(false)
+                    .createdAt(LocalDateTime.now())
+                    .build();
+            ticketRepository.save(ticket);
+        }
+    }
+
+    private void cancelTickets(Booking booking) {
+        List<Ticket> tickets = ticketRepository.findByBookingDetailBookingId(booking.getId());
+        for (Ticket ticket : tickets) {
+            if (ticket.getStatus() != TicketStatus.USED) {
+                ticket.setStatus(TicketStatus.CANCELLED);
+            }
+        }
+        ticketRepository.saveAll(tickets);
+    }
+
+    private void validateRefundAllowed(Payment payment, boolean enforceShowtimeWindow) {
+        Booking booking = payment.getBooking();
+        if (payment.getStatus() != PaymentStatus.SUCCESS) {
+            throw new BusinessException("Only successful payments can be refunded");
+        }
+        if (booking == null || booking.getStatus() != BookingStatus.PAID) {
+            throw new BusinessException("Only paid bookings can be refunded");
+        }
+        assertNoUsedOrCheckedInTickets(booking);
+        if (enforceShowtimeWindow) {
+            LocalDateTime startTime = booking.getShowtime() != null ? booking.getShowtime().getStartTime() : null;
+            if (startTime == null || startTime.isBefore(LocalDateTime.now().plusHours(12))) {
+                throw new BusinessException("Paid tickets can only be cancelled at least 12 hours before showtime");
+            }
+        }
+    }
+
+    private void assertNoUsedOrCheckedInTickets(Booking booking) {
+        boolean hasUsedTicket = ticketRepository.findByBookingDetailBookingId(booking.getId()).stream()
+                .anyMatch(ticket -> ticket.getStatus() == TicketStatus.USED || Boolean.TRUE.equals(ticket.getCheckedIn()));
+        if (hasUsedTicket) {
+            throw new BusinessException("Cannot change booking because at least one ticket was used or checked in");
+        }
+    }
+
+    private void sendPaymentSuccessEmail(Booking booking) {
+        var user = booking.getUser();
+        if (user == null || !StringUtils.hasText(user.getEmail())) {
+            return;
+        }
+        try {
+            String subject = "Thanh toán thành công - " + booking.getBookingCode();
+            String body = "Xin chào " + user.getFullName() + ",\n\n"
+                    + "Đơn đặt vé " + booking.getBookingCode() + " đã thanh toán thành công.\n"
+                    + "Số tiền: " + booking.getFinalAmount() + " VND.\n"
+                    + "Vé điện tử đã được tạo trong hệ thống.\n\n"
+                    + "Cảm ơn bạn đã sử dụng Cinema Hub.";
+            emailService.sendEmail(user.getEmail(), subject, body);
+        } catch (Exception ex) {
+            log.warn("Cannot send payment success email for booking {}", booking.getBookingCode(), ex);
+        }
+    }
+
+    private String appendRawResponse(String rawResponse, String message) {
+        ObjectNode auditEntry = objectMapper.createObjectNode();
+        auditEntry.put("message", message);
+        auditEntry.put("at", LocalDateTime.now().toString());
+
+        try {
+            if (!StringUtils.hasText(rawResponse)) {
+                ObjectNode root = objectMapper.createObjectNode();
+                ArrayNode audit = objectMapper.createArrayNode();
+                audit.add(auditEntry);
+                root.set("audit", audit);
+                return objectMapper.writeValueAsString(root);
+            }
+
+            JsonNode existing = objectMapper.readTree(rawResponse);
+            if (existing.isObject()) {
+                ObjectNode root = (ObjectNode) existing;
+                ArrayNode audit = root.withArray("audit");
+                audit.add(auditEntry);
+                return objectMapper.writeValueAsString(root);
+            }
+
+            ObjectNode root = objectMapper.createObjectNode();
+            root.set("previousRawResponse", existing);
+            ArrayNode audit = objectMapper.createArrayNode();
+            audit.add(auditEntry);
+            root.set("audit", audit);
+            return objectMapper.writeValueAsString(root);
+        } catch (JsonProcessingException ex) {
+            ObjectNode root = objectMapper.createObjectNode();
+            root.put("previousRawResponse", rawResponse);
+            ArrayNode audit = objectMapper.createArrayNode();
+            audit.add(auditEntry);
+            root.set("audit", audit);
+            try {
+                return objectMapper.writeValueAsString(root);
+            } catch (JsonProcessingException serializationEx) {
+                throw new BusinessException("Cannot append payment audit info");
+            }
+        }
+    }
+
+    private Booking getBookingForPayment(Long bookingId) {
+        return bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
+    }
+
+    private void assertBookingOwnedBy(Booking booking, Long userId) {
+        if (booking == null || booking.getUser() == null || !booking.getUser().getId().equals(userId)) {
+            throw new ForbiddenException("You do not own this booking");
+        }
     }
 
     private void markSeatsBooked(Booking booking) {

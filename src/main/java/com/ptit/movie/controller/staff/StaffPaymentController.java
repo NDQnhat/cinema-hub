@@ -27,6 +27,7 @@ public class StaffPaymentController {
     @Operation(summary = "Lấy danh sách tất cả các giao dịch thanh toán")
     @GetMapping
     public ResponseEntity<ApiResponse<List<PaymentResponse>>> getAllPayments() {
+        // TODO: Filter by assigned cinema when a staff-cinema assignment model is added.
         return ResponseEntity.ok(ApiResponse.success(paymentService.getAllPayments(), "Success"));
     }
 
@@ -56,5 +57,12 @@ public class StaffPaymentController {
             @RequestBody PaymentRequest request) {
         PaymentResponse response = paymentService.updatePayment(id, request);
         return ResponseEntity.ok(ApiResponse.success(response, "Updated successfully"));
+    }
+
+    @Operation(summary = "Hoàn tiền giao dịch thanh toán")
+    @PostMapping("/{id}/refund")
+    public ResponseEntity<ApiResponse<PaymentResponse>> refundPayment(@PathVariable Long id) {
+        PaymentResponse response = paymentService.refundPayment(id);
+        return ResponseEntity.ok(ApiResponse.success(response, "Refunded successfully"));
     }
 }

@@ -35,6 +35,9 @@ public class ExtendedBookingServiceTest {
     @Mock
     private BookingConcessionRepository bookingConcessionRepository;
 
+    @Mock
+    private RoomRepository roomRepository;
+
     @InjectMocks
     private CinemaServiceImpl cinemaService;
 
@@ -57,6 +60,7 @@ public class ExtendedBookingServiceTest {
         List<Object[]> rows = new java.util.ArrayList<>();
         rows.add(row);
         when(cinemaRepository.findNearbyCinemas(20.980, 105.789)).thenReturn(rows);
+        when(roomRepository.countByCinemaIdAndIsDeletedFalse(1L)).thenReturn(2L);
 
         List<CinemaResponse> response = cinemaService.getNearbyCinemas(20.980, 105.789, 5.0);
 
