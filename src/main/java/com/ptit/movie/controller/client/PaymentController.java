@@ -1,16 +1,22 @@
 package com.ptit.movie.controller.client;
 
 import com.ptit.movie.dto.response.ApiResponse;
+import com.ptit.movie.dto.response.CreateSePayQrResponse;
 import com.ptit.movie.service.PaymentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.NotNull;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.Map;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/payments")
@@ -27,6 +33,22 @@ public class PaymentController {
     public ResponseEntity<ApiResponse<String>> initiatePayment(@RequestParam @NotNull Long bookingId) {
         String paymentUrl = paymentService.initiatePayment(bookingId);
         return ResponseEntity.ok(ApiResponse.success(paymentUrl, "URL thanh toán"));
+    }
+
+    @Operation(summary = "Create SePay payment QR")
+    @PostMapping("/sepay/create")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<ApiResponse<CreateSePayQrResponse>> createSePayQrPayment(@RequestParam @NotNull Long bookingId) {
+        CreateSePayQrResponse response = paymentService.createSePayQrPayment(bookingId);
+        return ResponseEntity.ok(ApiResponse.success(response, "SePay QR created"));
+    }
+
+    @Operation(summary = "Check SePay payment status")
+    @GetMapping("/sepay/check-status/{orderCode}")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<ApiResponse<String>> checkSePayPaymentStatus(@PathVariable String orderCode) {
+        String status = paymentService.checkSePayPaymentStatus(orderCode);
+        return ResponseEntity.ok(ApiResponse.success(status, "SePay payment status"));
     }
 
     // Webhook callback từ cổng thanh toán (VNPay)

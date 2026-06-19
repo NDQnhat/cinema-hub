@@ -1,7 +1,11 @@
 package com.ptit.movie.service.impl;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ptit.movie.dto.request.PaymentRequest;
+import com.ptit.movie.dto.response.CreateSePayQrResponse;
 import com.ptit.movie.dto.response.PaymentResponse;
+import com.ptit.movie.dto.response.SePayTransaction;
 import com.ptit.movie.entity.Booking;
 import com.ptit.movie.entity.BookingDetail;
 import com.ptit.movie.entity.Payment;
@@ -28,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -38,6 +43,8 @@ public class PaymentServiceImpl implements PaymentService {
     private final BookingRepository bookingRepository;
     private final PaymentRepository paymentRepository;
     private final BookingDetailRepository bookingDetailRepository;
+    private final SePayClient sePayClient;
+    private final ObjectMapper objectMapper;
 
     @Value("${app.payment.webhook-secret:}")
     private String webhookSecret;
@@ -106,6 +113,83 @@ public class PaymentServiceImpl implements PaymentService {
         paymentRepository.save(payment);
     }
 
+    @Override
+    @Transactional
+    public CreateSePayQrResponse createSePayQrPayment(Long bookingId) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
+
+        if (booking.getStatus() != BookingStatus.CONFIRMED && booking.getStatus() != BookingStatus.PENDING) {
+            throw new BusinessException("Invalid booking status for payment");
+        }
+
+        booking.setStatus(BookingStatus.PENDING);
+        bookingRepository.save(booking);
+
+        String transactionCode = "SEPAY_" + booking.getBookingCode();
+        String qrUrl = sePayClient.generateQrUrl(booking.getBookingCode(), booking.getFinalAmount());
+
+        Payment payment = paymentRepository.findByTransactionCode(transactionCode)
+                .orElseGet(() -> Payment.builder()
+                        .booking(booking)
+                        .provider(PaymentProvider.SEPAY)
+                        .transactionCode(transactionCode)
+                        .createdAt(LocalDateTime.now())
+                        .build());
+
+        payment.setBooking(booking);
+        payment.setProvider(PaymentProvider.SEPAY);
+        payment.setTransactionCode(transactionCode);
+        payment.setAmount(booking.getFinalAmount());
+        payment.setStatus(PaymentStatus.PENDING);
+        payment.setPaidAt(null);
+        payment.setRawResponse(null);
+        payment.setUpdatedAt(LocalDateTime.now());
+
+        paymentRepository.save(payment);
+        return new CreateSePayQrResponse(qrUrl, booking.getBookingCode(), booking.getFinalAmount());
+    }
+
+    @Override
+    @Transactional
+    public String checkSePayPaymentStatus(String orderCode) {
+        Payment payment = paymentRepository.findByBookingBookingCode(orderCode).stream()
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found for orderCode: " + orderCode));
+
+        if (payment.getStatus() == PaymentStatus.SUCCESS) {
+            return "SUCCESS";
+        }
+        if (payment.getStatus() == PaymentStatus.FAILED || payment.getStatus() == PaymentStatus.REFUNDED) {
+            return "FAILED";
+        }
+        if (isRecentlyChecked(payment)) {
+            return "PENDING";
+        }
+
+        Optional<SePayTransaction> matchedTransaction = sePayClient.findMatchingTransaction(orderCode, payment.getAmount());
+        payment.setUpdatedAt(LocalDateTime.now());
+
+        if (matchedTransaction.isEmpty()) {
+            paymentRepository.save(payment);
+            return "PENDING";
+        }
+
+        SePayTransaction sePayTransaction = matchedTransaction.get();
+        payment.setStatus(PaymentStatus.SUCCESS);
+        payment.setTransactionCode(sePayTransaction.id().toString());
+        payment.setPaidAt(LocalDateTime.now());
+        payment.setRawResponse(toJson(sePayTransaction));
+
+        Booking booking = payment.getBooking();
+        booking.setStatus(BookingStatus.PAID);
+        markSeatsBooked(booking);
+        bookingRepository.save(booking);
+        paymentRepository.save(payment);
+
+        return "SUCCESS";
+    }
+
     private void verifyWebhookSignatureIfConfigured(Map<String, String> payload) {
         if (!StringUtils.hasText(webhookSecret)) {
             return;
@@ -142,6 +226,19 @@ public class PaymentServiceImpl implements PaymentService {
             return result.toString();
         } catch (Exception ex) {
             throw new BusinessException("Cannot verify payment signature");
+        }
+    }
+
+    private boolean isRecentlyChecked(Payment payment) {
+        LocalDateTime lastCheckedAt = payment.getUpdatedAt() != null ? payment.getUpdatedAt() : payment.getCreatedAt();
+        return lastCheckedAt != null && lastCheckedAt.isAfter(LocalDateTime.now().minusSeconds(5));
+    }
+
+    private String toJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JsonProcessingException ex) {
+            throw new BusinessException("Cannot serialize payment response");
         }
     }
 

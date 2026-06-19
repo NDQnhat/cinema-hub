@@ -15,6 +15,9 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     Optional<Payment> findByTransactionCode(String transactionCode);
     List<Payment> findByBookingId(Long bookingId);
 
+    @Query("SELECT p FROM Payment p WHERE p.booking.bookingCode = :bookingCode ORDER BY p.createdAt DESC")
+    List<Payment> findByBookingBookingCode(@Param("bookingCode") String bookingCode);
+
     @Query(value = "SELECT DATE(COALESCE(p.paid_at, p.created_at)) AS `date`, COALESCE(SUM(p.amount), 0) AS revenue " +
             "FROM payments p " +
             "WHERE p.status = :status " +

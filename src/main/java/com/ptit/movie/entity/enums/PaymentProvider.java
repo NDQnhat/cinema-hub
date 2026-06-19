@@ -4,6 +4,7 @@ public enum PaymentProvider {
     MOMO,
     ZALOPAY,
     VNPAY,
+    SEPAY,
     STRIPE,
     CASH
 }
