@@ -5,8 +5,12 @@ import {
     DollarSign, Users, CreditCard, BarChart3,
     Package,
     Gift,
+    LogOut,
+    UserCircle,
 } from 'lucide-react';
 import { ConfigProvider } from 'antd';
+import { useAuth } from '../contexts/AuthContext';
+import { useNotify } from '../contexts/NotificationContext';
 import DashboardOverview from './pages/DashboardOverview';
 import MoviesPage from './pages/MoviesPage';
 import GenresPage from './pages/GenresPage';
@@ -38,6 +42,8 @@ type MenuSection = {
 const AdminDashboard = () => {
     const navigate = useNavigate();
     const location = useLocation();
+    const { user, logout } = useAuth();
+    const notify = useNotify();
 
     // Get current page from URL or default to dashboard
     // Remove /admin/ prefix and get the page name
@@ -141,17 +147,10 @@ const AdminDashboard = () => {
         navigate(path);
     };
 
-    const getPageTitle = () => {
-        // Check if viewing genre detail
-        if (currentPage === 'genres' && pathParts.length > 2) {
-            return 'Chi tiết thể loại';
-        }
-
-        for (const section of menuSections) {
-            const item = section.items.find(i => i.id === currentPage);
-            if (item) return item.label;
-        }
-        return 'Dashboard';
+    const handleLogout = async () => {
+        await logout();
+        notify('Đăng xuất thành công!', 'success');
+        navigate('/login');
     };
 
     return (
@@ -190,19 +189,33 @@ const AdminDashboard = () => {
                             </div>
                         ))}
                     </nav>
+                    <div className="border-t border-dark-100 p-4">
+                        <div className="flex items-center gap-3 rounded-lg bg-dark-200 px-3 py-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-500/15 text-red-400">
+                                <UserCircle size={24} />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-semibold text-white">
+                                    {user?.fullName || user?.email || 'Admin'}
+                                </p>
+                                <p className="truncate text-xs text-gray-400">
+                                    Administrator
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={handleLogout}
+                            className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-dark-100 px-4 py-2.5 text-sm font-semibold text-gray-300 transition-all hover:border-red-500/50 hover:bg-red-500/10 hover:text-red-300"
+                        >
+                            <LogOut size={16} />
+                            <span>Đăng xuất</span>
+                        </button>
+                    </div>
                 </aside>
 
                 {/* Main Content */}
                 <main className="flex-1 flex flex-col h-screen overflow-hidden">
-                    {/* Header */}
-                    <header className="bg-dark-300 border-b border-dark-100 shrink-0">
-                        <div className="flex items-center justify-between px-8 py-4">
-                            <h1 className="text-2xl font-bold text-white">
-                                {getPageTitle()}
-                            </h1>
-                        </div>
-                    </header>
-
                     {/* Page Content */}
                     <div key={location.pathname} className="flex-1 overflow-y-auto custom-scrollbar p-8">
                         {renderContent()}

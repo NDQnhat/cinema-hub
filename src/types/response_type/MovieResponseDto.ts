@@ -13,6 +13,8 @@ export interface MovieResponseDTO {
   trailerUrl: string;
   status: MovieStatus;
   country: string;
+  createdAt?: string;
+  updatedAt?: string;
   directorName: string;
   genreNames: string[];
   actorNames: string[];
