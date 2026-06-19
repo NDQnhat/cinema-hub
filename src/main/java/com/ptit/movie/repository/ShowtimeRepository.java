@@ -77,6 +77,18 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, Long> {
             @Param("endTime") LocalDateTime endTime);
 
     @Query("""
+            SELECT s.startTime FROM Showtime s
+            WHERE s.movie.id = :movieId
+            AND s.status = :status
+            AND s.startTime >= :startTime
+            ORDER BY s.startTime ASC
+            """)
+    List<LocalDateTime> findStartTimesByMovieIdAndStatusAndStartTimeAfter(
+            @Param("movieId") Long movieId,
+            @Param("status") ShowtimeStatus status,
+            @Param("startTime") LocalDateTime startTime);
+
+    @Query("""
             SELECT s FROM Showtime s
             JOIN FETCH s.room room
             JOIN FETCH room.cinema cinema

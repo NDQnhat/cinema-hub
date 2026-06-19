@@ -47,9 +47,16 @@ public class ShowtimeServiceImpl implements ShowtimeService {
     @Transactional(readOnly = true)
     public List<Object> getShowtimesByMovieAndDate(Long movieId, LocalDate date) {
         LocalDateTime start = date.atStartOfDay();
+        LocalDateTime now = LocalDateTime.now();
+        if (date.equals(now.toLocalDate())) {
+            start = now;
+        } else if (date.isBefore(now.toLocalDate())) {
+            return List.of();
+        }
         LocalDateTime end = date.plusDays(1).atStartOfDay();
         return showtimeRepository.findByMovieIdAndStartTimeBetweenWithRoomAndCinema(movieId, start, end)
                 .stream()
+                .filter(s -> s.getStatus() == ShowtimeStatus.SCHEDULED)
                 .map(this::mapToResponse)
                 .map(response -> (Object) response)
                 .toList();
@@ -59,11 +66,31 @@ public class ShowtimeServiceImpl implements ShowtimeService {
     @Transactional(readOnly = true)
     public List<Object> getShowtimesByCinemaAndDate(Long cinemaId, LocalDate date) {
         LocalDateTime start = date.atStartOfDay();
+        LocalDateTime now = LocalDateTime.now();
+        if (date.equals(now.toLocalDate())) {
+            start = now;
+        } else if (date.isBefore(now.toLocalDate())) {
+            return List.of();
+        }
         LocalDateTime end = date.plusDays(1).atStartOfDay();
         return showtimeRepository.findByRoomCinemaIdAndStartTimeBetweenWithRoomAndCinema(cinemaId, start, end)
                 .stream()
+                .filter(s -> s.getStatus() == ShowtimeStatus.SCHEDULED)
                 .map(this::mapToResponse)
                 .map(response -> (Object) response)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<LocalDate> getShowtimeDatesByMovie(Long movieId) {
+        LocalDateTime now = LocalDateTime.now();
+        return showtimeRepository.findStartTimesByMovieIdAndStatusAndStartTimeAfter(
+                        movieId, ShowtimeStatus.SCHEDULED, now)
+                .stream()
+                .map(LocalDateTime::toLocalDate)
+                .distinct()
+                .sorted()
                 .toList();
     }
 
