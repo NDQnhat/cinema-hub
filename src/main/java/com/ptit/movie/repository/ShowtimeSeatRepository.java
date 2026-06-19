@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 @Repository
@@ -20,6 +21,15 @@ public interface ShowtimeSeatRepository extends JpaRepository<ShowtimeSeat, Long
     List<ShowtimeSeat> findWithLockByShowtimeIdAndSeatIdIn(@Param("showtimeId") Long showtimeId, @Param("seatIds") List<Long> seatIds);
 
     List<ShowtimeSeat> findByStatusAndHeldUntilBefore(ShowtimeSeatStatus status, LocalDateTime heldUntil);
+
+    @Query("""
+            SELECT ss FROM ShowtimeSeat ss
+            WHERE ss.showtime.endTime <= :now
+            AND ss.status IN :statuses
+            """)
+    List<ShowtimeSeat> findEndedShowtimeSeatsByStatusIn(
+            @Param("now") LocalDateTime now,
+            @Param("statuses") Collection<ShowtimeSeatStatus> statuses);
 
     @Query("""
             SELECT ss FROM ShowtimeSeat ss

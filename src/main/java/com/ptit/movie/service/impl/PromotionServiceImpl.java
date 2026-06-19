@@ -4,12 +4,15 @@ import com.ptit.movie.dto.request.PromotionRequest;
 import com.ptit.movie.dto.response.PromotionResponse;
 import com.ptit.movie.entity.Booking;
 import com.ptit.movie.entity.Promotion;
+import com.ptit.movie.entity.PromotionUsage;
 import com.ptit.movie.entity.enums.BookingStatus;
 import com.ptit.movie.entity.enums.DiscountType;
 import com.ptit.movie.exception.BusinessException;
+import com.ptit.movie.exception.ConflictException;
 import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.PromotionRepository;
+import com.ptit.movie.repository.PromotionUsageRepository;
 import com.ptit.movie.service.PromotionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -26,6 +29,7 @@ public class PromotionServiceImpl implements PromotionService {
 
     private final BookingRepository bookingRepository;
     private final PromotionRepository promotionRepository;
+    private final PromotionUsageRepository promotionUsageRepository;
 
     // Áp dụng mã giảm giá vào đơn đặt vé — Optimistic Lock chống race condition trên usedCount
     @Override
@@ -43,7 +47,11 @@ public class PromotionServiceImpl implements PromotionService {
     private void applyPromotionInternal(Long bookingId, Long userId, String code) {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
-        Promotion promotion = promotionRepository.findByCode(code)
+        if (code == null || code.isBlank()) {
+            throw new BusinessException("Promotion code is required");
+        }
+
+        Promotion promotion = promotionRepository.findByCodeIgnoreCase(code.trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Promotion not found"));
 
         if (userId != null && !booking.getUser().getId().equals(userId)) {
@@ -58,7 +66,11 @@ public class PromotionServiceImpl implements PromotionService {
             throw new BusinessException("Promotion has already been applied to this booking");
         }
 
-        if (!promotion.getIsActive() || LocalDateTime.now().isBefore(promotion.getStartTime()) || LocalDateTime.now().isAfter(promotion.getEndTime())) {
+        if (promotionUsageRepository.existsByBookingId(bookingId)) {
+            throw new BusinessException("Promotion has already been applied to this booking");
+        }
+
+        if (!Boolean.TRUE.equals(promotion.getIsActive()) || LocalDateTime.now().isBefore(promotion.getStartTime()) || LocalDateTime.now().isAfter(promotion.getEndTime())) {
             throw new BusinessException("Promotion is not valid");
         }
 
@@ -83,15 +95,27 @@ public class PromotionServiceImpl implements PromotionService {
         } else {
             discount = promotion.getDiscountValue();
         }
+        if (discount.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException("Promotion discount is invalid");
+        }
+        if (discount.compareTo(booking.getFinalAmount()) > 0) {
+            discount = booking.getFinalAmount();
+        }
 
-        // Apply discount
         booking.setDiscountAmount(discount);
-        booking.setFinalAmount(booking.getFinalAmount().subtract(discount));
+        booking.setFinalAmount(booking.getFinalAmount().subtract(discount).max(BigDecimal.ZERO));
         bookingRepository.save(booking);
 
-        // Update used count (optimistic lock is triggered by @Version in entity)
         promotion.setUsedCount((promotion.getUsedCount() != null ? promotion.getUsedCount() : 0) + 1);
         promotionRepository.save(promotion);
+
+        PromotionUsage usage = PromotionUsage.builder()
+                .promotion(promotion)
+                .user(booking.getUser())
+                .booking(booking)
+                .usedAt(LocalDateTime.now())
+                .build();
+        promotionUsageRepository.save(usage);
     }
 
     @Override
@@ -113,6 +137,7 @@ public class PromotionServiceImpl implements PromotionService {
     public PromotionResponse createPromotion(PromotionRequest request) {
         Promotion promotion = new Promotion();
         applyRequest(promotion, request);
+        validatePromotion(promotion, null);
         if (promotion.getUsedCount() == null) {
             promotion.setUsedCount(0);
         }
@@ -126,6 +151,7 @@ public class PromotionServiceImpl implements PromotionService {
         Promotion promotion = promotionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Promotion not found: " + id));
         applyRequest(promotion, request);
+        validatePromotion(promotion, id);
         return mapToResponse(promotionRepository.save(promotion));
     }
 
@@ -139,7 +165,7 @@ public class PromotionServiceImpl implements PromotionService {
 
     private void applyRequest(Promotion promotion, PromotionRequest request) {
         if (request.code() != null) {
-            promotion.setCode(request.code());
+            promotion.setCode(request.code().trim().toUpperCase());
         }
         if (request.description() != null) {
             promotion.setDescription(request.description());
@@ -170,6 +196,56 @@ public class PromotionServiceImpl implements PromotionService {
         }
         if (request.isActive() != null) {
             promotion.setIsActive(request.isActive());
+        }
+    }
+
+    private void validatePromotion(Promotion promotion, Long currentId) {
+        if (promotion.getCode() == null || promotion.getCode().isBlank()) {
+            throw new BusinessException("Promotion code is required");
+        }
+        if (promotion.getDiscountType() == null) {
+            throw new BusinessException("discountType is required");
+        }
+        if (promotion.getDiscountValue() == null) {
+            throw new BusinessException("discountValue is required");
+        }
+        if (promotion.getDiscountValue().compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException("discountValue must be greater than or equal to 0");
+        }
+        if (promotion.getDiscountType() == DiscountType.PERCENT
+                && promotion.getDiscountValue().compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw new BusinessException("PERCENT discountValue must not exceed 100");
+        }
+        if (promotion.getMinOrderValue() != null && promotion.getMinOrderValue().compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException("minOrderValue must be greater than or equal to 0");
+        }
+        if (promotion.getMaxDiscount() != null && promotion.getMaxDiscount().compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException("maxDiscount must be greater than or equal to 0");
+        }
+        if (promotion.getStartTime() == null || promotion.getEndTime() == null) {
+            throw new BusinessException("startTime and endTime are required");
+        }
+        if (!promotion.getEndTime().isAfter(promotion.getStartTime())) {
+            throw new BusinessException("endTime must be after startTime");
+        }
+        if (promotion.getUsageLimit() != null && promotion.getUsageLimit() < 0) {
+            throw new BusinessException("usageLimit must be greater than or equal to 0");
+        }
+        if (promotion.getUsedCount() != null && promotion.getUsedCount() < 0) {
+            throw new BusinessException("usedCount must be greater than or equal to 0");
+        }
+        if (promotion.getUsageLimit() != null && promotion.getUsedCount() != null
+                && promotion.getUsedCount() > promotion.getUsageLimit()) {
+            throw new BusinessException("usedCount must not exceed usageLimit");
+        }
+        if (promotion.getIsActive() == null) {
+            promotion.setIsActive(true);
+        }
+        boolean duplicate = currentId == null
+                ? promotionRepository.existsByCodeIgnoreCase(promotion.getCode())
+                : promotionRepository.existsByCodeIgnoreCaseAndIdNot(promotion.getCode(), currentId);
+        if (duplicate) {
+            throw new ConflictException("Promotion code already exists");
         }
     }
 

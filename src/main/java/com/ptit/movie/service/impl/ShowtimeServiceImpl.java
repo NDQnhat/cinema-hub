@@ -23,6 +23,7 @@ import com.ptit.movie.entity.ShowtimeSeat;
 import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
 import java.math.BigDecimal;
 import lombok.RequiredArgsConstructor;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -76,10 +77,8 @@ public class ShowtimeServiceImpl implements ShowtimeService {
                 .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + request.roomId()));
 
         LocalDateTime startTime = request.startTime();
-        LocalDateTime endTime = startTime.plusMinutes(movie.getDurationMinutes() != null ? movie.getDurationMinutes() : 120).plusMinutes(15);
-        if (!endTime.isAfter(startTime)) {
-            throw new BusinessException("End time must be after start time");
-        }
+        LocalDateTime endTime = calculateEndTime(startTime, movie);
+        validateBasePrice(request.basePrice());
 
         boolean conflict = showtimeRepository.existsByRoomIdAndStartTimeBetweenOrEndTimeBetween(
                 room.getId(), startTime, endTime
@@ -149,15 +148,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         }
 
         LocalDateTime startTime = request.startTime() != null ? request.startTime() : showtime.getStartTime();
-        LocalDateTime endTime = request.endTime();
-        if (endTime == null) {
-            Integer duration = showtime.getMovie() != null ? showtime.getMovie().getDurationMinutes() : null;
-            int runtime = duration != null ? duration : 120;
-            endTime = startTime.plusMinutes(runtime).plusMinutes(15);
-        }
-        if (!endTime.isAfter(startTime)) {
-            throw new BusinessException("End time must be after start time");
-        }
+        LocalDateTime endTime = calculateEndTime(startTime, showtime.getMovie());
 
         boolean conflict = showtimeRepository.existsByRoomIdAndTimeRangeAndIdNot(
                 showtime.getRoom().getId(), showtime.getId(), startTime, endTime);
@@ -169,13 +160,16 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         showtime.setEndTime(endTime);
 
         if (request.basePrice() != null) {
+            validateBasePrice(request.basePrice());
             showtime.setBasePrice(request.basePrice());
         }
         if (request.status() != null) {
             showtime.setStatus(request.status());
         }
 
-        return mapToResponse(showtimeRepository.save(showtime));
+        Showtime saved = showtimeRepository.save(showtime);
+        refreshAvailableSeatPrices(saved);
+        return mapToResponse(saved);
     }
 
     @Override
@@ -188,6 +182,60 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         }
         showtimeSeatRepository.deleteByShowtimeId(id);
         showtimeRepository.delete(showtime);
+    }
+
+    @Transactional
+    @Scheduled(fixedDelay = 60000)
+    public void completeEndedShowtimes() {
+        LocalDateTime now = LocalDateTime.now();
+        List<Showtime> endedShowtimes = showtimeRepository.findByStatusInAndEndTimeBefore(
+                List.of(ShowtimeStatus.SCHEDULED, ShowtimeStatus.ONGOING),
+                now
+        );
+        for (Showtime showtime : endedShowtimes) {
+            showtime.setStatus(ShowtimeStatus.ENDED);
+        }
+        showtimeRepository.saveAll(endedShowtimes);
+
+        List<ShowtimeSeat> staleSeats = showtimeSeatRepository.findEndedShowtimeSeatsByStatusIn(
+                now,
+                List.of(ShowtimeSeatStatus.HELD)
+        );
+        for (ShowtimeSeat seat : staleSeats) {
+            seat.setStatus(ShowtimeSeatStatus.AVAILABLE);
+            seat.setHeldBy(null);
+            seat.setHeldUntil(null);
+        }
+        showtimeSeatRepository.saveAll(staleSeats);
+    }
+
+    private LocalDateTime calculateEndTime(LocalDateTime startTime, Movie movie) {
+        if (startTime == null) {
+            throw new BusinessException("startTime is required");
+        }
+        if (movie == null || movie.getDurationMinutes() == null || movie.getDurationMinutes() <= 0) {
+            throw new BusinessException("Movie duration must be configured and greater than 0");
+        }
+        return startTime.plusMinutes(movie.getDurationMinutes());
+    }
+
+    private void validateBasePrice(BigDecimal basePrice) {
+        if (basePrice == null) {
+            throw new BusinessException("basePrice is required");
+        }
+        if (basePrice.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException("basePrice must be greater than or equal to 0");
+        }
+    }
+
+    private void refreshAvailableSeatPrices(Showtime showtime) {
+        List<ShowtimeSeat> seats = showtimeSeatRepository.findByShowtimeId(showtime.getId());
+        for (ShowtimeSeat seat : seats) {
+            if (seat.getStatus() == ShowtimeSeatStatus.AVAILABLE || seat.getStatus() == ShowtimeSeatStatus.HELD) {
+                seat.setPrice(priceConfigService.calculateSeatPrice(showtime, seat.getSeat()));
+            }
+        }
+        showtimeSeatRepository.saveAll(seats);
     }
 
     private ShowtimeResponse mapToResponse(Showtime showtime) {

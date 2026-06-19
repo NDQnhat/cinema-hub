@@ -226,6 +226,7 @@ CREATE TABLE price_configs (
     seat_type_id     INT UNSIGNED NOT NULL,          -- [ĐỔI] enum -> FK
     hall_type        ENUM('2D', '3D', 'IMAX', '4DX') NOT NULL,
     surcharge_amount DECIMAL(10, 0) DEFAULT 0,
+    UNIQUE KEY uq_price_config_business_key (day_type, time_slot, seat_type_id, hall_type),
     FOREIGN KEY (seat_type_id) REFERENCES seat_types(id)
 );
 
@@ -244,6 +245,8 @@ CREATE TABLE showtimes (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (movie_id) REFERENCES movies(id) ON DELETE CASCADE,
     FOREIGN KEY (hall_id)  REFERENCES halls(id)  ON DELETE CASCADE,
+    UNIQUE KEY uq_showtime_hall_start (hall_id, start_time),
+    INDEX idx_showtime_hall_time (hall_id, start_time, end_time),
     INDEX idx_showtime_time (start_time)
 );
 
@@ -256,6 +259,8 @@ CREATE TABLE showtime_seats (
     status      ENUM('AVAILABLE', 'HELD', 'BOOKED', 'MAINTENANCE') NOT NULL DEFAULT 'AVAILABLE',
     price       DECIMAL(10, 0) NOT NULL,            -- Giá đã tính sau Pricing Matrix
     booked_at   TIMESTAMP NULL,
+    held_by     INT UNSIGNED NULL,
+    held_until  DATETIME NULL,
     UNIQUE KEY uq_showtime_seat (showtime_id, seat_id),
     FOREIGN KEY (showtime_id) REFERENCES showtimes(id) ON DELETE CASCADE,
     FOREIGN KEY (seat_id)     REFERENCES seats(id),
@@ -392,6 +397,7 @@ CREATE TABLE promotions (
     max_discount    DECIMAL(10, 0),
     usage_limit     INT UNSIGNED DEFAULT NULL,      -- NULL = không giới hạn
     used_count      INT UNSIGNED DEFAULT 0,
+    version         BIGINT DEFAULT NULL,
     start_time      DATETIME NOT NULL,
     end_time        DATETIME NOT NULL,
     is_active       TINYINT(1) DEFAULT 1,
@@ -405,6 +411,7 @@ CREATE TABLE promotion_usages (
     user_id      INT UNSIGNED NOT NULL,
     booking_id   INT UNSIGNED NOT NULL,
     used_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_promotion_usage_booking (booking_id),
     FOREIGN KEY (promotion_id) REFERENCES promotions(id),
     FOREIGN KEY (user_id)      REFERENCES users(id),
     FOREIGN KEY (booking_id)   REFERENCES bookings(id)

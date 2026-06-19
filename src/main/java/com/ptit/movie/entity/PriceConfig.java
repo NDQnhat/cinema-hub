@@ -16,6 +16,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -24,7 +25,15 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Table(name = "price_configs")
+@Table(
+        name = "price_configs",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uq_price_config_business_key",
+                        columnNames = {"day_type", "time_slot", "seat_type_id", "hall_type"}
+                )
+        }
+)
 @Getter
 @Setter
 @NoArgsConstructor

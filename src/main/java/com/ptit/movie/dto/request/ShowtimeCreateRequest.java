@@ -1,7 +1,7 @@
 package com.ptit.movie.dto.request;
 
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -17,7 +17,7 @@ public record ShowtimeCreateRequest(
         LocalDateTime startTime,
 
         @NotNull(message = "basePrice is required")
-        @Positive(message = "basePrice must be positive")
+        @PositiveOrZero(message = "basePrice must be greater than or equal to 0")
         BigDecimal basePrice
 ) {
 }

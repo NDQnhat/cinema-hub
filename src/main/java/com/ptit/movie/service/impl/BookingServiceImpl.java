@@ -25,6 +25,7 @@ import com.ptit.movie.repository.UserRepository;
 import com.ptit.movie.service.BookingService;
 import com.ptit.movie.service.EmailService;
 import com.ptit.movie.service.PaymentService;
+import com.ptit.movie.service.PriceConfigService;
 import com.ptit.movie.service.SeatService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -52,6 +53,7 @@ public class BookingServiceImpl implements BookingService {
     private final PaymentRepository paymentRepository;
     private final TicketRepository ticketRepository;
     private final SeatService seatService;
+    private final PriceConfigService priceConfigService;
     private final EmailService emailService;
     private final PaymentService paymentService;
 
@@ -91,7 +93,9 @@ public class BookingServiceImpl implements BookingService {
 
         BigDecimal totalAmount = BigDecimal.ZERO;
         for (ShowtimeSeat ss : showtimeSeats) {
-            totalAmount = totalAmount.add(ss.getPrice());
+            BigDecimal ticketPrice = priceConfigService.calculateSeatPrice(showtime, ss.getSeat());
+            ss.setPrice(ticketPrice);
+            totalAmount = totalAmount.add(ticketPrice);
         }
 
         Booking booking = Booking.builder()
@@ -114,7 +118,7 @@ public class BookingServiceImpl implements BookingService {
             BookingDetail item = BookingDetail.builder()
                     .booking(booking)
                     .showtimeSeat(ss)
-                    .ticketPrice(ss.getPrice()) // snapshot price
+                    .ticketPrice(ss.getPrice())
                     .createdAt(LocalDateTime.now())
                     .build();
             bookingDetailRepository.save(item);

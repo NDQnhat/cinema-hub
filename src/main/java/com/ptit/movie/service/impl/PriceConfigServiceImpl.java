@@ -13,6 +13,8 @@ import com.ptit.movie.entity.Seat;
 import com.ptit.movie.entity.enums.PriceDayType;
 import com.ptit.movie.entity.enums.TimeSlot;
 import com.ptit.movie.entity.enums.HallType;
+import com.ptit.movie.exception.BusinessException;
+import com.ptit.movie.exception.ConflictException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +49,7 @@ public class PriceConfigServiceImpl implements PriceConfigService {
     public PriceConfigResponse createPriceConfig(PriceConfigRequest request) {
         PriceConfig config = new PriceConfig();
         applyRequest(config, request);
+        validateConfig(config, null);
         return mapToResponse(priceConfigRepository.save(config));
     }
 
@@ -56,6 +59,7 @@ public class PriceConfigServiceImpl implements PriceConfigService {
         PriceConfig config = priceConfigRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Price config not found: " + id));
         applyRequest(config, request);
+        validateConfig(config, id);
         return mapToResponse(priceConfigRepository.save(config));
     }
 
@@ -84,6 +88,28 @@ public class PriceConfigServiceImpl implements PriceConfigService {
         }
         if (request.surchargeAmount() != null) {
             config.setSurchargeAmount(request.surchargeAmount());
+        }
+    }
+
+    private void validateConfig(PriceConfig config, Integer currentId) {
+        if (config.getDayType() == null || config.getTimeSlot() == null
+                || config.getSeatType() == null || config.getHallType() == null) {
+            throw new BusinessException("dayType, timeSlot, seatTypeId and hallType are required");
+        }
+        if (config.getSurchargeAmount() == null) {
+            config.setSurchargeAmount(BigDecimal.ZERO);
+        }
+        if (config.getSurchargeAmount().compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException("surchargeAmount must be greater than or equal to 0");
+        }
+
+        boolean duplicate = currentId == null
+                ? priceConfigRepository.existsByDayTypeAndTimeSlotAndSeatType_IdAndHallType(
+                        config.getDayType(), config.getTimeSlot(), config.getSeatType().getId(), config.getHallType())
+                : priceConfigRepository.existsByDayTypeAndTimeSlotAndSeatType_IdAndHallTypeAndIdNot(
+                        config.getDayType(), config.getTimeSlot(), config.getSeatType().getId(), config.getHallType(), currentId);
+        if (duplicate) {
+            throw new ConflictException("Price config already exists for this day type, time slot, seat type and hall type");
         }
     }
 
@@ -130,10 +156,13 @@ public class PriceConfigServiceImpl implements PriceConfigService {
             }
         }
 
-        BigDecimal basePrice = showtime.getBasePrice() != null ? showtime.getBasePrice() : BigDecimal.valueOf(80000);
+        BigDecimal basePrice = showtime.getBasePrice() != null ? showtime.getBasePrice() : BigDecimal.ZERO;
         BigDecimal surcharge = priceConfigRepository.findByDayTypeAndTimeSlotAndSeatTypeAndHallType(
                 dayType, timeSlot, seat.getSeatType(), hallType
         ).map(PriceConfig::getSurchargeAmount).orElse(BigDecimal.ZERO);
+        if (surcharge == null) {
+            surcharge = BigDecimal.ZERO;
+        }
 
         BigDecimal seatExtra = (seat.getSeatType() != null && seat.getSeatType().getExtraPrice() != null) ?
                 seat.getSeatType().getExtraPrice() : BigDecimal.ZERO;

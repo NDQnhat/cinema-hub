@@ -15,5 +15,13 @@ public interface PriceConfigRepository extends JpaRepository<PriceConfig, Intege
     Optional<PriceConfig> findByDayTypeAndTimeSlotAndSeatTypeAndHallType(
             PriceDayType dayType, TimeSlot timeSlot, SeatType seatType, HallType hallType
     );
+
+    boolean existsByDayTypeAndTimeSlotAndSeatType_IdAndHallType(
+            PriceDayType dayType, TimeSlot timeSlot, Long seatTypeId, HallType hallType
+    );
+
+    boolean existsByDayTypeAndTimeSlotAndSeatType_IdAndHallTypeAndIdNot(
+            PriceDayType dayType, TimeSlot timeSlot, Long seatTypeId, HallType hallType, Integer id
+    );
 }
 

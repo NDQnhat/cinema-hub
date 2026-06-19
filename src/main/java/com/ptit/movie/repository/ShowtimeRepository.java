@@ -32,6 +32,8 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, Long> {
 
     List<Showtime> findByRoomCinemaId(Long cinemaId);
 
+    List<Showtime> findByStatusInAndEndTimeBefore(Collection<ShowtimeStatus> statuses, LocalDateTime endTime);
+
     @Query("""
             SELECT s FROM Showtime s
             JOIN FETCH s.room room

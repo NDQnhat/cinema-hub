@@ -424,6 +424,7 @@ CREATE TABLE `price_configs` (
   `day_type` enum('HOLIDAY','WEEKDAY','WEEKEND') NOT NULL,
   `time_slot` enum('AFTERNOON','EVENING','MORNING','NIGHT') NOT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_price_config_business_key` (`day_type`,`time_slot`,`seat_type_id`,`hall_type`),
   KEY `FKgv4pepejs1n19pyoqffn6le1m` (`seat_type_id`),
   CONSTRAINT `FKgv4pepejs1n19pyoqffn6le1m` FOREIGN KEY (`seat_type_id`) REFERENCES `seat_types` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -443,6 +444,7 @@ CREATE TABLE `promotion_usages` (
   `used_at` datetime(6) DEFAULT NULL,
   `user_id` bigint NOT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_promotion_usage_booking` (`booking_id`),
   KEY `FKcqkcnxdjecw60lhlrsquewf4e` (`booking_id`),
   KEY `FKoyp72sti54877xp17yac81qai` (`promotion_id`),
   KEY `FKufp8twapfql1y1tmdny6qetw` (`user_id`),
@@ -570,12 +572,15 @@ DROP TABLE IF EXISTS `rooms`;
 CREATE TABLE `rooms` (
   `capacity` int NOT NULL,
   `is_active` bit(1) DEFAULT NULL,
+  `is_deleted` bit(1) NOT NULL DEFAULT b'0',
   `cinema_id` bigint NOT NULL,
+  `deleted_at` datetime(6) DEFAULT NULL,
   `id` bigint NOT NULL AUTO_INCREMENT,
   `room_type` varchar(50) NOT NULL,
   `name` varchar(100) NOT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_room_cinema_id` (`cinema_id`),
+  KEY `idx_room_deleted_cinema` (`is_deleted`,`cinema_id`),
   CONSTRAINT `FKjp9bjtvlojbw581bpq23cpw4j` FOREIGN KEY (`cinema_id`) REFERENCES `cinemas` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -627,13 +632,16 @@ DROP TABLE IF EXISTS `seats`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `seats` (
   `is_active` bit(1) DEFAULT NULL,
+  `is_deleted` bit(1) NOT NULL DEFAULT b'0',
   `seat_number` int NOT NULL,
+  `deleted_at` datetime(6) DEFAULT NULL,
   `seat_row` varchar(5) NOT NULL,
   `id` bigint NOT NULL AUTO_INCREMENT,
   `room_id` bigint NOT NULL,
   `seat_type_id` bigint NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_room_seat` (`room_id`,`seat_row`,`seat_number`),
+  KEY `idx_seat_deleted_room` (`is_deleted`,`room_id`),
   KEY `FK_seat_seat_type` (`seat_type_id`),
   CONSTRAINT `FKg993pi7ucgy616icmddq8u335` FOREIGN KEY (`room_id`) REFERENCES `rooms` (`id`),
   CONSTRAINT `FK_seat_seat_type` FOREIGN KEY (`seat_type_id`) REFERENCES `seat_types` (`id`)
@@ -682,7 +690,9 @@ CREATE TABLE `showtimes` (
   `start_time` datetime(6) NOT NULL,
   `status` enum('CANCELLED','ENDED','ONGOING','SCHEDULED') DEFAULT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_showtime_room_start` (`room_id`,`start_time`),
   KEY `idx_showtime_time` (`start_time`),
+  KEY `idx_showtime_room_time` (`room_id`,`start_time`,`end_time`),
   KEY `FKeltpyuei1d5g3n6ikpsjwwil6` (`movie_id`),
   KEY `FKrumrrbei9jppryk4teoyoetit` (`room_id`),
   CONSTRAINT `FKeltpyuei1d5g3n6ikpsjwwil6` FOREIGN KEY (`movie_id`) REFERENCES `movies` (`id`),
