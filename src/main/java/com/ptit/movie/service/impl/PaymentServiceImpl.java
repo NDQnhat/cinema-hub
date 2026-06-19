@@ -393,6 +393,33 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     @Transactional
+    public void mockPaymentSuccess(Long bookingId, Long userId) {
+        Booking booking = getBookingForPayment(bookingId);
+        assertBookingOwnedBy(booking, userId);
+        if (booking.getStatus() == BookingStatus.PAID) {
+            throw new BusinessException("Booking is already paid");
+        }
+        String transactionCode = "MOCK_" + booking.getBookingCode();
+        Payment payment = paymentRepository.findByTransactionCode(transactionCode)
+                .orElseGet(() -> Payment.builder()
+                        .booking(booking)
+                        .provider(PaymentProvider.SEPAY)
+                        .transactionCode(transactionCode)
+                        .amount(booking.getFinalAmount())
+                        .status(PaymentStatus.SUCCESS)
+                        .paidAt(LocalDateTime.now())
+                        .createdAt(LocalDateTime.now())
+                        .build());
+        payment.setStatus(PaymentStatus.SUCCESS);
+        payment.setPaidAt(LocalDateTime.now());
+        payment.setTransactionCode(transactionCode);
+        payment.setAmount(booking.getFinalAmount());
+        finalizeSuccessfulPayment(payment);
+        paymentRepository.save(payment);
+    }
+
+    @Override
+    @Transactional
     public void deletePayment(Long id) {
         Payment payment = paymentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found: " + id));

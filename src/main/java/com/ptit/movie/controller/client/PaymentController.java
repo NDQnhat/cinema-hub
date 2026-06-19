@@ -59,6 +59,16 @@ public class PaymentController {
         return ResponseEntity.ok(ApiResponse.success(status, "SePay payment status"));
     }
 
+    @Operation(summary = "Mock payment success for dev testing")
+    @PostMapping("/mock-success/{bookingId}")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<ApiResponse<Void>> mockPaymentSuccess(
+            @PathVariable Long bookingId,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        paymentService.mockPaymentSuccess(bookingId, userDetails.getUser().getId());
+        return ResponseEntity.ok(ApiResponse.success(null, "Payment marked as SUCCESS"));
+    }
+
     // Webhook callback từ cổng thanh toán (VNPay)
     @Operation(summary = "Webhook nhận kết quả thanh toán từ VNPay")
     @PostMapping("/webhook")

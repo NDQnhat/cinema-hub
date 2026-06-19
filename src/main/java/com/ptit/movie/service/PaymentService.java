@@ -22,5 +22,6 @@ public interface PaymentService {
     PaymentResponse refundPayment(Long id);
     PaymentResponse refundPayment(Long id, boolean enforceShowtimeWindow, String auditMessage);
     void finalizeSuccessfulBooking(Long bookingId);
+    void mockPaymentSuccess(Long bookingId, Long userId);
     void deletePayment(Long id);
 }

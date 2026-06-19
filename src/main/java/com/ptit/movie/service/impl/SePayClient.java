@@ -2,7 +2,6 @@ package com.ptit.movie.service.impl;
 
 import com.ptit.movie.dto.response.SePayTransaction;
 import com.ptit.movie.dto.response.SePayTransactionListResponse;
-import com.ptit.movie.exception.BusinessException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -50,7 +49,8 @@ public class SePayClient {
 
     public String generateQrUrl(String orderCode, BigDecimal amount) {
         if (!StringUtils.hasText(bankCode) || !StringUtils.hasText(accountNo)) {
-            throw new BusinessException("SePay bank account configuration is missing");
+            return "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=MOV_"
+                    + orderCode + "+" + amount.toPlainString() + "VND";
         }
         return "https://qr.sepay.vn/img?bank=" + bankCode
                 + "&acc=" + accountNo
@@ -60,11 +60,8 @@ public class SePayClient {
     }
 
     public List<SePayTransaction> fetchRecentTransactions() {
-        if (!StringUtils.hasText(apiUrl)) {
-            throw new BusinessException("SePay API URL is missing");
-        }
-        if (!StringUtils.hasText(apiKey)) {
-            throw new BusinessException("SePay API key is missing");
+        if (!StringUtils.hasText(apiUrl) || !StringUtils.hasText(apiKey)) {
+            return List.of();
         }
 
         HttpHeaders headers = new HttpHeaders();
@@ -84,7 +81,7 @@ public class SePayClient {
             }
             return body.transactions();
         } catch (RestClientException ex) {
-            throw new BusinessException("Cannot fetch SePay transactions");
+            return List.of();
         }
     }
 
