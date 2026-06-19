@@ -117,3 +117,44 @@ GET /api/v1/admin/movies/search?type=COMEDY&status=NOW_SHOWING
 | 11 | `src/main/java/com/ptit/movie/controller/admin/AdminMovieController.java` | Sửa |
 | 12 | `src/main/resources/db/schema.sql` | Sửa |
 | 13 | `src/main/resources/db/generate_sql.py` | Sửa |
+
+# Cập nhật Logic và API Chọn Giờ Xem (Showtime Selection)
+
+Để tối ưu hóa trải nghiệm đặt vé xem phim của người dùng (Client/User) và giải quyết việc hiển thị lịch chiếu thực tế:
+
+## 1. Logic lọc lịch chiếu
+- **Lọc lịch chiếu hợp lệ:** Các API lấy lịch chiếu cho người dùng (`/showtimes/by-movie` và `/showtimes/by-cinema`) đã được cập nhật để chỉ hiển thị các lịch chiếu có trạng thái `SCHEDULED` (đã lên lịch và sẵn sàng đặt vé).
+- **Lọc giờ chiếu trong tương lai:** 
+  - Nếu ngày truy vấn là **ngày hôm nay**, hệ thống chỉ hiển thị các suất chiếu có thời gian bắt đầu lớn hơn hoặc bằng thời gian hiện tại (`startTime >= LocalDateTime.now()`). Tránh hiển thị các suất chiếu trong quá khứ của ngày hôm nay.
+  - Nếu ngày truy vấn là **một ngày trong quá khứ**, hệ thống trả về danh sách rỗng.
+
+## 2. API lấy danh sách các ngày có lịch chiếu của phim
+Để Client có thể hiển thị các tab/nút ngày đặt vé một cách chính xác mà không cần giả lập (mock), hệ thống cung cấp API mới:
+
+- **Method:** `GET`
+- **Endpoint:** `/api/v1/showtimes/by-movie/dates`
+- **Query Params:** `movieId` (Long, bắt buộc)
+- **Mô tả:** Trả về danh sách các ngày (`LocalDate`) sắp tới có ít nhất một lịch chiếu ở trạng thái `SCHEDULED` và thời gian chiếu bắt đầu từ thời điểm hiện tại.
+- **Ví dụ Response:**
+  ```json
+  {
+    "success": true,
+    "message": "Success",
+    "data": [
+      "2026-06-19",
+      "2026-06-20",
+      "2026-06-21"
+    ],
+    "timestamp": "2026-06-19T17:21:00"
+  }
+  ```
+
+## 3. Các file đã thay đổi thêm
+Dưới đây là các file được cập nhật/thêm mới để hỗ trợ tính năng chọn giờ chiếu:
+
+| STT | File | Thao tác | Mô tả |
+|-----|------|----------|-------|
+| 14 | `src/main/java/com/ptit/movie/repository/ShowtimeRepository.java` | Sửa | Thêm query lấy danh sách thời gian bắt đầu của suất chiếu khả dụng |
+| 15 | `src/main/java/com/ptit/movie/service/ShowtimeService.java` | Sửa | Thêm khai báo hàm `getShowtimeDatesByMovie` |
+| 16 | `src/main/java/com/ptit/movie/service/impl/ShowtimeServiceImpl.java` | Sửa | Triển khai logic lọc lịch chiếu (theo trạng thái, tương lai) và lấy các ngày chiếu khả dụng |
+| 17 | `src/main/java/com/ptit/movie/controller/client/ShowtimeController.java` | Sửa | Thêm endpoint `/showtimes/by-movie/dates` |

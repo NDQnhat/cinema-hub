@@ -10,6 +10,7 @@ import java.util.List;
 public interface ShowtimeService {
     List<Object> getShowtimesByMovieAndDate(Long movieId, LocalDate date);
     List<Object> getShowtimesByCinemaAndDate(Long cinemaId, LocalDate date);
+    List<LocalDate> getShowtimeDatesByMovie(Long movieId);
     ShowtimeResponse createShowtime(ShowtimeCreateRequest request);
     List<ShowtimeResponse> getAllShowtimes();
     ShowtimeResponse getShowtimeById(Long id);

@@ -33,6 +33,15 @@ public class ShowtimeController {
                 showtimeService.getShowtimesByMovieAndDate(movieId, date), "Success"));
     }
 
+    // Lấy các ngày có lịch chiếu của phim
+    @Operation(summary = "Danh sách ngày có lịch chiếu của phim")
+    @GetMapping("/by-movie/dates")
+    public ResponseEntity<ApiResponse<List<LocalDate>>> getDatesByMovie(
+            @RequestParam Long movieId) {
+        return ResponseEntity.ok(ApiResponse.success(
+                showtimeService.getShowtimeDatesByMovie(movieId), "Success"));
+    }
+
     // Lấy lịch chiếu theo rạp và ngày
     @Operation(summary = "Lịch chiếu theo rạp và ngày")
     @GetMapping("/by-cinema")
