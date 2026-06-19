@@ -59,7 +59,7 @@ export default function UsersPage() {
             for (const booking of bookings || []) {
               try {
                 const payments = await AdminApis.payments.getByBookingId(booking.id);
-                const completedPayments = ((payments || []) as PaymentLike[]).filter((payment) => payment.status === 'COMPLETED');
+                const completedPayments = ((payments || []) as PaymentLike[]).filter((payment) => payment.status === 'SUCCESS');
                 totalPayments += completedPayments.length;
                 totalAmount += completedPayments.reduce((sum, payment) => sum + (payment.amount || 0), 0);
 

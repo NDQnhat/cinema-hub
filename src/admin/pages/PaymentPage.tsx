@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 import { StatCard } from "../../components/StatCard";
 import { AdminApis } from "../apis";
 
-type PaymentStatus = "COMPLETED" | "PENDING" | "FAILED" | "REFUNDED";
+type PaymentStatus = "SUCCESS" | "PENDING" | "FAILED" | "REFUNDED";
 
 interface Payment {
     id: string;
@@ -37,10 +37,10 @@ const formatDateTime = (iso: string | null | undefined) => {
 
 const statusBadge = (status: PaymentStatus) => {
     switch (status) {
-        case "COMPLETED":
+        case "SUCCESS":
             return (
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium bg-[#e50914] text-white border border-[#e50920]">
-                    COMPLETED
+                    SUCCESS
                 </span>
             );
         case "PENDING":
@@ -108,9 +108,9 @@ const PaymentPage: React.FC = () => {
 
     const totalTransactions = payments.length;
     const totalRevenue = payments
-        .filter(p => p.status === "COMPLETED")
+        .filter(p => p.status === "SUCCESS")
         .reduce((sum, p) => sum + p.amount, 0);
-    const completedTransactions = payments.filter(p => p.status === "COMPLETED").length;
+    const completedTransactions = payments.filter(p => p.status === "SUCCESS").length;
 
     return (
         <main className="max-w-[1440px] mx-auto px-6 py-8 flex flex-col gap-6">
@@ -150,7 +150,7 @@ const PaymentPage: React.FC = () => {
                     onChange={(e) => setStatusFilter(e.target.value as PaymentStatus | "ALL")}
                     className="px-3 py-2 text-sm border border-[#2a2f3a] rounded bg-[#0f1115] text-white focus:border-[#e50914]">
                     <option value="ALL">Tất cả trạng thái</option>
-                    <option value="COMPLETED">Thành công</option>
+                    <option value="SUCCESS">Thành công</option>
                     <option value="FAILED">Thất bại</option>
                     <option value="REFUNDED">Hoàn tiền</option>
                 </select>
@@ -162,7 +162,10 @@ const PaymentPage: React.FC = () => {
                     <option value="ALL">Tất cả phương thức</option>
                     <option value="VNPAY">VNPAY</option>
                     <option value="MOMO">MoMo</option>
-                    <option value="VIETQR">VietQR</option>
+                    <option value="SEPAY">SePay</option>
+                    <option value="CASH">Tiền mặt</option>
+                    <option value="ZALOPAY">ZaloPay</option>
+                    <option value="STRIPE">Stripe</option>
                 </select>
             </section>
 

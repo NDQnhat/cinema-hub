@@ -34,6 +34,11 @@ type ScreenroomOption = {
   theaterId: string;
 };
 
+type TheaterApiItem = {
+  id: string | number;
+  name: string;
+};
+
 const SHOWTIME_STATUS_LABELS: Record<ShowtimeStatus, string> = {
   SCHEDULED: "Sắp chiếu",
   ONGOING: "Đang chiếu",
@@ -60,11 +65,11 @@ interface AddShowtimeModalProps {
   isEditMode: boolean;
   formData: {
     startDate: string;
-    endDate: string;
     movieId: string;
     screenroomId: string;
     theaterId: string;
     timeSlot: string;
+    basePrice: string;
   };
   errors: Record<string, string>;
   movies: MovieOption[];
@@ -133,19 +138,22 @@ const AddShowtimeModal = ({
             </div>
             <div>
               <label className="block text-white font-medium mb-2">
-                Ngày kết thúc <span className="text-red-500">*</span>
+                Giá vé nền (VNĐ) <span className="text-red-500">*</span>
               </label>
               <input
-                type="date"
-                name="endDate"
-                value={formData.endDate}
+                type="number"
+                name="basePrice"
+                value={formData.basePrice}
                 onChange={onChange}
+                min="0"
+                step="1000"
                 className={`w-full bg-dark-200 border ${
-                  errors.endDate ? "border-red-500" : "border-dark-100"
+                  errors.basePrice ? "border-red-500" : "border-dark-100"
                 } rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-[#e50914]`}
+                placeholder="Nhập giá vé nền"
               />
-              {errors.endDate && (
-                <p className="mt-1 text-sm text-red-500">{errors.endDate}</p>
+              {errors.basePrice && (
+                <p className="mt-1 text-sm text-red-500">{errors.basePrice}</p>
               )}
             </div>
           </div>
@@ -283,11 +291,11 @@ const ShowtimesPage = () => {
   const [theaters, setTheaters] = useState<{ id: string; name: string }[]>([]);
   const [formData, setFormData] = useState({
     startDate: "",
-    endDate: "",
     movieId: "",
     screenroomId: "",
     theaterId: "",
     timeSlot: "",
+    basePrice: "",
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [movies, setMovies] = useState<MovieOption[]>([]);
@@ -400,7 +408,7 @@ const ShowtimesPage = () => {
     const fetchTheaters = async () => {
       try {
         const data = await AdminApis.theaters.getAll();
-        setTheaters((data || []).map((t: any) => ({
+        setTheaters(((data || []) as TheaterApiItem[]).map((t) => ({
           id: String(t.id),
           name: t.name
         })));
@@ -457,17 +465,6 @@ const ShowtimesPage = () => {
     if (!formData.startDate.trim()) {
       newErrors.startDate = "Vui lòng chọn ngày bắt đầu";
     }
-    if (!formData.endDate.trim()) {
-      newErrors.endDate = "Vui lòng chọn ngày kết thúc";
-    }
-    if (
-      formData.startDate &&
-      formData.endDate &&
-      new Date(formData.startDate) > new Date(formData.endDate)
-    ) {
-      newErrors.endDate = "Ngày kết thúc phải sau ngày bắt đầu";
-    }
-
     // Validate against movie release date
     if (formData.movieId && formData.startDate) {
       const selectedMovie = movies.find((m) => m.id === formData.movieId);
@@ -487,24 +484,6 @@ const ShowtimesPage = () => {
       }
     }
 
-    if (formData.movieId && formData.endDate) {
-      const selectedMovie = movies.find((m) => m.id === formData.movieId);
-      if (selectedMovie && selectedMovie.releaseDate) {
-        const releaseDate = new Date(selectedMovie.releaseDate);
-        const endDate = new Date(formData.endDate);
-
-        // Reset time to compare only dates
-        releaseDate.setHours(0, 0, 0, 0);
-        endDate.setHours(0, 0, 0, 0);
-
-        if (endDate < releaseDate) {
-          newErrors.endDate = `Ngày kết thúc không được trước ngày khởi chiếu của phim (${new Date(
-            selectedMovie.releaseDate
-          ).toLocaleDateString("vi-VN")})`;
-        }
-      }
-    }
-
     if (!formData.movieId) {
       newErrors.movieId = "Vui lòng chọn phim";
     }
@@ -516,6 +495,14 @@ const ShowtimesPage = () => {
     }
     if (!formData.timeSlot.trim()) {
       newErrors.timeSlot = "Vui lòng chọn khung giờ";
+    }
+    if (!formData.basePrice.trim()) {
+      newErrors.basePrice = "Vui lòng nhập giá vé nền";
+    } else {
+      const basePrice = Number(formData.basePrice);
+      if (!Number.isFinite(basePrice) || basePrice < 0) {
+        newErrors.basePrice = "Giá vé nền phải là số lớn hơn hoặc bằng 0";
+      }
     }
 
     setErrors(newErrors);
@@ -532,7 +519,7 @@ const ShowtimesPage = () => {
       // Convert form data to API format
       // Note: This is a simplified conversion - you may need to adjust based on your API requirements
       const startDateTime = `${formData.startDate}T${formData.timeSlot}:00`;
-      const endDateTime = `${formData.endDate}T${formData.timeSlot}:00`;
+      const basePrice = Number(formData.basePrice);
 
       if (editingShowtimeId) {
         // Update existing showtime
@@ -540,8 +527,7 @@ const ShowtimesPage = () => {
           movieId: formData.movieId,
           screenroomId: formData.screenroomId,
           startTime: startDateTime,
-          endTime: endDateTime,
-          basePrice: 75000,
+          basePrice,
         });
         message.success("Cap nhat suat chieu thanh cong");
       } else {
@@ -550,7 +536,7 @@ const ShowtimesPage = () => {
           movieId: formData.movieId,
           screenroomId: formData.screenroomId,
           startTime: startDateTime,
-          basePrice: 75000,
+          basePrice,
         });
         message.success("Tao suat chieu thanh cong");
       }
@@ -579,17 +565,16 @@ const ShowtimesPage = () => {
     showtime: Showtime & { movieTitle?: string; screenroomName?: string }
   ) => {
     const startDate = new Date(showtime.startTime);
-    const endDate = new Date(showtime.endTime);
     const room = screenroomsFromApi.find((item) => item.id === showtime.screenroomId);
     const theaterId = room ? room.theaterId : "";
 
     setFormData({
       startDate: startDate.toISOString().split("T")[0],
-      endDate: endDate.toISOString().split("T")[0],
       movieId: showtime.movieId,
       screenroomId: showtime.screenroomId,
       theaterId: theaterId,
       timeSlot: startDate.toTimeString().slice(0, 5), // HH:MM format
+      basePrice: String(showtime.basePrice ?? ""),
     });
     setEditingShowtimeId(showtime.id);
     setIsModalOpen(true);
@@ -622,11 +607,11 @@ const ShowtimesPage = () => {
     setEditingShowtimeId(null);
     setFormData({
       startDate: "",
-      endDate: "",
       movieId: "",
       screenroomId: "",
       theaterId: "",
       timeSlot: "",
+      basePrice: "",
     });
     setErrors({});
   };

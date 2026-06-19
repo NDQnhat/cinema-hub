@@ -1,5 +1,13 @@
 import { axiosClient } from "./axios-client";
 
+type ShowtimePayload = {
+  movie_id: number;
+  room_id: number;
+  start_time: string;
+  base_price: number;
+  status?: string;
+};
+
 const adaptMovie = (item: any) => {
   if (!item) return null;
   return {
@@ -185,12 +193,12 @@ export const ShowtimeApis = {
   createShowtime: async (data: any) => {
     const movieId = Number(data.movieId);
     const roomId = Number(data.roomId ?? data.screenroomId);
-    const basePrice = Number(data.basePrice ?? 75000);
+    const basePrice = Number(data.basePrice);
     const payload = {
       movie_id: movieId,
       room_id: roomId,
       start_time: data.startTime,
-      base_price: Number.isFinite(basePrice) ? basePrice : 75000,
+      base_price: basePrice,
     };
     const res = await axiosClient.post("/admin/showtimes", payload);
     const item = res.data?.data;
@@ -209,15 +217,16 @@ export const ShowtimeApis = {
   updateShowtime: async (id: string | number, data: any) => {
     const movieId = Number(data.movieId);
     const roomId = Number(data.roomId ?? data.screenroomId);
-    const basePrice = Number(data.basePrice ?? 75000);
-    const payload = {
+    const basePrice = Number(data.basePrice);
+    const payload: ShowtimePayload = {
       movie_id: movieId,
       room_id: roomId,
       start_time: data.startTime,
-      end_time: data.endTime,
-      base_price: Number.isFinite(basePrice) ? basePrice : 75000,
-      status: data.status || 'SCHEDULED',
+      base_price: basePrice,
     };
+    if (data.status) {
+      payload.status = data.status;
+    }
     const res = await axiosClient.put(`/admin/showtimes/${id}`, payload);
     const item = res.data?.data;
     return {

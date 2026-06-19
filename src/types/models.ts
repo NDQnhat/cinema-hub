@@ -27,6 +27,7 @@ export interface Showtime {
   screenroomId: string;
   startTime: string;
   endTime: string;
+  basePrice: number;
   movie?: { title: string };
   screenroom?: { name: string };
   movieTitle?: string;

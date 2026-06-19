@@ -42,7 +42,7 @@ const DashboardOverview = () => {
       }));
       const totalRevenue = paymentsResult.status === 'fulfilled'
         ? payments
-          .filter((payment: any) => payment.status === 'COMPLETED' || payment.status === 'SUCCESS')
+          .filter((payment: any) => payment.status === 'SUCCESS')
           .reduce((sum: number, payment: any) => sum + Number(payment.amount || 0), 0)
         : normalizedRevenue.reduce((sum, item) => sum + item.revenue, 0);
 

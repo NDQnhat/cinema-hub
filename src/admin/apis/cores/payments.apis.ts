@@ -19,7 +19,7 @@ const adaptPayment = (item: any) => {
     userEmail,
     amount: Number(item.amount || 0),
     paymentMethod: item.provider || item.paymentMethod || item.payment_method || "UNKNOWN",
-    status: item.status === "SUCCESS" ? "COMPLETED" : item.status,
+    status: item.status,
     transactionId: transactionCode || idStr,
     paymentTime: paidAt || createdAt,
     createdAt,
