@@ -2,6 +2,7 @@ package com.ptit.movie.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.ptit.movie.entity.enums.MovieStatus;
+import com.ptit.movie.entity.enums.MovieType;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -52,6 +53,9 @@ public class MovieCreateRequest {
 
     @NotBlank(message = "Country is required")
     private String country;
+
+    @JsonAlias("type")
+    private MovieType type;
     
     @NotNull(message = "Director is required")
     @JsonAlias("directorId")

@@ -24,6 +24,7 @@ public class MovieMapper {
                 .posterUrl(movie.getPosterUrl())
                 .trailerUrl(movie.getTrailerUrl())
                 .status(movie.getStatus())
+                .type(movie.getType())
                 .country(movie.getCountry())
                 .directorId(movie.getDirector() != null ? movie.getDirector().getId() : null)
                 .directorName(movie.getDirector() != null ? movie.getDirector().getFullName() : null)

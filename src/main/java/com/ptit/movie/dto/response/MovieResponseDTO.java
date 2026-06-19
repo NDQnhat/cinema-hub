@@ -1,6 +1,7 @@
 package com.ptit.movie.dto.response;
 
 import com.ptit.movie.entity.enums.MovieStatus;
+import com.ptit.movie.entity.enums.MovieType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -23,6 +24,7 @@ public class MovieResponseDTO {
     private String posterUrl;
     private String trailerUrl;
     private MovieStatus status;
+    private MovieType type;
     private String country;
     
     private Long directorId;

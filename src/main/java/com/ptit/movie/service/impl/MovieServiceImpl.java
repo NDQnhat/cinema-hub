@@ -10,6 +10,7 @@ import com.ptit.movie.entity.Genre;
 import com.ptit.movie.entity.Movie;
 import com.ptit.movie.entity.MovieActor;
 import com.ptit.movie.entity.enums.MovieStatus;
+import com.ptit.movie.entity.enums.MovieType;
 import com.ptit.movie.entity.enums.ShowtimeStatus;
 import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.exception.ResourceNotFoundException;
@@ -29,6 +30,7 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -81,6 +83,27 @@ public class MovieServiceImpl implements MovieService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public PagedResponse<MovieResponseDTO> getMoviesSortedByDuration(String order, Pageable pageable) {
+        Sort sort = "desc".equalsIgnoreCase(order)
+                ? Sort.by(Sort.Direction.DESC, "durationMinutes")
+                : Sort.by(Sort.Direction.ASC, "durationMinutes");
+        Pageable sortedPageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
+        Page<Movie> moviePage = movieRepository.findAll(sortedPageable);
+        Page<MovieResponseDTO> dtoPage = moviePage.map(movieMapper::toResponseDTO);
+        return new PagedResponse<>(dtoPage);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PagedResponse<MovieResponseDTO> getMoviesByType(MovieType type, Pageable pageable) {
+        Pageable safePageable = pageable != null ? pageable : PageRequest.of(0, 10);
+        Page<Movie> moviePage = movieRepository.findByType(type, safePageable);
+        Page<MovieResponseDTO> dtoPage = moviePage.map(movieMapper::toResponseDTO);
+        return new PagedResponse<>(dtoPage);
+    }
+
+    @Override
     @Transactional
     @CacheEvict(value = "movies", allEntries = true)
     public MovieResponseDTO createMovie(MovieCreateRequest request) {
@@ -127,9 +150,9 @@ public class MovieServiceImpl implements MovieService {
 
     @Override
     @Transactional(readOnly = true)
-    public PagedResponse<MovieResponseDTO> searchMovies(String keyword, Integer genreId, String country, Integer year, Pageable pageable) {
+    public PagedResponse<MovieResponseDTO> searchMovies(String keyword, Integer genreId, MovieType type, String country, Integer year, Pageable pageable) {
         Page<Movie> moviePage = movieRepository.findAll(
-                MovieSpecification.filterMovies(keyword, genreId, country, year),
+                MovieSpecification.filterMovies(keyword, genreId, type, country, year),
                 pageable
         );
         Page<MovieResponseDTO> dtoPage = moviePage.map(movieMapper::toResponseDTO);
@@ -148,6 +171,7 @@ public class MovieServiceImpl implements MovieService {
         movie.setPosterUrl(request.getPosterUrl());
         movie.setTrailerUrl(request.getTrailerUrl());
         movie.setStatus(request.getStatus() != null ? request.getStatus() : MovieStatus.COMING_SOON);
+        movie.setType(request.getType());
         movie.setCountry(request.getCountry());
         movie.setIs3d(movie.getIs3d() != null ? movie.getIs3d() : false);
         if (movie.getCreatedAt() == null) {
@@ -194,6 +218,9 @@ public class MovieServiceImpl implements MovieService {
         }
         if (request.getStatus() != null) {
             movie.setStatus(request.getStatus());
+        }
+        if (request.getType() != null) {
+            movie.setType(request.getType());
         }
         if (request.getCountry() != null) {
             movie.setCountry(request.getCountry());

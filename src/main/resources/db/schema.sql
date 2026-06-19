@@ -286,6 +286,7 @@ CREATE TABLE `movies` (
   `poster_url` varchar(500) DEFAULT NULL,
   `trailer_url` varchar(500) DEFAULT NULL,
   `description` text,
+  `type` varchar(30) DEFAULT NULL,
   `status` enum('COMING_SOON','NOW_SHOWING','STOPPED') NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `UK3xo75bcan34s1o1fldt94skss` (`slug`),

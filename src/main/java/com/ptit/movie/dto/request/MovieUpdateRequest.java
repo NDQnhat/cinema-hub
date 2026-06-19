@@ -2,6 +2,7 @@ package com.ptit.movie.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.ptit.movie.entity.enums.MovieStatus;
+import com.ptit.movie.entity.enums.MovieType;
 import jakarta.validation.constraints.Min;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -36,6 +37,8 @@ public class MovieUpdateRequest {
     private String trailerUrl;
     private MovieStatus status;
     private String country;
+    @JsonAlias("type")
+    private MovieType type;
     @JsonAlias("directorId")
     private Long directorId;
     @JsonAlias("genreIds")
