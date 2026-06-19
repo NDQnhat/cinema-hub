@@ -77,7 +77,7 @@ INSERT INTO users (id, email, phone, password_hash, full_name, date_of_birth, ge
 -- id=13 | email: user13@gmail.com | pass: 123456
 (13, 'user13@gmail.com', '0912345613', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 13', '1995-02-14', 'MALE', 1, NOW()),
 -- id=14 | email: user14@gmail.com | pass: 123456
-(14, 'user14@gmail.com', '0912345614', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Kh��ch Hàng 14', '1995-02-14', 'MALE', 1, NOW()),
+(14, 'user14@gmail.com', '0912345614', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 14', '1995-02-14', 'MALE', 1, NOW()),
 -- id=15 | email: user15@gmail.com | pass: 123456
 (15, 'user15@gmail.com', '0912345615', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 15', '1995-02-14', 'MALE', 1, NOW()),
 -- id=16 | email: user16@gmail.com | pass: 123456
@@ -140,8 +140,8 @@ role_id = VALUES(role_id);
 -- 5.1 DIRECTORS
 -- ============================================================
 INSERT IGNORE INTO directors (id, full_name, avatar_url) VALUES
-(1, 'Christopher Nolan', 'https://example.com/avatars/nolan.jpg'),
-(2, 'Greta Gerwig', 'https://example.com/avatars/gerwig.jpg');
+(1, 'Christopher Nolan', 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcREaoC-t5-J8v-ItZhXuBMzZ0VECm3o13Fa7AXeh8OUAQ&s=10'),
+(2, 'Greta Gerwig', 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcREaoC-t5-J8v-ItZhXuBMzZ0VECm3o13Fa7AXeh8OUAQ&s=10');
 -- ============================================================
 -- 6. CINEMAS
 -- ============================================================
@@ -2197,11 +2197,11 @@ INSERT IGNORE INTO genres (id, name, slug) VALUES
 -- 10. MOVIES
 -- ============================================================
 INSERT IGNORE INTO movies (id, title, slug, original_title, description, duration_minutes, release_date, end_date, poster_url, trailer_url, age_limit, is_3d, language, subtitle, country, status) VALUES
-(1, 'Lật Mặt 7: Một Điều Ước', 'lat-mat-7', 'Lật Mặt 7', 'Một câu chuyện cảm động về tình cảm gia đình...', 130, '2026-04-30', '2026-06-30', 'https://example.com/poster/lm7.jpg', 'https://youtube.com/lm7', 13, 0, 'Vietnamese', 'English', 'Vietnam', 'NOW_SHOWING'),
-(2, 'Avengers: Secret Wars', 'avengers-secret-wars', 'Avengers: Secret Wars', 'Trận chiến cuối cùng của vũ trụ Marvel...', 180, '2026-05-01', '2026-07-01', 'https://example.com/poster/avengers.jpg', 'https://youtube.com/avengers', 16, 1, 'English', 'Vietnamese', 'USA', 'NOW_SHOWING'),
-(3, 'Dune: Part Three', 'dune-part-three', 'Dune: Messiah', 'Hành trình của Paul Atreides tiếp tục...', 160, '2026-11-20', '2027-01-10', 'https://example.com/poster/dune3.jpg', 'https://youtube.com/dune3', 18, 0, 'English', 'Vietnamese', 'USA', 'COMING_SOON'),
-(4, 'Deadpool 3', 'deadpool-3', 'Deadpool 3', 'Sự trở lại của thánh bựa...', 120, '2026-02-14', '2026-05-30', 'https://example.com/poster/dp3.jpg', 'https://youtube.com/dp3', 18, 1, 'English', 'Vietnamese', 'USA', 'NOW_SHOWING'),
-(5, 'Mai (Re-release)', 'mai-re', 'Mai', 'Phim tình cảm phá đảo doanh thu...', 135, '2026-01-01', '2026-05-01', 'https://example.com/poster/mai.jpg', 'https://youtube.com/mai', 18, 0, 'Vietnamese', 'English', 'Vietnam', 'ENDED');
+(1, 'Lật Mặt 7: Một Điều Ước', 'lat-mat-7', 'Lật Mặt 7', 'Một câu chuyện cảm động về tình cảm gia đình...', 130, '2026-04-30', '2026-06-30', 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTuhAIX_1pqKEty_LlW19wKqozVlxMAb9gAJfL33wqKsHvV4A_lCG3lJBJc&s=10', 'https://youtu.be/d1ZHdosjNX8?si=o8ZDbn9_s4SDdVDB', 13, 0, 'Vietnamese', 'English', 'Vietnam', 'NOW_SHOWING'),
+(2, 'Avengers: Secret Wars', 'avengers-secret-wars', 'Avengers: Secret Wars', 'Trận chiến cuối cùng của vũ trụ Marvel...', 180, '2026-05-01', '2026-07-01', 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRqr77KlKXB7ga8Sa9PSVo_XlddzbbjK044mZhV9OtFvmtZX9w1tt5pbsG4&s=10', 'https://youtu.be/uVdKvZwZT_E?si=9bSz-qOPsuO47PHT', 16, 1, 'English', 'Vietnamese', 'USA', 'NOW_SHOWING'),
+(3, 'Dune: Part Three', 'dune-part-three', 'Dune: Messiah', 'Hành trình của Paul Atreides tiếp tục...', 160, '2026-11-20', '2027-01-10', 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRgxlBQCm_d8cEUNnJKoGwsMm6sspFHD_xi2lDqNWfATVkcyxvxksqJm14&s=10', 'https://youtu.be/3_9vCamtuPY?si=vxp5h06gn9MTBJK4', 18, 0, 'English', 'Vietnamese', 'USA', 'COMING_SOON'),
+(4, 'Deadpool 3', 'deadpool-3', 'Deadpool 3', 'Sự trở lại của thánh bựa...', 120, '2026-02-14', '2026-05-30', 'https://preview.redd.it/deadpool-3-poster-i-made-with-the-new-art-that-got-released-v0-3tcmrpfq165c1.jpg?width=1080&crop=smart&auto=webp&s=c1d5a5cd7090f41e21923d5ded75dc4c852c913d', 'https://youtu.be/73_1biulkYk?si=-e3rI5eqUAEe9nNg', 18, 1, 'English', 'Vietnamese', 'USA', 'NOW_SHOWING'),
+(5, 'Mai (Re-release)', 'mai-re', 'Mai', 'Phim tình cảm phá đảo doanh thu...', 135, '2026-01-01', '2026-05-01', 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQByUvTdKhE-Y-CPzVeYJyELSjsdjb_s0JNTQjJtrvc8FD8uOdLzqWHke8&s=10', 'https://youtu.be/EX6clvId19s?si=necMWQ7wsJpSQQZt', 18, 0, 'Vietnamese', 'English', 'Vietnam', 'ENDED');
 -- ============================================================
 -- 11. MOVIE_GENRES_MAPPING
 -- ============================================================
@@ -2230,11 +2230,11 @@ INSERT IGNORE INTO movie_genres (movie_id, genre_id) VALUES
 -- 12. CONCESSIONS
 -- ============================================================
 INSERT IGNORE INTO concessions (id, name, description, price, image_url, category, stock, is_active) VALUES
-(1, 'Combo 1 Big', '1 Bắp lớn + 1 Nước ngọt lớn', 89000, 'combo1.jpg', 'COMBO', 1000, 1),
-(2, 'Combo 2 Big', '1 Bắp lớn + 2 Nước ngọt lớn', 109000, 'combo2.jpg', 'COMBO', 1000, 1),
-(3, 'Bắp Rang Phô Mai', 'Bắp rang bơ phô mai size lớn', 55000, 'popcorn_cheese.jpg', 'POPCORN', 500, 1),
-(4, 'Coca Cola Lớn', 'Ly nước ngọt size L', 35000, 'coca.jpg', 'DRINK', 500, 1),
-(5, 'Snack Khoai Tây', 'Khoai tây chiên giòn', 45000, 'snack.jpg', 'SNACK', 300, 1);
+(1, 'Combo 1 Big', '1 Bắp lớn + 1 Nước ngọt lớn', 89000, 'https://img.giftpop.vn/brand/LOTTECINEMA/MP2010230001_BASIC_origin.jpg', 'COMBO', 1000, 1),
+(2, 'Combo 2 Big', '1 Bắp lớn + 2 Nước ngọt lớn', 109000, 'https://www.giftpop.vn/upload/ckEditorFile/0/images/Untitled-2(1).jpg', 'COMBO', 1000, 1),
+(3, 'Bắp Rang Phô Mai', 'Bắp rang bơ phô mai size lớn', 55000, 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSMhRPxVCFBZuBnAs7s11Cj2hLwwTJeJ88EoKUnFQOrKA&s=10', 'POPCORN', 500, 1),
+(4, 'Coca Cola Lớn', 'Ly nước ngọt size L', 35000, 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ35tIP1Cl5BiX-4o4GtpGmRM2XZKmhoRbC-ZsPhEQORw&s=10', 'DRINK', 500, 1),
+(5, 'Snack Khoai Tây', 'Khoai tây chiên giòn', 45000, 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRbfv_sShnt6CXRUfqdY0MLL-So84ZFyGD2O_oqLMgXelgZFzNgm7IWHN0&s=10', 'SNACK', 300, 1);
 -- ============================================================
 -- 13. SHOWTIMES
 -- ============================================================
@@ -2334,8 +2334,8 @@ INSERT IGNORE INTO promotions (id, code, description, discount_type, discount_va
 -- 15. ACTORS
 -- ============================================================
 INSERT IGNORE INTO actors (id, full_name, avatar_url, bio) VALUES
-(1, 'Lý Hải', 'https://example.com/avatars/lyhai.jpg', 'Đạo diễn, diễn viên nổi tiếng Việt Nam với series phim Lật Mặt.'),
-(2, 'Robert Downey Jr.', 'https://example.com/avatars/rdj.jpg', 'Nam diễn viên nổi tiếng người Mỹ, thủ vai Iron Man trong MCU.');
+(1, 'Lý Hải', 'https://images2.thanhnien.vn/528068263637045248/2024/5/2/edit-lh-1714625442287999410809.jpeg', 'Đạo diễn, diễn viên nổi tiếng Việt Nam với series phim Lật Mặt.'),
+(2, 'Robert Downey Jr.', 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQbLPrU8-aR90fU1RMx9kjCD-kFbhMBGpTuicmesimfcQ&s=10', 'Nam diễn viên nổi tiếng người Mỹ, thủ vai Iron Man trong MCU.');
 -- ============================================================
 -- 16. MOVIE_ACTORS
 -- ============================================================
