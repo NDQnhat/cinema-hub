@@ -13,12 +13,15 @@ public class EmailService {
     private final JavaMailSender mailSender;
 
     public void sendEmail(String toEmail, String subject, String body) {
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setTo(toEmail);
-        message.setSubject(subject);
-        message.setText(body);
-        mailSender.send(message);
-
-        log.info("Email sent to {} with subject '{}'", toEmail, subject);
+        try {
+            SimpleMailMessage message = new SimpleMailMessage();
+            message.setTo(toEmail);
+            message.setSubject(subject);
+            message.setText(body);
+            mailSender.send(message);
+            log.info("Email sent to {} with subject '{}'", toEmail, subject);
+        } catch (Exception ex) {
+            log.error("Failed to send email to {} with subject '{}': {}", toEmail, subject, ex.getMessage());
+        }
     }
 }
