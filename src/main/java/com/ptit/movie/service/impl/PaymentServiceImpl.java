@@ -13,6 +13,7 @@ import com.ptit.movie.entity.Booking;
 import com.ptit.movie.entity.BookingDetail;
 import com.ptit.movie.entity.Payment;
 import com.ptit.movie.entity.Ticket;
+import com.ptit.movie.entity.ShowtimeSeat;
 import com.ptit.movie.entity.enums.BookingStatus;
 import com.ptit.movie.entity.enums.PaymentProvider;
 import com.ptit.movie.entity.enums.PaymentStatus;
@@ -24,6 +25,7 @@ import com.ptit.movie.repository.BookingDetailRepository;
 import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.PaymentRepository;
 import com.ptit.movie.repository.TicketRepository;
+import com.ptit.movie.repository.ShowtimeSeatRepository;
 import com.ptit.movie.service.EmailService;
 import com.ptit.movie.service.PaymentService;
 import com.ptit.movie.exception.BusinessException;
@@ -54,6 +56,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentRepository paymentRepository;
     private final BookingDetailRepository bookingDetailRepository;
     private final TicketRepository ticketRepository;
+    private final ShowtimeSeatRepository showtimeSeatRepository;
     private final EmailService emailService;
     private final SePayClient sePayClient;
     private final ObjectMapper objectMapper;
@@ -566,12 +569,8 @@ public class PaymentServiceImpl implements PaymentService {
                     + "Vé điện tử đã được tạo trong hệ thống.\n\n"
                     + "Cảm ơn bạn đã sử dụng Cinema Hub.";
             emailService.sendEmail(user.getEmail(), subject, body);
-        } catch (org.springframework.mail.MailException ex) {
-            log.error("Mail sending failed for booking {}: {}", booking.getBookingCode(), ex.getMessage(), ex);
-            throw new BusinessException("Cannot send payment success email due to mail server error: " + ex.getMessage());
         } catch (Exception ex) {
-            log.error("Unexpected error while sending success email for booking {}", booking.getBookingCode(), ex);
-            throw new BusinessException("Unexpected error while sending success email: " + ex.getMessage());
+            log.error("Failed to send success email for booking {}: {}", booking.getBookingCode(), ex.getMessage(), ex);
         }
     }
 
@@ -630,24 +629,30 @@ public class PaymentServiceImpl implements PaymentService {
 
     private void markSeatsBooked(Booking booking) {
         List<BookingDetail> items = bookingDetailRepository.findByBookingId(booking.getId());
-        for (BookingDetail item : items) {
-            var seat = item.getShowtimeSeat();
-            seat.setStatus(ShowtimeSeatStatus.BOOKED);
-            seat.setBookedAt(LocalDateTime.now());
-            seat.setHeldBy(null);
-            seat.setHeldUntil(null);
+        List<ShowtimeSeat> seats = items.stream().map(BookingDetail::getShowtimeSeat).collect(Collectors.toList());
+        for (ShowtimeSeat seat : seats) {
+            if (seat != null) {
+                seat.setStatus(ShowtimeSeatStatus.BOOKED);
+                seat.setBookedAt(LocalDateTime.now());
+                seat.setHeldBy(null);
+                seat.setHeldUntil(null);
+            }
         }
+        showtimeSeatRepository.saveAll(seats);
     }
 
     private void releaseSeats(Booking booking) {
         List<BookingDetail> items = bookingDetailRepository.findByBookingId(booking.getId());
-        for (BookingDetail item : items) {
-            var seat = item.getShowtimeSeat();
-            seat.setStatus(ShowtimeSeatStatus.AVAILABLE);
-            seat.setBookedAt(null);
-            seat.setHeldBy(null);
-            seat.setHeldUntil(null);
+        List<ShowtimeSeat> seats = items.stream().map(BookingDetail::getShowtimeSeat).collect(Collectors.toList());
+        for (ShowtimeSeat seat : seats) {
+            if (seat != null) {
+                seat.setStatus(ShowtimeSeatStatus.AVAILABLE);
+                seat.setBookedAt(null);
+                seat.setHeldBy(null);
+                seat.setHeldUntil(null);
+            }
         }
+        showtimeSeatRepository.saveAll(seats);
     }
 
     private PaymentResponse mapToResponse(Payment payment) {
