@@ -32,4 +32,23 @@ public class PromotionController {
         promotionService.applyPromotion(bookingId, principal.getUser().getId(), code);
         return ResponseEntity.ok(ApiResponse.success(null, "Áp mã giảm giá thành công"));
     }
+
+    @Operation(summary = "Lưu mã ưu đãi vào ví của user")
+    @PostMapping("/save")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<ApiResponse<Void>> saveUserPromotion(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            @RequestParam @NotBlank String promoTitle) {
+        promotionService.saveUserPromotion(principal.getUser().getId(), promoTitle);
+        return ResponseEntity.ok(ApiResponse.success(null, "Đã lưu ưu đãi thành công"));
+    }
+
+    @Operation(summary = "Lấy danh sách mã ưu đãi đã lưu của user")
+    @GetMapping("/saved")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<ApiResponse<java.util.List<String>>> getUserPromotions(
+            @AuthenticationPrincipal CustomUserDetails principal) {
+        java.util.List<String> promos = promotionService.getUserPromotions(principal.getUser().getId());
+        return ResponseEntity.ok(ApiResponse.success(promos, "Success"));
+    }
 }

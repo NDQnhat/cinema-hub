@@ -56,7 +56,7 @@ public class SePayClient {
                 + "&acc=" + accountNo
                 + "&template=qr_only"
                 + "&amount=" + amount.toPlainString()
-                + "&mem=MOV_" + orderCode;
+                + "&des=MOV_" + orderCode;
     }
 
     public List<SePayTransaction> fetchRecentTransactions() {
