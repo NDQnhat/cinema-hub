@@ -180,7 +180,11 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public String checkSePayPaymentStatus(String orderCode) {
-        Payment payment = paymentRepository.findByBookingBookingCode(orderCode).stream()
+        String cleanOrderCode = orderCode;
+        if (orderCode != null && orderCode.startsWith("MOV_")) {
+            cleanOrderCode = orderCode.substring(4);
+        }
+        Payment payment = paymentRepository.findByBookingBookingCode(cleanOrderCode).stream()
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found for orderCode: " + orderCode));
         return checkSePayPaymentStatus(payment);
@@ -189,7 +193,11 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public String checkSePayPaymentStatus(String orderCode, Long userId) {
-        Payment payment = paymentRepository.findByBookingBookingCode(orderCode).stream()
+        String cleanOrderCode = orderCode;
+        if (orderCode != null && orderCode.startsWith("MOV_")) {
+            cleanOrderCode = orderCode.substring(4);
+        }
+        Payment payment = paymentRepository.findByBookingBookingCode(cleanOrderCode).stream()
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found for orderCode: " + orderCode));
         assertBookingOwnedBy(payment.getBooking(), userId);
@@ -558,8 +566,12 @@ public class PaymentServiceImpl implements PaymentService {
                     + "Vé điện tử đã được tạo trong hệ thống.\n\n"
                     + "Cảm ơn bạn đã sử dụng Cinema Hub.";
             emailService.sendEmail(user.getEmail(), subject, body);
+        } catch (org.springframework.mail.MailException ex) {
+            log.error("Mail sending failed for booking {}: {}", booking.getBookingCode(), ex.getMessage(), ex);
+            throw new BusinessException("Cannot send payment success email due to mail server error: " + ex.getMessage());
         } catch (Exception ex) {
-            log.warn("Cannot send payment success email for booking {}", booking.getBookingCode(), ex);
+            log.error("Unexpected error while sending success email for booking {}", booking.getBookingCode(), ex);
+            throw new BusinessException("Unexpected error while sending success email: " + ex.getMessage());
         }
     }
 

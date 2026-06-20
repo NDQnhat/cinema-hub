@@ -13,4 +13,6 @@ public interface PromotionService {
     PromotionResponse createPromotion(PromotionRequest request);
     PromotionResponse updatePromotion(Long id, PromotionRequest request);
     void deletePromotion(Long id);
+    void saveUserPromotion(Long userId, String promoCode);
+    List<String> getUserPromotions(Long userId);
 }

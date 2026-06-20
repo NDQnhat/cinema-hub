@@ -52,8 +52,8 @@ public class DataSeeder {
                 "(4, 1, 0, 1, NULL, 'A', 2, 1)," +
                 "(5, 1, 0, 2, NULL, 'A', 2, 2)");
         LocalDateTime now = LocalDateTime.now();
-        jdbc.update("INSERT IGNORE INTO movies (id, age_limit, duration_minutes, end_date, is_3d, release_date, created_at, director_id, language, subtitle, country, original_title, title, slug, description, type, status) VALUES " +
-                "(1, 13, 148, '" + now.plusMonths(1).toString().substring(0, 10) + "', 0, '" + now.minusDays(10).toString().substring(0, 10) + "', NOW(), 1, 'Tieng Anh', 'Tieng Viet', 'My', 'Inception', 'Inception', 'inception', 'A thief who steals secrets from dreams.', 'Phim le', 'NOW_SHOWING')");
+        jdbc.update("INSERT IGNORE INTO movies (id, age_limit, duration_minutes, end_date, is_3d, release_date, created_at, director_id, language, subtitle, country, original_title, title, slug, description, type, status, poster_url, banner_url, trailer_url) VALUES " +
+                "(1, 13, 148, '" + now.plusMonths(1).toString().substring(0, 10) + "', 0, '" + now.minusDays(10).toString().substring(0, 10) + "', NOW(), 1, 'Tieng Anh', 'Tieng Viet', 'My', 'Inception', 'Inception', 'inception', 'A thief who steals secrets from dreams.', 'Phim le', 'NOW_SHOWING', 'https://m.media-amazon.com/images/M/MV5BMjAxMzY3NjcxNF5BMl5BanBnXkFtZTcwNTI5OTM0Mw@@._V1_.jpg', 'https://images.squarespace-cdn.com/content/v1/5c2e399589df0b33b006a8f7/1592329320641-X5A7HQLHTY3F3V5W28GZ/inception.jpg', 'https://www.youtube.com/watch?v=YoHD9XEInc0')");
         jdbc.update("INSERT IGNORE INTO movie_genres_mapping (genre_id, movie_id) VALUES (1, 1)");
         jdbc.update("INSERT IGNORE INTO movie_actors (id, actor_id, movie_id, character_name) VALUES (1, 1, 1, 'Dom Cobb')");
         jdbc.update("INSERT IGNORE INTO price_configs (id, surcharge_amount, seat_type_id, hall_type, day_type, time_slot) VALUES " +

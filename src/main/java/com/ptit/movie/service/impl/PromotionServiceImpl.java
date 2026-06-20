@@ -5,6 +5,7 @@ import com.ptit.movie.dto.response.PromotionResponse;
 import com.ptit.movie.entity.Booking;
 import com.ptit.movie.entity.Promotion;
 import com.ptit.movie.entity.PromotionUsage;
+import com.ptit.movie.entity.UserPromotion;
 import com.ptit.movie.entity.enums.BookingStatus;
 import com.ptit.movie.entity.enums.DiscountType;
 import com.ptit.movie.exception.BusinessException;
@@ -13,6 +14,8 @@ import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.PromotionRepository;
 import com.ptit.movie.repository.PromotionUsageRepository;
+import com.ptit.movie.repository.UserPromotionRepository;
+import com.ptit.movie.repository.UserRepository;
 import com.ptit.movie.service.PromotionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -30,6 +33,8 @@ public class PromotionServiceImpl implements PromotionService {
     private final BookingRepository bookingRepository;
     private final PromotionRepository promotionRepository;
     private final PromotionUsageRepository promotionUsageRepository;
+    private final UserPromotionRepository userPromotionRepository;
+    private final UserRepository userRepository;
 
     // Áp dụng mã giảm giá vào đơn đặt vé — Optimistic Lock chống race condition trên usedCount
     @Override
@@ -247,6 +252,29 @@ public class PromotionServiceImpl implements PromotionService {
         if (duplicate) {
             throw new ConflictException("Promotion code already exists");
         }
+    }
+
+    @Override
+    @Transactional
+    public void saveUserPromotion(Long userId, String promoCode) {
+        com.ptit.movie.entity.User user = userRepository.findById(userId)
+                .orElseThrow(() -> new com.ptit.movie.exception.ResourceNotFoundException("User not found: " + userId));
+
+        UserPromotion userPromotion = UserPromotion.builder()
+                .user(user)
+                .promoCode(promoCode.trim().toUpperCase())
+                .savedAt(LocalDateTime.now())
+                .build();
+        userPromotionRepository.save(userPromotion);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> getUserPromotions(Long userId) {
+        return userPromotionRepository.findByUserIdOrderBySavedAtDesc(userId)
+                .stream()
+                .map(UserPromotion::getPromoCode)
+                .toList();
     }
 
     private PromotionResponse mapToResponse(Promotion promotion) {
