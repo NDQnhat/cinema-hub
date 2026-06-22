@@ -5,6 +5,7 @@ export interface MovieRequestDTO {
   description: string;
   durationMinutes: number;
   releaseDate: string;
+  endDate: string;
   ageLimit: number;
   posterUrl: string;
   trailerUrl: string;

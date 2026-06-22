@@ -17,6 +17,7 @@ interface Movie {
   duration: number;
   durationMinutes?: number;
   releaseDate: string;
+  endDate?: string;
   rating?: number;
   status: MovieStatus;
   country?: string;
@@ -51,6 +52,7 @@ interface MovieFormData {
   description: string;
   durationMinutes: number;
   releaseDate: string;
+  endDate: string;
   ageLimit: number;
   posterUrl: string;
   trailerUrl: string;
@@ -73,6 +75,7 @@ const defaultFormData: MovieFormData = {
   description: '',
   durationMinutes: 90,
   releaseDate: '',
+  endDate: '',
   ageLimit: 0,
   posterUrl: '',
   trailerUrl: '',
@@ -87,6 +90,23 @@ const formatDate = (value?: string) => {
   if (!value) return '-';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString('vi-VN');
+};
+
+const toLocalDate = (value?: string) => {
+  if (!value) return null;
+  const date = new Date(`${value.split('T')[0]}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+const getMovieStatusByDates = (releaseDate?: string, endDate?: string): MovieStatus => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const start = toLocalDate(releaseDate);
+  const end = toLocalDate(endDate);
+
+  if (end && today > end) return 'ENDED';
+  if (start && today < start) return 'COMING_SOON';
+  return 'NOW_SHOWING';
 };
 
 const getApiErrorMessage = (error: unknown, fallback: string) =>
@@ -116,6 +136,7 @@ const MoviesPage = () => {
     duration: movie.durationMinutes || movie.duration || 0,
     image: movie.posterUrl || movie.image || '',
     trailer: movie.trailerUrl || movie.trailer || '',
+    status: getMovieStatusByDates(movie.releaseDate, movie.endDate),
   }), []);
 
   const fetchMovies = useCallback(async (page = 1) => {
@@ -221,10 +242,11 @@ const MoviesPage = () => {
       description: editableMovie.description || '',
       durationMinutes: editableMovie.durationMinutes || editableMovie.duration || 90,
       releaseDate: editableMovie.releaseDate || '',
+      endDate: editableMovie.endDate || '',
       ageLimit: editableMovie.ageLimit ?? 0,
       posterUrl: editableMovie.posterUrl || editableMovie.image || '',
       trailerUrl: editableMovie.trailerUrl || editableMovie.trailer || '',
-      status: editableMovie.status || 'COMING_SOON',
+      status: getMovieStatusByDates(editableMovie.releaseDate, editableMovie.endDate),
       country: editableMovie.country || '',
       directorId: editableMovie.directorId ? String(editableMovie.directorId) : '',
       genreIds: editableMovie.genreIds?.map(Number).filter(Number.isFinite) || [],
@@ -246,6 +268,7 @@ const MoviesPage = () => {
       !formData.title.trim()
       || !formData.description.trim()
       || !formData.releaseDate
+      || !formData.endDate
       || formData.durationMinutes <= 0
       || formData.ageLimit < 0
       || !formData.posterUrl.trim()
@@ -259,13 +282,21 @@ const MoviesPage = () => {
       return;
     }
 
-    if (!formData.title.trim() || !formData.releaseDate || formData.durationMinutes <= 0) {
+    if (!formData.title.trim() || !formData.releaseDate || !formData.endDate || formData.durationMinutes <= 0) {
       message.warning('Vui lòng nhập tên phim, ngày phát hành và thời lượng hợp lệ');
+      return;
+    }
+
+    const releaseDate = toLocalDate(formData.releaseDate);
+    const endDate = toLocalDate(formData.endDate);
+    if (!releaseDate || !endDate || endDate < releaseDate) {
+      message.warning('Ngày kết thúc chiếu phải sau hoặc bằng ngày bắt đầu chiếu');
       return;
     }
 
     const payload = {
       ...formData,
+      status: getMovieStatusByDates(formData.releaseDate, formData.endDate),
       directorId: Number(formData.directorId),
       genreIds: formData.genreIds,
       actorIds: formData.actorIds,
@@ -377,7 +408,8 @@ const MoviesPage = () => {
                 <tr>
                   <th className="text-left px-6 py-4 text-gray-400 font-semibold text-sm">Tên phim</th>
                   <th className="text-left px-6 py-4 text-gray-400 font-semibold text-sm">Thời lượng</th>
-                  <th className="text-left px-6 py-4 text-gray-400 font-semibold text-sm">Ngày phát hành</th>
+                  <th className="text-left px-6 py-4 text-gray-400 font-semibold text-sm">Ngày bắt đầu chiếu</th>
+                  <th className="text-left px-6 py-4 text-gray-400 font-semibold text-sm">Ngày kết thúc</th>
                   <th className="text-left px-6 py-4 text-gray-400 font-semibold text-sm">Đạo diễn</th>
                   <th className="text-left px-6 py-4 text-gray-400 font-semibold text-sm">Trạng thái</th>
                   <th className="text-center px-6 py-4 text-gray-400 font-semibold text-sm">Thao tác</th>
@@ -389,6 +421,7 @@ const MoviesPage = () => {
                     <td className="px-6 py-4 text-white font-medium">{movie.title}</td>
                     <td className="px-6 py-4 text-gray-300">{movie.duration || '-'} phút</td>
                     <td className="px-6 py-4 text-gray-300">{formatDate(movie.releaseDate)}</td>
+                    <td className="px-6 py-4 text-gray-300">{formatDate(movie.endDate)}</td>
                     <td className="px-6 py-4 text-gray-300">{movie.directorName || movie.author || '-'}</td>
                     <td className="px-6 py-4">
                       <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold ${getStatusColor(movie.status)}`}>
@@ -514,7 +547,8 @@ const MovieDetailModal = ({
           <InfoItem label="Diễn viên" value={movie.actorNames?.join(', ')} />
           <InfoItem label="Thể loại" value={movie.genreNames?.join(', ')} />
           <InfoItem label="Thời lượng" value={movie.duration ? `${movie.duration} phút` : '-'} />
-          <InfoItem label="Ngày phát hành" value={formatDate(movie.releaseDate)} />
+          <InfoItem label="Ngày bắt đầu chiếu" value={formatDate(movie.releaseDate)} />
+          <InfoItem label="Ngày kết thúc chiếu" value={formatDate(movie.endDate)} />
           <InfoItem label="Quốc gia" value={movie.country} />
           <InfoItem label="Giới hạn tuổi" value={movie.ageLimit !== undefined ? `${movie.ageLimit}+` : movie.ageRating} />
           <InfoItem label="Trailer" value={movie.trailer || movie.trailerUrl} />
@@ -562,22 +596,11 @@ const MovieFormModal = ({
         <FormInput label="Tên phim" value={formData.title} required onChange={(value) => onChange('title', value)} />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormInput label="Thời lượng (phút)" type="number" value={formData.durationMinutes} required onChange={(value) => onChange('durationMinutes', Number(value))} />
-          <FormInput label="Ngày phát hành" type="date" value={formData.releaseDate} required onChange={(value) => onChange('releaseDate', value)} />
+          <FormInput label="Ngày bắt đầu chiếu" type="date" value={formData.releaseDate} required onChange={(value) => onChange('releaseDate', value)} />
+          <FormInput label="Ngày kết thúc chiếu" type="date" value={formData.endDate} required onChange={(value) => onChange('endDate', value)} />
           <FormInput label="Quốc gia" value={formData.country} required onChange={(value) => onChange('country', value)} />
           <FormInput label="Giới hạn tuổi" type="number" value={formData.ageLimit} required onChange={(value) => onChange('ageLimit', Number(value))} />
           <SelectInput label="Đạo diễn" value={formData.directorId} options={directorOptions} required onChange={(value) => onChange('directorId', value)} />
-          <div>
-            <label className="block text-white font-medium mb-2">Trạng thái</label>
-            <select
-              value={formData.status}
-              onChange={(event) => onChange('status', event.target.value)}
-              className="w-full bg-dark-200 border border-dark-100 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-[#e50914]"
-            >
-              <option value="COMING_SOON">Sắp chiếu</option>
-              <option value="NOW_SHOWING">Đang chiếu</option>
-              <option value="ENDED">Đã kết thúc</option>
-            </select>
-          </div>
         </div>
         <FormInput label="Poster URL" value={formData.posterUrl} required onChange={(value) => onChange('posterUrl', value)} />
         <FormInput label="Trailer URL" value={formData.trailerUrl} required onChange={(value) => onChange('trailerUrl', value)} />

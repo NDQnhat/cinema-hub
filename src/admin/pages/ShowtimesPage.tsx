@@ -20,12 +20,15 @@ interface MovieOption {
   id: string;
   title: string;
   releaseDate?: string;
+  endDate?: string;
 }
 
 type MovieApiItem = {
   id: string | number;
   title: string;
   releaseDate?: string;
+  endDate?: string;
+  end_date?: string;
 };
 
 type ScreenroomOption = {
@@ -315,6 +318,7 @@ const ShowtimesPage = () => {
           id: String(m.id),
           title: m.title,
           releaseDate: m.releaseDate,
+          endDate: m.endDate || m.end_date,
         }));
         // Sort by title
         transformedMovies.sort((a, b) => a.title.localeCompare(b.title));
@@ -479,6 +483,19 @@ const ShowtimesPage = () => {
         if (startDate < releaseDate) {
           newErrors.startDate = `Ngày chiếu không được trước ngày khởi chiếu của phim (${new Date(
             selectedMovie.releaseDate
+          ).toLocaleDateString("vi-VN")})`;
+        }
+      }
+      if (selectedMovie && selectedMovie.endDate) {
+        const endDate = new Date(selectedMovie.endDate);
+        const startDate = new Date(formData.startDate);
+
+        endDate.setHours(0, 0, 0, 0);
+        startDate.setHours(0, 0, 0, 0);
+
+        if (startDate > endDate) {
+          newErrors.startDate = `Ngày chiếu không được sau ngày kết thúc chiếu của phim (${new Date(
+            selectedMovie.endDate
           ).toLocaleDateString("vi-VN")})`;
         }
       }

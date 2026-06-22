@@ -8,6 +8,7 @@ export interface MovieResponseDTO {
   description: string;
   durationMinutes: number;
   releaseDate: string;
+  endDate: string;
   ageLimit: number;
   posterUrl: string;
   trailerUrl: string;

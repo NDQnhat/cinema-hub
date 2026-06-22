@@ -22,6 +22,7 @@ const adaptMovie = (item: any) => {
     duration: item.durationMinutes || item.duration_minutes || item.duration || 0,
     durationMinutes: item.durationMinutes || item.duration_minutes || item.duration || 0,
     releaseDate: item.releaseDate || item.release_date || '',
+    endDate: item.endDate || item.end_date || '',
     ageLimit: item.ageLimit ?? item.age_limit ?? 0,
     directorId: item.directorId ?? item.director_id ?? undefined,
     genreIds: item.genreIds || item.genre_ids || [],
@@ -61,6 +62,7 @@ const buildMoviePayload = (data: any, fallbackStatus = "COMING_SOON") =>
     description: data.description || "",
     duration_minutes: Number(data.durationMinutes ?? data.duration_minutes ?? data.duration ?? 90),
     release_date: data.releaseDate || data.release_date,
+    end_date: data.endDate || data.end_date,
     age_limit: Number(data.ageLimit ?? data.age_limit ?? 0),
     poster_url: data.posterUrl || data.poster_url || data.image || "",
     trailer_url: data.trailerUrl || data.trailer_url || "",
@@ -79,6 +81,7 @@ const buildMovieUpdatePayload = (data: any) =>
       ? Number(data.durationMinutes ?? data.duration_minutes ?? data.duration)
       : undefined,
     release_date: data.releaseDate ?? data.release_date,
+    end_date: data.endDate ?? data.end_date,
     age_limit: data.ageLimit !== undefined || data.age_limit !== undefined
       ? Number(data.ageLimit ?? data.age_limit)
       : undefined,
