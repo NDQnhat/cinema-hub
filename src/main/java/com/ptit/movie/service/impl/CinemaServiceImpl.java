@@ -5,7 +5,6 @@ import com.ptit.movie.dto.response.CinemaResponse;
 import com.ptit.movie.dto.response.SoftDeletePreviewResponse;
 import com.ptit.movie.entity.Cinema;
 import com.ptit.movie.entity.Room;
-import com.ptit.movie.entity.enums.ShowtimeStatus;
 import com.ptit.movie.entity.enums.TicketStatus;
 import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.exception.SoftDeleteBlockedException;
@@ -131,10 +130,9 @@ public class CinemaServiceImpl implements CinemaService {
     }
 
     private SoftDeletePreviewResponse buildDeletePreview(Cinema cinema) {
-        var blockingStatuses = List.of(ShowtimeStatus.SCHEDULED, ShowtimeStatus.ONGOING);
         var ticketStatuses = List.of(TicketStatus.VALID, TicketStatus.USED, TicketStatus.EXPIRED);
         var showtimes = showtimeRepository
-                .findDeleteBlockingShowtimesByCinemaId(cinema.getId(), blockingStatuses, LocalDateTime.now())
+                .findDeleteBlockingShowtimesByCinemaId(cinema.getId(), LocalDateTime.now())
                 .stream()
                 .map(showtime -> new SoftDeletePreviewResponse.ShowtimeDeleteConstraint(
                         showtime.getId(),

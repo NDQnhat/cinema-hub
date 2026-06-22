@@ -22,6 +22,11 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, Long> {
 
     boolean existsByMovieIdAndStatusIn(Long movieId, Collection<ShowtimeStatus> statuses);
 
+    boolean existsByMovieIdAndStatusNotAndEndTimeGreaterThanEqual(
+            Long movieId,
+            ShowtimeStatus status,
+            LocalDateTime endTime);
+
     boolean existsByRoomIdAndStatusIn(Long roomId, Collection<ShowtimeStatus> statuses);
 
     boolean existsByRoomCinemaIdAndStatusIn(Long cinemaId, Collection<ShowtimeStatus> statuses);
@@ -32,20 +37,17 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, Long> {
 
     List<Showtime> findByRoomCinemaId(Long cinemaId);
 
-    List<Showtime> findByStatusInAndEndTimeBefore(Collection<ShowtimeStatus> statuses, LocalDateTime endTime);
-
     @Query("""
             SELECT s FROM Showtime s
             JOIN FETCH s.room room
             JOIN FETCH s.movie movie
             WHERE room.id = :roomId
-            AND s.status IN :statuses
-            AND s.startTime >= :now
+            AND s.status <> com.ptit.movie.entity.enums.ShowtimeStatus.CANCELLED
+            AND s.endTime >= :now
             ORDER BY s.startTime ASC
             """)
     List<Showtime> findDeleteBlockingShowtimesByRoomId(
             @Param("roomId") Long roomId,
-            @Param("statuses") Collection<ShowtimeStatus> statuses,
             @Param("now") LocalDateTime now);
 
     @Query("""
@@ -53,13 +55,12 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, Long> {
             JOIN FETCH s.room room
             JOIN FETCH s.movie movie
             WHERE room.cinema.id = :cinemaId
-            AND s.status IN :statuses
-            AND s.startTime >= :now
+            AND s.status <> com.ptit.movie.entity.enums.ShowtimeStatus.CANCELLED
+            AND s.endTime >= :now
             ORDER BY s.startTime ASC
             """)
     List<Showtime> findDeleteBlockingShowtimesByCinemaId(
             @Param("cinemaId") Long cinemaId,
-            @Param("statuses") Collection<ShowtimeStatus> statuses,
             @Param("now") LocalDateTime now);
 
     @Query("""
@@ -79,14 +80,14 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, Long> {
     @Query("""
             SELECT s.startTime FROM Showtime s
             WHERE s.movie.id = :movieId
-            AND s.status = :status
+            AND s.status <> :status
             AND s.startTime >= :startTime
             ORDER BY s.startTime ASC
             """)
-    List<LocalDateTime> findStartTimesByMovieIdAndStatusAndStartTimeAfter(
+    List<LocalDateTime> findStartTimesByMovieIdAndStartTimeAfterAndStatusNot(
             @Param("movieId") Long movieId,
-            @Param("status") ShowtimeStatus status,
-            @Param("startTime") LocalDateTime startTime);
+            @Param("startTime") LocalDateTime startTime,
+            @Param("status") ShowtimeStatus status);
 
     @Query("""
             SELECT s FROM Showtime s

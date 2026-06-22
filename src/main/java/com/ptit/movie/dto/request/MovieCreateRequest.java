@@ -35,6 +35,10 @@ public class MovieCreateRequest {
     @JsonAlias("releaseDate")
     private LocalDate releaseDate;
 
+    @NotNull(message = "End date is required")
+    @JsonAlias("endDate")
+    private LocalDate endDate;
+
     @NotNull(message = "Age limit is required")
     @Min(value = 0, message = "Age limit must be at least 0")
     @JsonAlias("ageLimit")
@@ -48,7 +52,6 @@ public class MovieCreateRequest {
     @JsonAlias("trailerUrl")
     private String trailerUrl;
 
-    @NotNull(message = "Status is required")
     private MovieStatus status;
 
     @NotBlank(message = "Country is required")

@@ -38,6 +38,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Service
@@ -59,11 +60,9 @@ public class MovieServiceImpl implements MovieService {
     public PagedResponse<MovieResponseDTO> getMovies(MovieStatus status, Pageable pageable) {
         Pageable safePageable = pageable != null ? pageable : PageRequest.of(0, 10);
         Page<Movie> moviePage;
-        if (status != null) {
-            moviePage = movieRepository.findByStatus(status, safePageable);
-        } else {
-            moviePage = movieRepository.findAll(safePageable);
-        }
+        moviePage = status != null
+                ? movieRepository.findByScreeningStatus(status, LocalDate.now(), safePageable)
+                : movieRepository.findAll(safePageable);
         Page<MovieResponseDTO> dtoPage = moviePage.map(movieMapper::toResponseDTO);
         return new PagedResponse<>(dtoPage);
     }
@@ -131,7 +130,8 @@ public class MovieServiceImpl implements MovieService {
         Movie movie = movieRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Movie not found with id: " + id));
 
-        if (showtimeRepository.existsByMovieIdAndStatusIn(id, List.of(ShowtimeStatus.SCHEDULED, ShowtimeStatus.ONGOING))) {
+        if (showtimeRepository.existsByMovieIdAndStatusNotAndEndTimeGreaterThanEqual(
+                id, ShowtimeStatus.CANCELLED, LocalDateTime.now())) {
             throw new BusinessException("Cannot delete movie with active showtimes. Cancel them first.");
         }
 
@@ -167,10 +167,12 @@ public class MovieServiceImpl implements MovieService {
         movie.setDescription(request.getDescription());
         movie.setDurationMinutes(request.getDurationMinutes() != null ? request.getDurationMinutes() : 90);
         movie.setReleaseDate(request.getReleaseDate());
+        movie.setEndDate(request.getEndDate());
+        validateScreeningDates(movie.getReleaseDate(), movie.getEndDate());
         movie.setAgeLimit(request.getAgeLimit() != null ? request.getAgeLimit() : 0);
         movie.setPosterUrl(request.getPosterUrl());
         movie.setTrailerUrl(request.getTrailerUrl());
-        movie.setStatus(request.getStatus() != null ? request.getStatus() : MovieStatus.COMING_SOON);
+        movie.setStatus(resolveMovieStatus(movie.getReleaseDate(), movie.getEndDate()));
         movie.setType(request.getType());
         movie.setCountry(request.getCountry());
         movie.setIs3d(movie.getIs3d() != null ? movie.getIs3d() : false);
@@ -207,6 +209,10 @@ public class MovieServiceImpl implements MovieService {
         if (request.getReleaseDate() != null) {
             movie.setReleaseDate(request.getReleaseDate());
         }
+        if (request.getEndDate() != null) {
+            movie.setEndDate(request.getEndDate());
+        }
+        validateScreeningDates(movie.getReleaseDate(), movie.getEndDate());
         if (request.getAgeLimit() != null) {
             movie.setAgeLimit(request.getAgeLimit());
         }
@@ -216,9 +222,7 @@ public class MovieServiceImpl implements MovieService {
         if (request.getTrailerUrl() != null) {
             movie.setTrailerUrl(request.getTrailerUrl());
         }
-        if (request.getStatus() != null) {
-            movie.setStatus(request.getStatus());
-        }
+        movie.setStatus(resolveMovieStatus(movie.getReleaseDate(), movie.getEndDate()));
         if (request.getType() != null) {
             movie.setType(request.getType());
         }
@@ -237,6 +241,26 @@ public class MovieServiceImpl implements MovieService {
             replaceActors(movie, request.getActorIds());
         }
         movie.setUpdatedAt(LocalDateTime.now());
+    }
+
+    private void validateScreeningDates(LocalDate releaseDate, LocalDate endDate) {
+        if (releaseDate == null || endDate == null) {
+            throw new BusinessException("releaseDate and endDate are required");
+        }
+        if (endDate.isBefore(releaseDate)) {
+            throw new BusinessException("endDate must be on or after releaseDate");
+        }
+    }
+
+    private MovieStatus resolveMovieStatus(LocalDate releaseDate, LocalDate endDate) {
+        LocalDate today = LocalDate.now();
+        if (endDate != null && today.isAfter(endDate)) {
+            return MovieStatus.ENDED;
+        }
+        if (releaseDate != null && today.isBefore(releaseDate)) {
+            return MovieStatus.COMING_SOON;
+        }
+        return MovieStatus.NOW_SHOWING;
     }
 
     private HashSet<Genre> resolveGenres(List<Integer> genreIds) {

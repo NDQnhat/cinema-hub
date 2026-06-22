@@ -21,6 +21,7 @@ public class MovieResponseDTO {
     private String description;
     private Integer durationMinutes;
     private LocalDate releaseDate;
+    private LocalDate endDate;
     private Integer ageLimit;
     private String posterUrl;
     private String trailerUrl;

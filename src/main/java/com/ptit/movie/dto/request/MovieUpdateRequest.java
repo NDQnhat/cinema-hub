@@ -27,6 +27,9 @@ public class MovieUpdateRequest {
     @JsonAlias("releaseDate")
     private LocalDate releaseDate;
 
+    @JsonAlias("endDate")
+    private LocalDate endDate;
+
     @Min(value = 0, message = "Age limit must be at least 0")
     @JsonAlias("ageLimit")
     private Integer ageLimit;
