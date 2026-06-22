@@ -2,10 +2,12 @@ package com.ptit.movie.mapper;
 
 import com.ptit.movie.dto.response.MovieResponseDTO;
 import com.ptit.movie.entity.Movie;
+import com.ptit.movie.entity.enums.MovieStatus;
 import com.ptit.movie.entity.Genre;
 import com.ptit.movie.entity.MovieActor;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
 import java.util.stream.Collectors;
 
 @Component
@@ -20,10 +22,11 @@ public class MovieMapper {
                 .description(movie.getDescription())
                 .durationMinutes(movie.getDurationMinutes())
                 .releaseDate(movie.getReleaseDate())
+                .endDate(movie.getEndDate())
                 .ageLimit(movie.getAgeLimit())
                 .posterUrl(movie.getPosterUrl())
                 .trailerUrl(movie.getTrailerUrl())
-                .status(movie.getStatus())
+                .status(resolveStatus(movie))
                 .type(movie.getType())
                 .country(movie.getCountry())
                 .createdAt(movie.getCreatedAt())
@@ -35,5 +38,16 @@ public class MovieMapper {
                 .actorIds(movie.getActors().stream().map(ma -> ma.getActor().getId()).collect(Collectors.toList()))
                 .actorNames(movie.getActors().stream().map(ma -> ma.getActor().getFullName()).collect(Collectors.toList()))
                 .build();
+    }
+
+    private MovieStatus resolveStatus(Movie movie) {
+        LocalDate today = LocalDate.now();
+        if (movie.getEndDate() != null && today.isAfter(movie.getEndDate())) {
+            return MovieStatus.ENDED;
+        }
+        if (movie.getReleaseDate() != null && today.isBefore(movie.getReleaseDate())) {
+            return MovieStatus.COMING_SOON;
+        }
+        return MovieStatus.NOW_SHOWING;
     }
 }

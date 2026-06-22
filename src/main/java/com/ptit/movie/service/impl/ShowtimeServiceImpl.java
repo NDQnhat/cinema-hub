@@ -24,7 +24,6 @@ import com.ptit.movie.entity.ShowtimeSeat;
 import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
 import java.math.BigDecimal;
 import lombok.RequiredArgsConstructor;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,7 +56,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         LocalDateTime end = date.plusDays(1).atStartOfDay();
         return showtimeRepository.findByMovieIdAndStartTimeBetweenWithRoomAndCinema(movieId, start, end)
                 .stream()
-                .filter(s -> s.getStatus() == ShowtimeStatus.SCHEDULED)
+                .filter(s -> resolveShowtimeStatus(s) == ShowtimeStatus.SCHEDULED)
                 .map(this::mapToResponse)
                 .map(response -> (Object) response)
                 .toList();
@@ -76,7 +75,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         LocalDateTime end = date.plusDays(1).atStartOfDay();
         return showtimeRepository.findByRoomCinemaIdAndStartTimeBetweenWithRoomAndCinema(cinemaId, start, end)
                 .stream()
-                .filter(s -> s.getStatus() == ShowtimeStatus.SCHEDULED)
+                .filter(s -> resolveShowtimeStatus(s) == ShowtimeStatus.SCHEDULED)
                 .map(this::mapToResponse)
                 .map(response -> (Object) response)
                 .toList();
@@ -86,8 +85,8 @@ public class ShowtimeServiceImpl implements ShowtimeService {
     @Transactional(readOnly = true)
     public List<LocalDate> getShowtimeDatesByMovie(Long movieId) {
         LocalDateTime now = LocalDateTime.now();
-        return showtimeRepository.findStartTimesByMovieIdAndStatusAndStartTimeAfter(
-                        movieId, ShowtimeStatus.SCHEDULED, now)
+        return showtimeRepository.findStartTimesByMovieIdAndStartTimeAfterAndStatusNot(
+                        movieId, now, ShowtimeStatus.CANCELLED)
                 .stream()
                 .map(LocalDateTime::toLocalDate)
                 .distinct()
@@ -104,12 +103,13 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         Room room = roomRepository.findByIdAndIsDeletedFalse(request.roomId())
                 .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + request.roomId()));
 
-        if (movie.getStatus() != MovieStatus.NOW_SHOWING) {
+        if (resolveMovieStatus(movie) != MovieStatus.NOW_SHOWING) {
             throw new BusinessException("Chỉ có thể tạo suất chiếu cho phim đang chiếu");
         }
 
         LocalDateTime startTime = request.startTime();
         LocalDateTime endTime = calculateEndTime(startTime, movie);
+        validateShowtimeWithinMovieDates(startTime, movie);
         validateBasePrice(request.basePrice());
 
         boolean conflict = showtimeRepository.existsByRoomIdAndStartTimeBetweenOrEndTimeBetween(
@@ -181,6 +181,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
 
         LocalDateTime startTime = request.startTime() != null ? request.startTime() : showtime.getStartTime();
         LocalDateTime endTime = calculateEndTime(startTime, showtime.getMovie());
+        validateShowtimeWithinMovieDates(startTime, showtime.getMovie());
 
         boolean conflict = showtimeRepository.existsByRoomIdAndTimeRangeAndIdNot(
                 showtime.getRoom().getId(), showtime.getId(), startTime, endTime);
@@ -216,31 +217,6 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         showtimeRepository.delete(showtime);
     }
 
-    @Transactional
-    @Scheduled(fixedDelay = 60000)
-    public void completeEndedShowtimes() {
-        LocalDateTime now = LocalDateTime.now();
-        List<Showtime> endedShowtimes = showtimeRepository.findByStatusInAndEndTimeBefore(
-                List.of(ShowtimeStatus.SCHEDULED, ShowtimeStatus.ONGOING),
-                now
-        );
-        for (Showtime showtime : endedShowtimes) {
-            showtime.setStatus(ShowtimeStatus.ENDED);
-        }
-        showtimeRepository.saveAll(endedShowtimes);
-
-        List<ShowtimeSeat> staleSeats = showtimeSeatRepository.findEndedShowtimeSeatsByStatusIn(
-                now,
-                List.of(ShowtimeSeatStatus.HELD)
-        );
-        for (ShowtimeSeat seat : staleSeats) {
-            seat.setStatus(ShowtimeSeatStatus.AVAILABLE);
-            seat.setHeldBy(null);
-            seat.setHeldUntil(null);
-        }
-        showtimeSeatRepository.saveAll(staleSeats);
-    }
-
     private LocalDateTime calculateEndTime(LocalDateTime startTime, Movie movie) {
         if (startTime == null) {
             throw new BusinessException("startTime is required");
@@ -260,6 +236,20 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         }
     }
 
+    private void validateShowtimeWithinMovieDates(LocalDateTime startTime, Movie movie) {
+        if (startTime == null || movie == null) {
+            return;
+        }
+
+        LocalDate showDate = startTime.toLocalDate();
+        if (movie.getReleaseDate() != null && showDate.isBefore(movie.getReleaseDate())) {
+            throw new BusinessException("Showtime must not be before movie releaseDate");
+        }
+        if (movie.getEndDate() != null && showDate.isAfter(movie.getEndDate())) {
+            throw new BusinessException("Showtime must not be after movie endDate");
+        }
+    }
+
     private void refreshAvailableSeatPrices(Showtime showtime) {
         List<ShowtimeSeat> seats = showtimeSeatRepository.findByShowtimeId(showtime.getId());
         for (ShowtimeSeat seat : seats) {
@@ -268,6 +258,32 @@ public class ShowtimeServiceImpl implements ShowtimeService {
             }
         }
         showtimeSeatRepository.saveAll(seats);
+    }
+
+    private MovieStatus resolveMovieStatus(Movie movie) {
+        LocalDate today = LocalDate.now();
+        if (movie.getEndDate() != null && today.isAfter(movie.getEndDate())) {
+            return MovieStatus.ENDED;
+        }
+        if (movie.getReleaseDate() != null && today.isBefore(movie.getReleaseDate())) {
+            return MovieStatus.COMING_SOON;
+        }
+        return MovieStatus.NOW_SHOWING;
+    }
+
+    private ShowtimeStatus resolveShowtimeStatus(Showtime showtime) {
+        if (showtime.getStatus() == ShowtimeStatus.CANCELLED) {
+            return ShowtimeStatus.CANCELLED;
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        if (showtime.getEndTime() != null && !now.isBefore(showtime.getEndTime())) {
+            return ShowtimeStatus.ENDED;
+        }
+        if (showtime.getStartTime() != null && !now.isBefore(showtime.getStartTime())) {
+            return ShowtimeStatus.ONGOING;
+        }
+        return ShowtimeStatus.SCHEDULED;
     }
 
     private ShowtimeResponse mapToResponse(Showtime showtime) {
@@ -284,7 +300,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
                 showtime.getStartTime(),
                 showtime.getEndTime(),
                 showtime.getBasePrice(),
-                showtime.getStatus(),
+                resolveShowtimeStatus(showtime),
                 showtime.getCreatedAt()
         );
     }
