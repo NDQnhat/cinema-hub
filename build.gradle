@@ -10,7 +10,7 @@ description = 'MovieBackendSerivceRESTFULLAPI'
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(23)
+        languageVersion = JavaLanguageVersion.of(21)
     }
 }
 
@@ -22,6 +22,7 @@ configurations {
 
 repositories {
     mavenCentral()
+
 }
 
 dependencies {
@@ -64,6 +65,9 @@ dependencies {
 
     // mail sender
     implementation 'org.springframework.boot:spring-boot-starter-mail'
+
+    //.env
+    implementation 'me.paulschwarz:springboot3-dotenv:5.1.0'
 }
 
 tasks.named('test') {
@@ -73,4 +77,15 @@ tasks.named('test') {
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.compilerArgs.addAll(['-parameters'])
+}
+
+tasks.named('bootRun') {
+    if (file(".env").exists()) {
+        file(".env").readLines().each { line ->
+            def parts = line.split('=', 2)
+            if (parts.length == 2 && !parts[0].startsWith("#")) {
+                environment parts[0].trim(), parts[1].trim()
+            }
+        }
+    }
 }

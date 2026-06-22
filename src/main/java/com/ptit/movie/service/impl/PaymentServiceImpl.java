@@ -13,6 +13,7 @@ import com.ptit.movie.entity.Booking;
 import com.ptit.movie.entity.BookingDetail;
 import com.ptit.movie.entity.Payment;
 import com.ptit.movie.entity.Ticket;
+import com.ptit.movie.entity.ShowtimeSeat;
 import com.ptit.movie.entity.enums.BookingStatus;
 import com.ptit.movie.entity.enums.PaymentProvider;
 import com.ptit.movie.entity.enums.PaymentStatus;
@@ -24,6 +25,7 @@ import com.ptit.movie.repository.BookingDetailRepository;
 import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.PaymentRepository;
 import com.ptit.movie.repository.TicketRepository;
+import com.ptit.movie.repository.ShowtimeSeatRepository;
 import com.ptit.movie.service.EmailService;
 import com.ptit.movie.service.PaymentService;
 import com.ptit.movie.exception.BusinessException;
@@ -54,6 +56,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentRepository paymentRepository;
     private final BookingDetailRepository bookingDetailRepository;
     private final TicketRepository ticketRepository;
+    private final ShowtimeSeatRepository showtimeSeatRepository;
     private final EmailService emailService;
     private final SePayClient sePayClient;
     private final ObjectMapper objectMapper;
@@ -180,7 +183,11 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public String checkSePayPaymentStatus(String orderCode) {
-        Payment payment = paymentRepository.findByBookingBookingCode(orderCode).stream()
+        String cleanOrderCode = orderCode;
+        if (orderCode != null && orderCode.startsWith("MOV_")) {
+            cleanOrderCode = orderCode.substring(4);
+        }
+        Payment payment = paymentRepository.findByBookingBookingCode(cleanOrderCode).stream()
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found for orderCode: " + orderCode));
         return checkSePayPaymentStatus(payment);
@@ -189,7 +196,11 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public String checkSePayPaymentStatus(String orderCode, Long userId) {
-        Payment payment = paymentRepository.findByBookingBookingCode(orderCode).stream()
+        String cleanOrderCode = orderCode;
+        if (orderCode != null && orderCode.startsWith("MOV_")) {
+            cleanOrderCode = orderCode.substring(4);
+        }
+        Payment payment = paymentRepository.findByBookingBookingCode(cleanOrderCode).stream()
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found for orderCode: " + orderCode));
         assertBookingOwnedBy(payment.getBooking(), userId);
@@ -393,6 +404,33 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     @Transactional
+    public void mockPaymentSuccess(Long bookingId, Long userId) {
+        Booking booking = getBookingForPayment(bookingId);
+        assertBookingOwnedBy(booking, userId);
+        if (booking.getStatus() == BookingStatus.PAID) {
+            throw new BusinessException("Booking is already paid");
+        }
+        String transactionCode = "MOCK_" + booking.getBookingCode();
+        Payment payment = paymentRepository.findByTransactionCode(transactionCode)
+                .orElseGet(() -> Payment.builder()
+                        .booking(booking)
+                        .provider(PaymentProvider.SEPAY)
+                        .transactionCode(transactionCode)
+                        .amount(booking.getFinalAmount())
+                        .status(PaymentStatus.SUCCESS)
+                        .paidAt(LocalDateTime.now())
+                        .createdAt(LocalDateTime.now())
+                        .build());
+        payment.setStatus(PaymentStatus.SUCCESS);
+        payment.setPaidAt(LocalDateTime.now());
+        payment.setTransactionCode(transactionCode);
+        payment.setAmount(booking.getFinalAmount());
+        finalizeSuccessfulPayment(payment);
+        paymentRepository.save(payment);
+    }
+
+    @Override
+    @Transactional
     public void deletePayment(Long id) {
         Payment payment = paymentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found: " + id));
@@ -532,7 +570,7 @@ public class PaymentServiceImpl implements PaymentService {
                     + "Cảm ơn bạn đã sử dụng Cinema Hub.";
             emailService.sendEmail(user.getEmail(), subject, body);
         } catch (Exception ex) {
-            log.warn("Cannot send payment success email for booking {}", booking.getBookingCode(), ex);
+            log.error("Failed to send success email for booking {}: {}", booking.getBookingCode(), ex.getMessage(), ex);
         }
     }
 
@@ -591,24 +629,30 @@ public class PaymentServiceImpl implements PaymentService {
 
     private void markSeatsBooked(Booking booking) {
         List<BookingDetail> items = bookingDetailRepository.findByBookingId(booking.getId());
-        for (BookingDetail item : items) {
-            var seat = item.getShowtimeSeat();
-            seat.setStatus(ShowtimeSeatStatus.BOOKED);
-            seat.setBookedAt(LocalDateTime.now());
-            seat.setHeldBy(null);
-            seat.setHeldUntil(null);
+        List<ShowtimeSeat> seats = items.stream().map(BookingDetail::getShowtimeSeat).collect(Collectors.toList());
+        for (ShowtimeSeat seat : seats) {
+            if (seat != null) {
+                seat.setStatus(ShowtimeSeatStatus.BOOKED);
+                seat.setBookedAt(LocalDateTime.now());
+                seat.setHeldBy(null);
+                seat.setHeldUntil(null);
+            }
         }
+        showtimeSeatRepository.saveAll(seats);
     }
 
     private void releaseSeats(Booking booking) {
         List<BookingDetail> items = bookingDetailRepository.findByBookingId(booking.getId());
-        for (BookingDetail item : items) {
-            var seat = item.getShowtimeSeat();
-            seat.setStatus(ShowtimeSeatStatus.AVAILABLE);
-            seat.setBookedAt(null);
-            seat.setHeldBy(null);
-            seat.setHeldUntil(null);
+        List<ShowtimeSeat> seats = items.stream().map(BookingDetail::getShowtimeSeat).collect(Collectors.toList());
+        for (ShowtimeSeat seat : seats) {
+            if (seat != null) {
+                seat.setStatus(ShowtimeSeatStatus.AVAILABLE);
+                seat.setBookedAt(null);
+                seat.setHeldBy(null);
+                seat.setHeldUntil(null);
+            }
         }
+        showtimeSeatRepository.saveAll(seats);
     }
 
     private PaymentResponse mapToResponse(Payment payment) {
