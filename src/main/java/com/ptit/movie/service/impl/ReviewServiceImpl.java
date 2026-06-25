@@ -1,5 +1,6 @@
 package com.ptit.movie.service.impl;
 
+import com.ptit.movie.dto.response.ReviewResponse;
 import com.ptit.movie.entity.Movie;
 import com.ptit.movie.entity.Review;
 import com.ptit.movie.entity.User;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -58,5 +60,29 @@ public class ReviewServiceImpl implements ReviewService {
                 .build();
 
         return reviewRepository.save(review);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ReviewResponse> getReviewsByMovie(Long movieId) {
+        if (!movieRepository.existsById(movieId)) {
+            throw new ResourceNotFoundException("Movie not found: " + movieId);
+        }
+
+        return reviewRepository.findByMovieIdOrderByCreatedAtDesc(movieId).stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+    private ReviewResponse mapToResponse(Review review) {
+        return new ReviewResponse(
+                review.getId(),
+                review.getUser().getId(),
+                review.getMovie().getId(),
+                review.getRating(),
+                review.getComment(),
+                review.getIsSpoiler(),
+                review.getCreatedAt()
+        );
     }
 }

@@ -165,7 +165,7 @@ public class SeatServiceImpl implements SeatService {
                 seat.getRoom() != null ? seat.getRoom().getId() : null,
                 seat.getRow(),
                 seat.getSeatNumber(),
-                seat.getSeatType() != null ? normalizeSeatTypeForClient(seat.getSeatType().getName()) : null,
+                seat.getSeatType() != null ? seat.getSeatType().getName() : null,
                 seat.getIsActive()
         );
     }
@@ -174,7 +174,4 @@ public class SeatServiceImpl implements SeatService {
         return "NORMAL".equalsIgnoreCase(seatType) ? "STANDARD" : seatType;
     }
 
-    private String normalizeSeatTypeForClient(String seatType) {
-        return "STANDARD".equalsIgnoreCase(seatType) ? "NORMAL" : seatType;
-    }
 }

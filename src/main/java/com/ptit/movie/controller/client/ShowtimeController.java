@@ -2,6 +2,7 @@ package com.ptit.movie.controller.client;
 
 import com.ptit.movie.dto.request.ShowtimeCreateRequest;
 import com.ptit.movie.dto.response.ApiResponse;
+import com.ptit.movie.dto.response.ShowtimeResponse;
 import com.ptit.movie.service.ShowtimeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -22,6 +23,12 @@ import java.util.List;
 public class ShowtimeController {
 
     private final ShowtimeService showtimeService;
+
+    @Operation(summary = "Chi tiet suat chieu")
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<ShowtimeResponse>> getShowtimeById(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(showtimeService.getShowtimeById(id), "Success"));
+    }
 
     // Lấy lịch chiếu theo phim và ngày
     @Operation(summary = "Lịch chiếu theo phim và ngày")

@@ -28,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -36,7 +37,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -59,11 +62,8 @@ public class MovieServiceImpl implements MovieService {
     @Cacheable(value = "movies", key = "'movies::status::' + (#status != null ? #status : 'ALL') + '::page::' + (#pageable != null ? #pageable.pageNumber : 0) + '::size::' + (#pageable != null ? #pageable.pageSize : 10)")
     public PagedResponse<MovieResponseDTO> getMovies(MovieStatus status, Pageable pageable) {
         Pageable safePageable = pageable != null ? pageable : PageRequest.of(0, 10);
-        Page<Movie> moviePage;
-        moviePage = status != null
-                ? movieRepository.findByScreeningStatus(status, LocalDate.now(), safePageable)
-                : movieRepository.findAll(safePageable);
-        Page<MovieResponseDTO> dtoPage = moviePage.map(movieMapper::toResponseDTO);
+        Page<Movie> moviePage = findMoviePageByStatus(status, safePageable);
+        Page<MovieResponseDTO> dtoPage = hydratePage(moviePage).map(movieMapper::toResponseDTO);
         return new PagedResponse<>(dtoPage);
     }
 
@@ -84,12 +84,13 @@ public class MovieServiceImpl implements MovieService {
     @Override
     @Transactional(readOnly = true)
     public PagedResponse<MovieResponseDTO> getMoviesSortedByDuration(String order, Pageable pageable) {
+        Pageable safePageable = pageable != null ? pageable : PageRequest.of(0, 10);
         Sort sort = "desc".equalsIgnoreCase(order)
                 ? Sort.by(Sort.Direction.DESC, "durationMinutes")
                 : Sort.by(Sort.Direction.ASC, "durationMinutes");
-        Pageable sortedPageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
+        Pageable sortedPageable = PageRequest.of(safePageable.getPageNumber(), safePageable.getPageSize(), sort);
         Page<Movie> moviePage = movieRepository.findAll(sortedPageable);
-        Page<MovieResponseDTO> dtoPage = moviePage.map(movieMapper::toResponseDTO);
+        Page<MovieResponseDTO> dtoPage = hydratePage(moviePage).map(movieMapper::toResponseDTO);
         return new PagedResponse<>(dtoPage);
     }
 
@@ -98,7 +99,7 @@ public class MovieServiceImpl implements MovieService {
     public PagedResponse<MovieResponseDTO> getMoviesByType(MovieType type, Pageable pageable) {
         Pageable safePageable = pageable != null ? pageable : PageRequest.of(0, 10);
         Page<Movie> moviePage = movieRepository.findByType(type, safePageable);
-        Page<MovieResponseDTO> dtoPage = moviePage.map(movieMapper::toResponseDTO);
+        Page<MovieResponseDTO> dtoPage = hydratePage(moviePage).map(movieMapper::toResponseDTO);
         return new PagedResponse<>(dtoPage);
     }
 
@@ -151,12 +152,44 @@ public class MovieServiceImpl implements MovieService {
     @Override
     @Transactional(readOnly = true)
     public PagedResponse<MovieResponseDTO> searchMovies(String keyword, Integer genreId, MovieType type, String country, Integer year, Pageable pageable) {
+        Pageable safePageable = pageable != null ? pageable : PageRequest.of(0, 10);
         Page<Movie> moviePage = movieRepository.findAll(
                 MovieSpecification.filterMovies(keyword, genreId, type, country, year),
-                pageable
+                safePageable
         );
-        Page<MovieResponseDTO> dtoPage = moviePage.map(movieMapper::toResponseDTO);
+        Page<MovieResponseDTO> dtoPage = hydratePage(moviePage).map(movieMapper::toResponseDTO);
         return new PagedResponse<>(dtoPage);
+    }
+
+    private Page<Movie> findMoviePageByStatus(MovieStatus status, Pageable pageable) {
+        if (status == null) {
+            return movieRepository.findAll(pageable);
+        }
+
+        LocalDate today = LocalDate.now();
+        return switch (status) {
+            case COMING_SOON -> movieRepository.findComingSoon(today, pageable);
+            case NOW_SHOWING -> movieRepository.findNowShowing(today, pageable);
+            case ENDED -> movieRepository.findEnded(today, pageable);
+        };
+    }
+
+    private Page<Movie> hydratePage(Page<Movie> moviePage) {
+        if (moviePage.isEmpty()) {
+            return moviePage;
+        }
+
+        List<Long> ids = moviePage.getContent().stream()
+                .map(Movie::getId)
+                .toList();
+        Map<Long, Movie> hydratedById = movieRepository.findAllWithDetailsByIdIn(ids).stream()
+                .collect(Collectors.toMap(Movie::getId, Function.identity(), (first, second) -> first));
+        List<Movie> hydratedContent = ids.stream()
+                .map(hydratedById::get)
+                .filter(java.util.Objects::nonNull)
+                .toList();
+
+        return new PageImpl<>(hydratedContent, moviePage.getPageable(), moviePage.getTotalElements());
     }
 
     private void mapCreateRequestToMovie(MovieCreateRequest request, Movie movie) {

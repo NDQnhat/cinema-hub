@@ -7,6 +7,7 @@ import com.ptit.movie.dto.response.MovieResponseDTO;
 import com.ptit.movie.dto.response.PagedResponse;
 import com.ptit.movie.entity.enums.MovieStatus;
 import com.ptit.movie.entity.enums.MovieType;
+import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.service.MovieService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -18,6 +19,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.stream.Collectors;
+
 @PreAuthorize("hasRole('ADMIN')")
 @RestController
 @RequiredArgsConstructor
@@ -27,11 +32,11 @@ public class AdminMovieController extends BaseAdminController {
 
     @GetMapping("/movies")
     public ResponseEntity<ApiResponse<PagedResponse<MovieResponseDTO>>> getMovies(
-            @RequestParam(name = "status", required = false) MovieStatus status,
+            @RequestParam(name = "status", required = false) String status,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size) {
         Pageable pageable = PageRequest.of(page, size);
-        PagedResponse<MovieResponseDTO> response = movieService.getMovies(status, pageable);
+        PagedResponse<MovieResponseDTO> response = movieService.getMovies(parseMovieStatus(status), pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
     }
 
@@ -91,5 +96,25 @@ public class AdminMovieController extends BaseAdminController {
     public ResponseEntity<ApiResponse<Void>> deleteMovie(@PathVariable Long id) {
         movieService.deleteMovie(id);
         return ResponseEntity.ok(ApiResponse.success(null, "Deleted successfully"));
+    }
+
+    private MovieStatus parseMovieStatus(String rawStatus) {
+        if (rawStatus == null || rawStatus.trim().isEmpty()) {
+            return null;
+        }
+
+        String normalized = rawStatus.trim().toUpperCase(Locale.ROOT);
+        if ("STOPPED".equals(normalized)) {
+            return MovieStatus.ENDED;
+        }
+
+        try {
+            return MovieStatus.valueOf(normalized);
+        } catch (IllegalArgumentException ex) {
+            String allowedValues = Arrays.stream(MovieStatus.values())
+                    .map(Enum::name)
+                    .collect(Collectors.joining(", "));
+            throw new BusinessException("Invalid movie status: " + rawStatus + ". Allowed values: " + allowedValues);
+        }
     }
 }

@@ -16,6 +16,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/reviews")
 @RequiredArgsConstructor
@@ -38,5 +40,11 @@ public class ReviewController {
                 review.getRating(), review.getComment(), null, review.getCreatedAt());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(response, "Đánh giá thành công"));
+    }
+
+    @Operation(summary = "Lay danh sach danh gia theo phim")
+    @GetMapping("/movie/{movieId}")
+    public ResponseEntity<ApiResponse<List<ReviewResponse>>> getReviewsByMovie(@PathVariable Long movieId) {
+        return ResponseEntity.ok(ApiResponse.success(reviewService.getReviewsByMovie(movieId), "Success"));
     }
 }

@@ -13,34 +13,52 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
 public interface MovieRepository extends JpaRepository<Movie, Long>, JpaSpecificationExecutor<Movie> {
     
-    @EntityGraph(attributePaths = {"director", "genres", "actors", "actors.actor"})
     Page<Movie> findByStatus(MovieStatus status, Pageable pageable);
 
-    @EntityGraph(attributePaths = {"director", "genres", "actors", "actors.actor"})
     @Query("""
             SELECT m FROM Movie m
-            WHERE (:status = com.ptit.movie.entity.enums.MovieStatus.COMING_SOON AND m.releaseDate > :today)
-               OR (:status = com.ptit.movie.entity.enums.MovieStatus.NOW_SHOWING
-                   AND (m.releaseDate IS NULL OR m.releaseDate <= :today)
-                   AND (m.endDate IS NULL OR m.endDate >= :today))
-               OR (:status = com.ptit.movie.entity.enums.MovieStatus.ENDED AND m.endDate < :today)
+            WHERE m.releaseDate > :today
             """)
-    Page<Movie> findByScreeningStatus(
-            @Param("status") MovieStatus status,
+    Page<Movie> findComingSoon(
             @Param("today") LocalDate today,
             Pageable pageable);
 
-    @EntityGraph(attributePaths = {"director", "genres", "actors", "actors.actor"})
+    @Query("""
+            SELECT m FROM Movie m
+            WHERE (m.releaseDate IS NULL OR m.releaseDate <= :today)
+            AND (m.endDate IS NULL OR m.endDate >= :today)
+            """)
+    Page<Movie> findNowShowing(
+            @Param("today") LocalDate today,
+            Pageable pageable);
+
+    @Query("""
+            SELECT m FROM Movie m
+            WHERE m.endDate < :today
+            """)
+    Page<Movie> findEnded(
+            @Param("today") LocalDate today,
+            Pageable pageable);
+
     Page<Movie> findByType(MovieType type, Pageable pageable);
 
     @EntityGraph(attributePaths = {"director", "genres", "actors", "actors.actor"})
     Optional<Movie> findById(Long id);
 
-    @EntityGraph(attributePaths = {"director", "genres", "actors", "actors.actor"})
-    Page<Movie> findAll(Pageable pageable);
+    @Query("""
+            SELECT DISTINCT m FROM Movie m
+            LEFT JOIN FETCH m.director
+            LEFT JOIN FETCH m.genres
+            LEFT JOIN FETCH m.actors ma
+            LEFT JOIN FETCH ma.actor
+            WHERE m.id IN :ids
+            """)
+    List<Movie> findAllWithDetailsByIdIn(@Param("ids") Collection<Long> ids);
 }

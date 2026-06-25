@@ -157,6 +157,7 @@ public class PaymentServiceImpl implements PaymentService {
         bookingRepository.save(booking);
 
         String transactionCode = "SEPAY_" + booking.getBookingCode();
+        String transferContent = sePayClient.buildTransferContent(booking.getBookingCode());
         String qrUrl = sePayClient.generateQrUrl(booking.getBookingCode(), booking.getFinalAmount());
 
         Payment payment = paymentRepository.findByTransactionCode(transactionCode)
@@ -177,7 +178,7 @@ public class PaymentServiceImpl implements PaymentService {
         payment.setUpdatedAt(LocalDateTime.now());
 
         paymentRepository.save(payment);
-        return new CreateSePayQrResponse(qrUrl, booking.getBookingCode(), booking.getFinalAmount());
+        return new CreateSePayQrResponse(qrUrl, booking.getBookingCode(), booking.getFinalAmount(), transferContent);
     }
 
     @Override

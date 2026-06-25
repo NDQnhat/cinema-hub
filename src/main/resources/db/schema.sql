@@ -287,7 +287,7 @@ CREATE TABLE `movies` (
   `trailer_url` varchar(500) DEFAULT NULL,
   `description` text,
   `type` varchar(30) DEFAULT NULL,
-  `status` enum('COMING_SOON','NOW_SHOWING','STOPPED') NOT NULL,
+  `status` enum('COMING_SOON','NOW_SHOWING','ENDED') NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `UK3xo75bcan34s1o1fldt94skss` (`slug`),
   KEY `FK5ft3u8k962bmjd8rn2mr77j8d` (`director_id`),

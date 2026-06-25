@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 public record CreateSePayQrResponse(
         String qrUrl,
         String orderCode,
-        BigDecimal amount
+        BigDecimal amount,
+        String transferContent
 ) {
 }
