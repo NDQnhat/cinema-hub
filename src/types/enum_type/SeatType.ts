@@ -1,1 +1,1 @@
-export type SeatType = "NORMAL" | "VIP" | "SWEETBOX" | "COUPLE";
+export type SeatType = "STANDARD" | "VIP" | "SWEETBOX" | "COUPLE";

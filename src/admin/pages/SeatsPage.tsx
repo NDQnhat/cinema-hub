@@ -20,7 +20,7 @@ interface Screen {
 }
 
 const SEAT_TYPE_COLORS: Record<string, { bg: string, text: string, border: string, label: string }> = {
-    NORMAL: {
+    STANDARD: {
         bg: 'bg-slate-700/80',
         text: 'text-slate-200',
         border: 'border-slate-600/30',
@@ -68,7 +68,7 @@ const SeatsPage = () => {
     const [seatForm, setSeatForm] = useState({
         row: 'A',
         seatNumber: 1,
-        seatType: 'NORMAL' as SeatType,
+        seatType: 'STANDARD' as SeatType,
         isActive: true
     });
 
@@ -261,7 +261,7 @@ const SeatsPage = () => {
             
             await fetchSeatsForScreen(selectedScreenId);
             setIsAddModalOpen(false);
-            setSeatForm({ row: 'A', seatNumber: 1, seatType: 'NORMAL', isActive: true });
+            setSeatForm({ row: 'A', seatNumber: 1, seatType: 'STANDARD', isActive: true });
         } catch (err) {
             console.error(err);
             message.error('Không thể tạo ghế ngồi mới. Ghế có thể đã tồn tại!');
@@ -292,7 +292,7 @@ const SeatsPage = () => {
         for (const row of rows) {
             for (let num = 1; num <= batchForm.seatsPerRow; num++) {
                 // Determine seatType based on row rules
-                let seatType: SeatType = 'NORMAL';
+                let seatType: SeatType = 'STANDARD';
                 
                 if (row === batchForm.sweetboxRow) {
                     seatType = 'COUPLE';
@@ -374,7 +374,7 @@ const SeatsPage = () => {
                                 message.warning('Vui lòng chọn phòng chiếu trước!');
                                 return;
                             }
-                            setSeatForm({ row: 'A', seatNumber: 1, seatType: 'NORMAL', isActive: true });
+                            setSeatForm({ row: 'A', seatNumber: 1, seatType: 'STANDARD', isActive: true });
                             setIsAddModalOpen(true);
                         }}
                         className="bg-dark-200 hover:bg-dark-100 text-white px-5 py-2.5 rounded-lg font-semibold transition-all flex items-center gap-2 border border-dark-100 cursor-pointer text-sm"
@@ -463,7 +463,7 @@ const SeatsPage = () => {
                                         {/* Seats */}
                                         <div className="flex gap-2">
                                             {rowSeats.map(seat => {
-                                                const colors = SEAT_TYPE_COLORS[seat.seatType] || SEAT_TYPE_COLORS.NORMAL;
+                                                const colors = SEAT_TYPE_COLORS[seat.seatType] || SEAT_TYPE_COLORS.STANDARD;
                                                 const isActive = seat.isActive;
                                                 return (
                                                     <button
@@ -515,7 +515,7 @@ const SeatsPage = () => {
                                     onChange={(e) => setSeatForm({ ...seatForm, seatType: e.target.value as any })}
                                     className="w-full bg-white border border-gray-300 rounded-lg px-4 py-2.5 text-black focus:outline-none focus:border-red-500"
                                 >
-                                    <option value="NORMAL">Ghế Thường (NORMAL)</option>
+                                    <option value="STANDARD">Ghế Thường (STANDARD)</option>
                                     <option value="VIP">Ghế VIP (VIP)</option>
                                     <option value="COUPLE">Ghế đôi (COUPLE)</option>
                                 </select>
@@ -616,7 +616,7 @@ const SeatsPage = () => {
                                     onChange={(e) => setSeatForm({ ...seatForm, seatType: e.target.value as any })}
                                     className="w-full bg-white border border-gray-300 rounded-lg px-4 py-2.5 text-black focus:outline-none focus:border-red-500"
                                 >
-                                    <option value="NORMAL">Ghế Thường (NORMAL)</option>
+                                    <option value="STANDARD">Ghế Thường (STANDARD)</option>
                                     <option value="VIP">Ghế VIP (VIP)</option>
                                     <option value="COUPLE">Ghế đôi (COUPLE)</option>
                                 </select>

@@ -7,10 +7,7 @@ const toNumber = (value: unknown, fallback = 0): number => {
   return Number.isFinite(parsed) ? parsed : fallback;
 };
 
-const normalizeSeatType = (value: unknown) => {
-  if (value === "STANDARD") return "NORMAL";
-  return value || "NORMAL";
-};
+const normalizeSeatType = (value: unknown) => value || "STANDARD";
 
 const adaptSeat = (item: any): ScreenSeatResponseDTO => ({
   id: toNumber(item?.id),

@@ -51,12 +51,11 @@ export interface Festival {
 
 export interface TicketPrice {
   id: string;
-  seatType: 'STANDARD' | 'NORMAL' | 'VIP' | 'SWEETBOX' | 'COUPLE';
-  movieType: '2D' | '3D';
+  seatTypeId: number;
+  hallType: 'TWO_D' | 'THREE_D' | 'IMAX' | 'FOUR_DX' | 'GOLD_CLASS';
   dayType: 'WEEKDAY' | 'WEEKEND' | 'HOLIDAY';
-  startTime: string;
-  endTime: string;
-  price: number;
+  timeSlot: 'MORNING' | 'AFTERNOON' | 'EVENING' | 'NIGHT';
+  surchargeAmount: number;
   createdAt: string;
   updatedAt: string;
 }

@@ -46,7 +46,6 @@ const SHOWTIME_STATUS_LABELS: Record<ShowtimeStatus, string> = {
   SCHEDULED: "Sắp chiếu",
   ONGOING: "Đang chiếu",
   ENDED: "Đã kết thúc",
-  COMPLETED: "Hoàn tất",
   CANCELLED: "Đã hủy",
 };
 
@@ -714,7 +713,6 @@ const ShowtimesPage = () => {
             <option value="SCHEDULED">Sắp chiếu</option>
             <option value="ONGOING">Đang chiếu</option>
             <option value="ENDED">Đã kết thúc</option>
-            <option value="COMPLETED">Hoàn tất</option>
             <option value="CANCELLED">Đã hủy</option>
           </select>
         </div>

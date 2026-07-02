@@ -1,1 +1,1 @@
-export type ShowtimeStatus = "SCHEDULED" | "ONGOING" | "ENDED" | "COMPLETED" | "CANCELLED";
+export type ShowtimeStatus = "SCHEDULED" | "ONGOING" | "ENDED" | "CANCELLED";
