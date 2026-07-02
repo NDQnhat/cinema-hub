@@ -34,8 +34,10 @@ public class PaymentController {
     @PreAuthorize("hasRole('USER')")
     public ResponseEntity<ApiResponse<String>> initiatePayment(
             @RequestParam @NotNull Long bookingId,
+            @RequestParam(required = false) String returnUrl,
+            @RequestParam(required = false) String cancelUrl,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        String paymentUrl = paymentService.initiatePayment(bookingId, userDetails.getUser().getId());
+        String paymentUrl = paymentService.initiatePayment(bookingId, userDetails.getUser().getId(), returnUrl, cancelUrl);
         return ResponseEntity.ok(ApiResponse.success(paymentUrl, "URL thanh toán"));
     }
 
@@ -59,6 +61,16 @@ public class PaymentController {
         return ResponseEntity.ok(ApiResponse.success(status, "SePay payment status"));
     }
 
+    @Operation(summary = "Check payOS/Napas payment status")
+    @GetMapping("/payos/check-status/{orderCode}")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<ApiResponse<String>> checkPayOsPaymentStatus(
+            @PathVariable Long orderCode,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        String status = paymentService.checkPayOsPaymentStatus(orderCode, userDetails.getUser().getId());
+        return ResponseEntity.ok(ApiResponse.success(status, "payOS payment status"));
+    }
+
     @Operation(summary = "Mock payment success for dev testing")
     @PostMapping("/mock-success/{bookingId}")
     @PreAuthorize("hasRole('USER')")
@@ -69,11 +81,18 @@ public class PaymentController {
         return ResponseEntity.ok(ApiResponse.success(null, "Payment marked as SUCCESS"));
     }
 
-    // Webhook callback từ cổng thanh toán (VNPay)
-    @Operation(summary = "Webhook nhận kết quả thanh toán từ VNPay")
+    // Legacy webhook callback.
+    @Operation(summary = "Webhook nhận kết quả thanh toán legacy")
     @PostMapping("/webhook")
     public ResponseEntity<ApiResponse<Void>> handleWebhook(@RequestBody Map<String, String> payload) {
         paymentService.handleWebhook(payload);
         return ResponseEntity.ok(ApiResponse.success(null, "Webhook processed"));
+    }
+
+    @Operation(summary = "Webhook nhận kết quả thanh toán từ payOS")
+    @PostMapping("/payos/webhook")
+    public ResponseEntity<ApiResponse<Void>> handlePayOsWebhook(@RequestBody Map<String, Object> payload) {
+        paymentService.handlePayOsWebhook(payload);
+        return ResponseEntity.ok(ApiResponse.success(null, "payOS webhook processed"));
     }
 }

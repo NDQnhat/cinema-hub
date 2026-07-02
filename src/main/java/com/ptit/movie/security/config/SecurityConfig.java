@@ -102,12 +102,14 @@ public class SecurityConfig {
                 .requestMatchers("/auth/**").permitAll()
                 // Public: Movie browsing, cinema, showtime, seat map, combos
                 .requestMatchers(HttpMethod.GET, "/movies/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/genres/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/cinemas/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/showtimes/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/seats/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/combos/**").permitAll()
-                // Public: Payment webhook (VNPay callback)
+                // Public: Payment webhooks
                 .requestMatchers("/payments/webhook").permitAll()
+                .requestMatchers("/payments/payos/webhook").permitAll()
                 // Public: OpenAPI / Swagger UI
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
                 // Protected: Actuator (ADMIN only in production)

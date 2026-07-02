@@ -9,7 +9,11 @@ import java.util.List;
 public interface PaymentService {
     String initiatePayment(Long bookingId);
     String initiatePayment(Long bookingId, Long userId);
+    String initiatePayment(Long bookingId, Long userId, String returnUrl, String cancelUrl);
     void handleWebhook(java.util.Map<String, String> payload);
+    void handlePayOsWebhook(java.util.Map<String, Object> payload);
+    String checkPayOsPaymentStatus(Long orderCode);
+    String checkPayOsPaymentStatus(Long orderCode, Long userId);
     CreateSePayQrResponse createSePayQrPayment(Long bookingId);
     CreateSePayQrResponse createSePayQrPayment(Long bookingId, Long userId);
     String checkSePayPaymentStatus(String orderCode);

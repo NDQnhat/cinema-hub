@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.ptit.movie.dto.request.PaymentRequest;
 import com.ptit.movie.dto.response.CreateSePayQrResponse;
+import com.ptit.movie.dto.response.PayOsPaymentLinkResponse;
 import com.ptit.movie.dto.response.PaymentResponse;
 import com.ptit.movie.dto.response.SePayTransaction;
 import com.ptit.movie.entity.Booking;
@@ -59,17 +60,24 @@ public class PaymentServiceImpl implements PaymentService {
     private final ShowtimeSeatRepository showtimeSeatRepository;
     private final EmailService emailService;
     private final SePayClient sePayClient;
+    private final PayOsClient payOsClient;
     private final ObjectMapper objectMapper;
 
     @Value("${app.payment.webhook-secret:}")
     private String webhookSecret;
 
-    // Khởi tạo giao dịch thanh toán — tạo URL redirect đến VNPay sandbox
+    @Value("${app.payos.return-url:http://localhost:5173/payment/result}")
+    private String payOsDefaultReturnUrl;
+
+    @Value("${app.payos.cancel-url:http://localhost:5173/payment/result}")
+    private String payOsDefaultCancelUrl;
+
+    // Napas is backed by payOS while keeping the existing VNPAY provider code for compatibility.
     @Override
     @Transactional
     public String initiatePayment(Long bookingId) {
         Booking booking = getBookingForPayment(bookingId);
-        return initiatePayment(booking);
+        return initiatePayment(booking, null, null);
     }
 
     @Override
@@ -77,28 +85,68 @@ public class PaymentServiceImpl implements PaymentService {
     public String initiatePayment(Long bookingId, Long userId) {
         Booking booking = getBookingForPayment(bookingId);
         assertBookingOwnedBy(booking, userId);
-        return initiatePayment(booking);
+        return initiatePayment(booking, null, null);
     }
 
-    private String initiatePayment(Booking booking) {
+    @Override
+    @Transactional
+    public String initiatePayment(Long bookingId, Long userId, String returnUrl, String cancelUrl) {
+        Booking booking = getBookingForPayment(bookingId);
+        assertBookingOwnedBy(booking, userId);
+        return initiatePayment(booking, returnUrl, cancelUrl);
+    }
+
+    private String initiatePayment(Booking booking, String returnUrl, String cancelUrl) {
         if (booking.getStatus() != BookingStatus.CONFIRMED && booking.getStatus() != BookingStatus.PENDING) {
             throw new BusinessException("Invalid booking status for payment");
         }
 
-        String transactionCode = "VNP_" + UUID.randomUUID().toString().substring(0, 10).toUpperCase();
+        booking.setStatus(BookingStatus.PENDING);
+        bookingRepository.save(booking);
 
-        Payment payment = Payment.builder()
+        Long orderCode = booking.getId();
+        String transactionCode = buildPayOsTransactionCode(orderCode);
+        Optional<Payment> existingPayment = paymentRepository.findByTransactionCode(transactionCode);
+        String existingCheckoutUrl = existingPayment
+                .map(Payment::getRawResponse)
+                .map(this::extractPayOsCheckoutUrl)
+                .filter(StringUtils::hasText)
+                .orElse(null);
+        if (StringUtils.hasText(existingCheckoutUrl)
+                && existingPayment.map(Payment::getStatus).orElse(PaymentStatus.PENDING) == PaymentStatus.PENDING) {
+            return existingCheckoutUrl;
+        }
+
+        String finalReturnUrl = appendBookingId(StringUtils.hasText(returnUrl) ? returnUrl : payOsDefaultReturnUrl, booking.getId());
+        String finalCancelUrl = appendBookingId(StringUtils.hasText(cancelUrl) ? cancelUrl : payOsDefaultCancelUrl, booking.getId());
+        PayOsPaymentLinkResponse payOsResponse = payOsClient.createPaymentLink(
+                orderCode,
+                booking.getFinalAmount(),
+                "CH" + orderCode,
+                booking.getUser() != null ? booking.getUser().getFullName() : null,
+                booking.getUser() != null ? booking.getUser().getEmail() : null,
+                booking.getUser() != null ? booking.getUser().getPhone() : null,
+                finalReturnUrl,
+                finalCancelUrl
+        );
+
+        Payment payment = existingPayment.orElseGet(() -> Payment.builder()
                 .booking(booking)
                 .provider(PaymentProvider.VNPAY)
                 .transactionCode(transactionCode)
-                .amount(booking.getFinalAmount())
-                .status(PaymentStatus.PENDING)
                 .createdAt(LocalDateTime.now())
-                .build();
-        
+                .build());
+        payment.setBooking(booking);
+        payment.setProvider(PaymentProvider.VNPAY);
+        payment.setTransactionCode(transactionCode);
+        payment.setAmount(booking.getFinalAmount());
+        payment.setStatus(PaymentStatus.PENDING);
+        payment.setPaidAt(null);
+        payment.setRawResponse(toJson(Map.of("payOsPaymentLink", payOsResponse)));
+        payment.setUpdatedAt(LocalDateTime.now());
         paymentRepository.save(payment);
 
-        return "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?transactionCode=" + transactionCode;
+        return payOsResponse.checkoutUrl();
     }
 
     // Xử lý webhook từ cổng thanh toán — đồng bộ trạng thái Payment + Booking (Atomic)
@@ -129,6 +177,78 @@ public class PaymentServiceImpl implements PaymentService {
             finalizeFailedPayment(payment);
         }
 
+        paymentRepository.save(payment);
+    }
+
+    @Override
+    @Transactional
+    public void handlePayOsWebhook(Map<String, Object> payload) {
+        Object dataValue = payload.get("data");
+        String signature = payload.get("signature") != null ? String.valueOf(payload.get("signature")) : null;
+        if (!(dataValue instanceof Map<?, ?>)) {
+            throw new BusinessException("payOS webhook data is required");
+        }
+
+        Map<String, Object> data = payOsClient.toMap(dataValue);
+        if (!payOsClient.isValidWebhookSignature(data, signature)) {
+            throw new ForbiddenException("Invalid payOS webhook signature");
+        }
+
+        Long orderCode = payOsClient.extractOrderCode(data);
+        Optional<Payment> paymentResult = paymentRepository.findByTransactionCode(buildPayOsTransactionCode(orderCode));
+        if (paymentResult.isEmpty()) {
+            log.warn("Received valid payOS webhook for unknown orderCode={}", orderCode);
+            return;
+        }
+        Payment payment = paymentResult.get();
+
+        boolean success = Boolean.TRUE.equals(payload.get("success"));
+        String code = data.get("code") != null ? String.valueOf(data.get("code")) : null;
+        String status = success && "00".equals(code) ? "PAID" : "FAILED";
+        applyPayOsStatus(payment, status, data);
+    }
+
+    @Override
+    @Transactional
+    public String checkPayOsPaymentStatus(Long orderCode) {
+        Payment payment = paymentRepository.findByTransactionCode(buildPayOsTransactionCode(orderCode))
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found for payOS orderCode: " + orderCode));
+        return checkPayOsPaymentStatus(payment);
+    }
+
+    @Override
+    @Transactional
+    public String checkPayOsPaymentStatus(Long orderCode, Long userId) {
+        Payment payment = paymentRepository.findByTransactionCode(buildPayOsTransactionCode(orderCode))
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found for payOS orderCode: " + orderCode));
+        assertBookingOwnedBy(payment.getBooking(), userId);
+        return checkPayOsPaymentStatus(payment);
+    }
+
+    private String checkPayOsPaymentStatus(Payment payment) {
+        if (payment.getStatus() == PaymentStatus.SUCCESS) return "SUCCESS";
+        if (payment.getStatus() == PaymentStatus.FAILED || payment.getStatus() == PaymentStatus.REFUNDED) return "FAILED";
+
+        Long orderCode = Long.parseLong(payment.getTransactionCode().substring("PAYOS_".length()));
+        String status = payOsClient.getPaymentStatus(orderCode);
+        applyPayOsStatus(payment, status, Map.of("payOsStatus", status));
+        if (payment.getStatus() == PaymentStatus.SUCCESS) return "SUCCESS";
+        if (payment.getStatus() == PaymentStatus.FAILED) return "FAILED";
+        return "PENDING";
+    }
+
+    private void applyPayOsStatus(Payment payment, String status, Map<String, Object> rawData) {
+        payment.setRawResponse(appendRawResponse(payment.getRawResponse(), toJson(Map.of("payOs", rawData))));
+        if ("PAID".equalsIgnoreCase(status) || "SUCCESS".equalsIgnoreCase(status)) {
+            payment.setStatus(PaymentStatus.SUCCESS);
+            payment.setPaidAt(LocalDateTime.now());
+            finalizeSuccessfulPayment(payment);
+        } else if ("CANCELLED".equalsIgnoreCase(status) || "FAILED".equalsIgnoreCase(status)) {
+            payment.setStatus(PaymentStatus.FAILED);
+            finalizeFailedPayment(payment);
+        } else {
+            payment.setStatus(PaymentStatus.PENDING);
+        }
         paymentRepository.save(payment);
     }
 
@@ -614,6 +734,30 @@ public class PaymentServiceImpl implements PaymentService {
             } catch (JsonProcessingException serializationEx) {
                 throw new BusinessException("Cannot append payment audit info");
             }
+        }
+    }
+
+    private String buildPayOsTransactionCode(Long orderCode) {
+        return "PAYOS_" + orderCode;
+    }
+
+    private String appendBookingId(String url, Long bookingId) {
+        if (!StringUtils.hasText(url) || bookingId == null || url.contains("bookingId=")) {
+            return url;
+        }
+        String separator = url.contains("?") ? "&" : "?";
+        return url + separator + "bookingId=" + bookingId;
+    }
+
+    private String extractPayOsCheckoutUrl(String rawResponse) {
+        if (!StringUtils.hasText(rawResponse)) {
+            return null;
+        }
+        try {
+            JsonNode root = objectMapper.readTree(rawResponse);
+            return root.path("payOsPaymentLink").path("checkoutUrl").asText(null);
+        } catch (JsonProcessingException ex) {
+            return null;
         }
     }
 
