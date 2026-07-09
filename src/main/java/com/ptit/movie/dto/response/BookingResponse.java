@@ -3,6 +3,7 @@ package com.ptit.movie.dto.response;
 import com.ptit.movie.entity.enums.BookingStatus;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 public record BookingResponse(
         Long id,
@@ -17,6 +18,7 @@ public record BookingResponse(
         LocalDateTime expiresAt,
         LocalDateTime createdAt,
         String movieTitle,
+        String moviePoster,
         String seatCodes,
         Integer totalSeats,
         String userFullName,
@@ -25,7 +27,10 @@ public record BookingResponse(
         String cinemaName,
         Long roomId,
         String roomName,
-        LocalDateTime showtimeStartTime
+        LocalDateTime showtimeStartTime,
+        Boolean refundable,
+        LocalDateTime refundDeadline,
+        List<TicketResponse> tickets
 ) {
 }
 

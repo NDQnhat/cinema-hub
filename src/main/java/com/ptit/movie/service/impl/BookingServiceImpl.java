@@ -1,6 +1,7 @@
 package com.ptit.movie.service.impl;
 
 import com.ptit.movie.dto.response.BookingResponse;
+import com.ptit.movie.dto.response.TicketResponse;
 import com.ptit.movie.entity.Booking;
 import com.ptit.movie.entity.BookingDetail;
 import com.ptit.movie.entity.Payment;
@@ -9,7 +10,6 @@ import com.ptit.movie.entity.ShowtimeSeat;
 import com.ptit.movie.entity.Ticket;
 import com.ptit.movie.entity.User;
 import com.ptit.movie.entity.enums.BookingStatus;
-import com.ptit.movie.entity.enums.PaymentProvider;
 import com.ptit.movie.entity.enums.PaymentStatus;
 import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
 import com.ptit.movie.entity.enums.TicketStatus;
@@ -125,7 +125,7 @@ public class BookingServiceImpl implements BookingService {
         }
         showtimeSeatRepository.saveAll(showtimeSeats);
 
-//        emailService.sendBookingCreatedEmail(booking);
+        emailService.sendBookingCreatedEmail(booking);
 
         return booking;
     }
@@ -185,6 +185,27 @@ public class BookingServiceImpl implements BookingService {
 
     @Override
     @Transactional
+    public void expireBooking(Long bookingId, Long userId) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
+        if (!booking.getUser().getId().equals(userId)) {
+            throw new BusinessException("You do not own this booking");
+        }
+        if (booking.getStatus() == BookingStatus.EXPIRED || booking.getStatus() == BookingStatus.CANCELLED) {
+            return;
+        }
+        if (booking.getStatus() == BookingStatus.PAID) {
+            throw new BusinessException("Paid booking cannot be expired");
+        }
+        if (booking.getExpiresAt() == null || booking.getExpiresAt().isAfter(LocalDateTime.now())) {
+            throw new BusinessException("Booking has not expired yet");
+        }
+        expirePendingBooking(booking);
+        bookingRepository.save(booking);
+    }
+
+    @Override
+    @Transactional
     public void cancelPaidBooking(Long bookingId, Long userId) {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
@@ -206,16 +227,12 @@ public class BookingServiceImpl implements BookingService {
     // [BACKGROUND JOB] Quét và hủy các đơn PENDING đã quá hạn 10 phút, giải phóng ghế
     @Override
     @Transactional
-    @Scheduled(fixedDelay = 60000)
+    @Scheduled(fixedRate = 10 * 60 * 1000)
     public void cancelExpiredBookings() {
-        List<Booking> expiredBookings = bookingRepository.findByStatusAndExpiresAtBefore(BookingStatus.PENDING, LocalDateTime.now());
-        LocalDateTime activePaymentCutoff = LocalDateTime.now().minusMinutes(15);
+        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(10);
+        List<Booking> expiredBookings = bookingRepository.findByStatusAndCreatedAtBefore(BookingStatus.PENDING, cutoff);
         for (Booking booking : expiredBookings) {
-            if (hasActivePendingPayment(booking, activePaymentCutoff)) {
-                continue;
-            }
-            booking.setStatus(BookingStatus.EXPIRED);
-            releaseSeatsForBooking(booking.getId());
+            expirePendingBooking(booking);
         }
         bookingRepository.saveAll(expiredBookings);
     }
@@ -310,12 +327,26 @@ public class BookingServiceImpl implements BookingService {
         showtimeSeatRepository.saveAll(seats);
     }
 
-    private boolean hasActivePendingPayment(Booking booking, LocalDateTime activePaymentCutoff) {
-        return paymentRepository.findByBookingId(booking.getId()).stream()
-                .filter(payment -> payment.getProvider() == PaymentProvider.SEPAY)
+    private void expirePendingBooking(Booking booking) {
+        if (booking.getStatus() != BookingStatus.PENDING) {
+            return;
+        }
+        assertNoUsedOrCheckedInTickets(booking.getId());
+        booking.setStatus(BookingStatus.EXPIRED);
+        releaseSeatsForBooking(booking.getId());
+        cancelTicketsForBooking(booking.getId());
+        failPendingPaymentsForBooking(booking.getId());
+    }
+
+    private void failPendingPaymentsForBooking(Long bookingId) {
+        List<Payment> pendingPayments = paymentRepository.findByBookingId(bookingId).stream()
                 .filter(payment -> payment.getStatus() == PaymentStatus.PENDING)
-                .map(payment -> payment.getUpdatedAt() != null ? payment.getUpdatedAt() : payment.getCreatedAt())
-                .anyMatch(lastTouchedAt -> lastTouchedAt != null && lastTouchedAt.isAfter(activePaymentCutoff));
+                .toList();
+        for (Payment payment : pendingPayments) {
+            payment.setStatus(PaymentStatus.FAILED);
+            payment.setUpdatedAt(LocalDateTime.now());
+        }
+        paymentRepository.saveAll(pendingPayments);
     }
 
     private void assertNoUsedOrCheckedInTickets(Long bookingId) {
@@ -360,6 +391,8 @@ public class BookingServiceImpl implements BookingService {
         var user = booking.getUser();
         String movieTitle = showtime != null && showtime.getMovie() != null
                 ? showtime.getMovie().getTitle() : "N/A";
+        String moviePoster = showtime != null && showtime.getMovie() != null
+                ? showtime.getMovie().getPosterUrl() : null;
         
         List<BookingDetail> details = bookingDetailRepository.findByBookingId(booking.getId());
         String seatCodes = details.stream()
@@ -369,6 +402,17 @@ public class BookingServiceImpl implements BookingService {
                 .collect(Collectors.joining(", "));
         
         int totalSeats = details.size();
+        LocalDateTime refundDeadline = showtime != null && showtime.getStartTime() != null
+                ? showtime.getStartTime().minusHours(12)
+                : null;
+        boolean refundable = booking.getStatus() == BookingStatus.PAID
+                && refundDeadline != null
+                && LocalDateTime.now().isBefore(refundDeadline)
+                && ticketRepository.findByBookingDetailBookingId(booking.getId()).stream()
+                .noneMatch(ticket -> ticket.getStatus() == TicketStatus.USED || Boolean.TRUE.equals(ticket.getCheckedIn()));
+        List<TicketResponse> tickets = ticketRepository.findByBookingDetailBookingId(booking.getId()).stream()
+                .map(this::mapTicketToResponse)
+                .toList();
 
         return new BookingResponse(
                 booking.getId(),
@@ -383,6 +427,7 @@ public class BookingServiceImpl implements BookingService {
                 booking.getExpiresAt(),
                 booking.getCreatedAt(),
                 movieTitle,
+                moviePoster,
                 seatCodes,
                 totalSeats,
                 user != null ? user.getFullName() : null,
@@ -391,7 +436,24 @@ public class BookingServiceImpl implements BookingService {
                 cinema != null ? cinema.getName() : null,
                 room != null ? room.getId() : null,
                 room != null ? room.getName() : null,
-                showtime != null ? showtime.getStartTime() : null
+                showtime != null ? showtime.getStartTime() : null,
+                refundable,
+                refundDeadline,
+                tickets
+        );
+    }
+
+    private TicketResponse mapTicketToResponse(Ticket ticket) {
+        return new TicketResponse(
+                ticket.getId(),
+                ticket.getBookingDetail() != null ? ticket.getBookingDetail().getId() : null,
+                ticket.getTicketCode(),
+                ticket.getQrToken(),
+                ticket.getQrUrl(),
+                ticket.getStatus(),
+                ticket.getCheckedIn(),
+                ticket.getCheckedInAt(),
+                ticket.getCreatedAt()
         );
     }
 }

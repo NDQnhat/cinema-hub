@@ -1,15 +1,21 @@
 package com.ptit.movie.controller.auth;
 
+import com.ptit.movie.dto.request.ChangePasswordRequest;
 import com.ptit.movie.dto.request.LoginRequest;
 import com.ptit.movie.dto.request.RefreshTokenRequest;
 import com.ptit.movie.dto.request.RegisterRequest;
 import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.LoginResponse;
+import com.ptit.movie.dto.response.UserResponse;
+import com.ptit.movie.security.config.CustomUserDetails;
 import com.ptit.movie.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -56,5 +62,21 @@ public class AuthController {
     public ResponseEntity<ApiResponse<Void>> logout(@Valid @RequestBody RefreshTokenRequest request) {
         authService.logout(request);
         return ResponseEntity.ok(ApiResponse.success(null, "Logout successful"));
+    }
+
+    @GetMapping("/me")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<UserResponse>> getCurrentUser(@AuthenticationPrincipal CustomUserDetails principal) {
+        UserResponse response = authService.getCurrentUser(principal.getUser().getId());
+        return ResponseEntity.ok(ApiResponse.success(response, "Success"));
+    }
+
+    @PostMapping("/change-password")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<Void>> changePassword(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            @Valid @RequestBody ChangePasswordRequest request) {
+        authService.changePassword(principal.getUser().getId(), request.oldPassword(), request.newPassword());
+        return ResponseEntity.ok(ApiResponse.success(null, "Password changed successfully"));
     }
 }

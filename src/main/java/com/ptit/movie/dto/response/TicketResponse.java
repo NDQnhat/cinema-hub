@@ -8,6 +8,7 @@ public record TicketResponse(
         Long bookingDetailId,
         String ticketCode,
         String qrToken,
+        String qrUrl,
         TicketStatus status,
         Boolean checkedIn,
         LocalDateTime checkedInAt,

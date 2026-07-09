@@ -226,10 +226,10 @@ def generate():
 
     # 14. PROMOTIONS
     sql.append("-- 14. PROMOTIONS")
-    sql.append("INSERT INTO promotions (id, code, description, discount_type, discount_value, min_order_value, max_discount, start_time, end_time, is_active) VALUES")
+    sql.append("INSERT INTO promotions (id, code, description, discount_type, discount_value, min_order_value, max_discount, usage_limit, used_count, start_time, end_time, is_active, created_at, version) VALUES")
     promotions = [
-        "(1, 'WELCOME2026', 'Mừng khách mới', 'FIXED_AMOUNT', 20000, 100000, 20000, NOW(), DATE_ADD(NOW(), INTERVAL 30 DAY), 1)",
-        "(2, 'VNPAY50', 'Giảm qua VNPAY', 'PERCENT', 10, 0, 50000, NOW(), DATE_ADD(NOW(), INTERVAL 15 DAY), 1)"
+        "(1, 'WELCOME2026', 'Mừng khách mới', 'FIXED_AMOUNT', 20000, 100000, 20000, 100, 0, NOW(), DATE_ADD(NOW(), INTERVAL 30 DAY), 1, NOW(), 0)",
+        "(2, 'VNPAY50', 'Giảm qua VNPAY', 'PERCENT', 10, 0, 50000, NULL, 0, NOW(), DATE_ADD(NOW(), INTERVAL 15 DAY), 1, NOW(), 0)"
     ]
     sql.append(",\n".join(promotions) + ";\n")
 

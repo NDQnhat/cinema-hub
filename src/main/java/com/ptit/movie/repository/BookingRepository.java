@@ -12,6 +12,10 @@ import java.util.List;
 public interface BookingRepository extends JpaRepository<Booking, Long> {
     List<Booking> findByStatusAndExpiresAtBefore(BookingStatus status, LocalDateTime expiresAt);
 
+    List<Booking> findByStatusInAndExpiresAtBefore(List<BookingStatus> statuses, LocalDateTime expiresAt);
+
+    List<Booking> findByStatusAndCreatedAtBefore(BookingStatus status, LocalDateTime createdAt);
+
     boolean existsByShowtimeId(Long showtimeId);
 
     // Kiểm tra user đã mua vé cho phim cụ thể — thay thế findAll().stream() N+1

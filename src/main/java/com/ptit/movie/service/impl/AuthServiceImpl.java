@@ -9,6 +9,7 @@ import com.ptit.movie.entity.RefreshToken;
 import com.ptit.movie.entity.Role;
 import com.ptit.movie.entity.User;
 import com.ptit.movie.exception.BusinessException;
+import com.ptit.movie.exception.ConflictException;
 import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.RefreshTokenRepository;
 import com.ptit.movie.repository.RoleRepository;
@@ -17,6 +18,8 @@ import com.ptit.movie.security.jwt.JwtUtil;
 import com.ptit.movie.service.AuthService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -51,8 +54,13 @@ public class AuthServiceImpl implements AuthService {
     }
 
     private void registerWithRole(RegisterRequest request, String roleSlug, String roleMissingMessage) {
-        if (userRepository.existsByEmail(request.email())) {
-            throw new RuntimeException("Email is already taken");
+        String normalizedEmail = request.email() != null ? request.email().trim().toLowerCase() : null;
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            throw new ConflictException("Email đã được sử dụng");
+        }
+        String normalizedPhone = normalizePhone(request.phone());
+        if (userRepository.existsByPhone(normalizedPhone)) {
+            throw new ConflictException("Số điện thoại đã được sử dụng");
         }
 
         Role role = roleRepository.findBySlug(roleSlug)
@@ -60,8 +68,8 @@ public class AuthServiceImpl implements AuthService {
 
         User user = User.builder()
                 .fullName(request.fullName())
-                .email(request.email())
-                .phone(request.phone())
+                .email(normalizedEmail)
+                .phone(normalizedPhone)
                 .passwordHash(passwordEncoder.encode(request.password()))
                 .roles(Collections.singleton(role))
                 .isActive(true)
@@ -74,15 +82,16 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public LoginResponse login(LoginRequest request) {
-        User user = userRepository.findByEmail(request.email())
-                .orElseThrow(() -> new RuntimeException("Invalid email or password"));
+        String normalizedEmail = request.email() != null ? request.email().trim().toLowerCase() : null;
+        User user = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("Email khong ton tai"));
 
         if (!user.getIsActive()) {
-            throw new RuntimeException("Account is disabled");
+            throw new DisabledException("Tài khoản đã bị vô hiệu hóa");
         }
 
         authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.email(), request.password())
+                new UsernamePasswordAuthenticationToken(normalizedEmail, request.password())
         );
 
         user.setLastLoginAt(LocalDateTime.now());
@@ -125,7 +134,7 @@ public class AuthServiceImpl implements AuthService {
 
         User user = refreshToken.getUser();
         if (!user.getIsActive()) {
-            throw new RuntimeException("Account is disabled");
+            throw new DisabledException("Tài khoản đã bị vô hiệu hóa");
         }
 
         // Rotate token
@@ -162,6 +171,31 @@ public class AuthServiceImpl implements AuthService {
         }
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public UserResponse getCurrentUser(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+        return mapToUserResponse(user);
+    }
+
+    @Override
+    @Transactional
+    public void changePassword(Long userId, String oldPassword, String newPassword) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+
+        if (!passwordEncoder.matches(oldPassword, user.getPasswordHash())) {
+            throw new BadCredentialsException("Mat khau hien tai khong dung");
+        }
+        if (passwordEncoder.matches(newPassword, user.getPasswordHash())) {
+            throw new BusinessException("Mat khau moi phai khac mat khau hien tai");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
+    }
+
     private UserResponse mapToUserResponse(User user) {
         return new UserResponse(
                 user.getId(),
@@ -178,5 +212,9 @@ public class AuthServiceImpl implements AuthService {
                 user.getCreatedAt(),
                 user.getUpdatedAt()
         );
+    }
+
+    private String normalizePhone(String phone) {
+        return phone == null ? null : phone.replaceAll("\\s+", "");
     }
 }

@@ -129,16 +129,16 @@ INSERT INTO concessions (id, is_active, price, stock, name, image_url, descripti
 -- 16. PROMOTIONS
 -- ============================================================
 INSERT INTO promotions (id, discount_value, is_active, max_discount, min_order_value, usage_limit, used_count, created_at, end_time, start_time, version, code, description, discount_type) VALUES
-(1, 20, b'1', 50000, 200000, 100, 0, NOW(), DATE_ADD(NOW(), INTERVAL 30 DAY), NOW(), NULL, 'WELCOME20', 'Giảm 20% cho đơn hàng đầu tiên', 'PERCENT'),
-(2, 50000, b'1', NULL, 300000, 50, 0, NOW(), DATE_ADD(NOW(), INTERVAL 15 DAY), NOW(), NULL, 'FRIEND50', 'Giảm 50k cho đơn từ 300k', 'FIXED_AMOUNT');
+(1, 20, b'1', 50000, 200000, 100, 0, NOW(), DATE_ADD(NOW(), INTERVAL 30 DAY), NOW(), 0, 'WELCOME20', 'Giảm 20% cho đơn hàng đầu tiên', 'PERCENT'),
+(2, 50000, b'1', NULL, 300000, 50, 0, NOW(), DATE_ADD(NOW(), INTERVAL 15 DAY), NOW(), 0, 'FRIEND50', 'Giảm 50k cho đơn từ 300k', 'FIXED_AMOUNT');
 
 -- ============================================================
 -- 17. MOVIES
 -- ============================================================
 INSERT INTO movies (id, age_limit, duration_minutes, end_date, imdb_rating, is_3d, release_date, created_at, director_id, updated_at, language, subtitle, country, original_title, title, slug, banner_url, poster_url, trailer_url, description, type, status) VALUES
-(1, 13, 148, '2026-07-20', 8.8, b'0', '2026-05-01', NOW(), 1, NULL, 'Tiếng Anh', 'Tiếng Việt', 'Mỹ', 'Inception', 'Inception: Giấc mơ lồng ghép', 'inception-giac-mo-long-ghep', NULL, NULL, NULL, 'Một tên trộm đánh cắp bí mật từ tiềm thức con người.', 'Phim lẻ', 'NOW_SHOWING'),
-(2, 16, 110, '2026-07-15', 7.5, b'0', '2026-05-10', NOW(), 2, NULL, 'Tiếng Việt', 'Không', 'Việt Nam', 'Đất rừng phương Nam', 'Đất rừng phương Nam', 'dat-rung-phuong-nam', NULL, NULL, NULL, 'Hành trình của bé An về miền Tây Nam Bộ.', 'Phim lẻ', 'NOW_SHOWING'),
-(3, 0, 96, '2026-08-30', 8.2, b'1', '2026-06-14', NOW(), 3, NULL, 'Tiếng Anh', 'Tiếng Việt', 'Mỹ', 'Inside Out 2', 'Inside Out 2', 'inside-out-2', NULL, NULL, NULL, 'Phần tiếp theo của bộ phim hoạt hình nổi tiếng.', 'Phim lẻ', 'COMING_SOON');
+(1, 13, 148, '2026-07-20', 8.8, b'0', '2026-05-01', NOW(), 1, NULL, 'Tiếng Anh', 'Tiếng Việt', 'Mỹ', 'Inception', 'Inception: Giấc mơ lồng ghép', 'inception-giac-mo-long-ghep', NULL, NULL, NULL, 'Một tên trộm đánh cắp bí mật từ tiềm thức con người.', 'SCI_FI', 'NOW_SHOWING'),
+(2, 16, 110, '2026-07-15', 7.5, b'0', '2026-05-10', NOW(), 2, NULL, 'Tiếng Việt', 'Không', 'Việt Nam', 'Đất rừng phương Nam', 'Đất rừng phương Nam', 'dat-rung-phuong-nam', NULL, NULL, NULL, 'Hành trình của bé An về miền Tây Nam Bộ.', 'DRAMA', 'NOW_SHOWING'),
+(3, 0, 96, '2026-08-30', 8.2, b'1', '2026-06-14', NOW(), 3, NULL, 'Tiếng Anh', 'Tiếng Việt', 'Mỹ', 'Inside Out 2', 'Inside Out 2', 'inside-out-2', NULL, NULL, NULL, 'Phần tiếp theo của bộ phim hoạt hình nổi tiếng.', 'ANIMATION', 'COMING_SOON');
 
 -- ============================================================
 -- 18. MOVIE_GENRES_MAPPING

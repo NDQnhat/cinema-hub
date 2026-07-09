@@ -10,6 +10,7 @@ public interface BookingService {
     void confirmBooking(Long bookingId);
     void confirmBooking(Long bookingId, Long userId);
     void cancelBooking(Long bookingId, Long userId);
+    void expireBooking(Long bookingId, Long userId);
     void cancelPaidBooking(Long bookingId, Long userId);
     void cancelExpiredBookings();
     void updateBookingStatus(Long bookingId, BookingStatus status);

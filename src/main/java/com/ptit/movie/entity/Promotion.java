@@ -8,6 +8,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -52,10 +53,11 @@ public class Promotion {
     @Column(name = "usage_limit")
     private Integer usageLimit;
 
-    @Column(name = "used_count")
+    @Column(name = "used_count", nullable = false)
     private Integer usedCount;
 
     @jakarta.persistence.Version
+    @Column(nullable = false)
     private Long version;
 
     @Column(name = "start_time", nullable = false)
@@ -69,5 +71,15 @@ public class Promotion {
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
+
+    @PrePersist
+    void prePersist() {
+        if (version == null) {
+            version = 0L;
+        }
+        if (usedCount == null) {
+            usedCount = 0;
+        }
+    }
 }
 

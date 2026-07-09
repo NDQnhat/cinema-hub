@@ -1,15 +1,22 @@
 package com.ptit.movie.exception;
 
 import com.ptit.movie.dto.response.ErrorResponse;
+import jakarta.validation.ConstraintViolationException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.core.AuthenticationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -29,16 +36,62 @@ public class GlobalExceptionHandler {
                 .map(error -> error.getField() + ": " + error.getDefaultMessage())
                 .collect(Collectors.toList());
 
-        ErrorResponse response = ErrorResponse.builder()
-                .success(false)
-                .message("Validation failed")
-                .errors(errors)
-                .errorId(MDC.get("requestId"))
-                .timestamp(LocalDateTime.now())
-                .build();
+        ErrorResponse response = buildErrorBody("Dữ liệu không hợp lệ", "VALIDATION_ERROR", errors, null);
 
         logger.warn("Validation failed: {}", errors);
         return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ErrorResponse> handleConstraintViolationException(ConstraintViolationException ex) {
+        List<String> errors = ex.getConstraintViolations().stream()
+                .map(violation -> violation.getPropertyPath() + ": " + violation.getMessage())
+                .collect(Collectors.toList());
+        logger.warn("Constraint validation failed: {}", errors);
+        return new ResponseEntity<>(buildErrorBody("Dữ liệu không hợp lệ", "VALIDATION_ERROR", errors, null), HttpStatus.BAD_REQUEST);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleHttpMessageNotReadableException(HttpMessageNotReadableException ex) {
+        logger.warn("Malformed request body: {}", ex.getMessage());
+        return new ResponseEntity<>(
+                buildErrorBody("Dữ liệu gửi lên không đúng định dạng", "INVALID_REQUEST_BODY", List.of("Request body không hợp lệ"), null),
+                HttpStatus.BAD_REQUEST
+        );
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleMissingServletRequestParameterException(MissingServletRequestParameterException ex) {
+        String error = ex.getParameterName() + ": parameter is required";
+        logger.warn("Missing request parameter: {}", error);
+        return new ResponseEntity<>(
+                buildErrorBody("Thiếu tham số bắt buộc", "MISSING_PARAMETER", List.of(error), null),
+                HttpStatus.BAD_REQUEST
+        );
+    }
+
+    @ExceptionHandler(BadCredentialsException.class)
+    public ResponseEntity<ErrorResponse> handleBadCredentialsException(BadCredentialsException ex) {
+        return new ResponseEntity<>(
+                buildErrorBody("Email hoặc mật khẩu không đúng", "INVALID_CREDENTIALS", null, null),
+                HttpStatus.UNAUTHORIZED
+        );
+    }
+
+    @ExceptionHandler(DisabledException.class)
+    public ResponseEntity<ErrorResponse> handleDisabledException(DisabledException ex) {
+        return new ResponseEntity<>(
+                buildErrorBody(ex.getMessage(), "ACCOUNT_DISABLED", null, null),
+                HttpStatus.FORBIDDEN
+        );
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ErrorResponse> handleAuthenticationException(AuthenticationException ex) {
+        return new ResponseEntity<>(
+                buildErrorBody("Không thể xác thực tài khoản", "AUTHENTICATION_FAILED", null, null),
+                HttpStatus.UNAUTHORIZED
+        );
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)
@@ -81,6 +134,20 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(new BusinessException("Cannot complete request because related data still exists."), HttpStatus.BAD_REQUEST);
     }
 
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNoResourceFoundException(NoResourceFoundException ex) {
+        logger.warn("No route/static resource found: {}", ex.getMessage());
+        return new ResponseEntity<>(
+                buildErrorBody(
+                        "Endpoint khong ton tai. Vui long kiem tra dung context path /api/v1.",
+                        "NOT_FOUND",
+                        List.of(ex.getMessage()),
+                        null
+                ),
+                HttpStatus.NOT_FOUND
+        );
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGenericException(Exception ex) {
         String errorId = MDC.get("requestId");
@@ -102,12 +169,19 @@ public class GlobalExceptionHandler {
 
     private ResponseEntity<ErrorResponse> buildErrorResponse(Exception ex, HttpStatus status) {
         logger.warn("{} occurred: {}", ex.getClass().getSimpleName(), ex.getMessage());
-        ErrorResponse response = ErrorResponse.builder()
+        ErrorResponse response = buildErrorBody(ex.getMessage(), null, null, null);
+        return new ResponseEntity<>(response, status);
+    }
+
+    private ErrorResponse buildErrorBody(String message, String code, List<String> errors, Object data) {
+        return ErrorResponse.builder()
                 .success(false)
-                .message(ex.getMessage())
+                .message(message)
+                .code(code)
+                .errors(errors)
+                .data(data)
                 .errorId(MDC.get("requestId"))
                 .timestamp(LocalDateTime.now())
                 .build();
-        return new ResponseEntity<>(response, status);
     }
 }

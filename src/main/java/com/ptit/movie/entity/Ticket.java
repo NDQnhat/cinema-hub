@@ -42,6 +42,9 @@ public class Ticket {
     @Column(name = "qr_token", nullable = false, unique = true, length = 255)
     private String qrToken;
 
+    @Column(name = "qr_url", length = 500)
+    private String qrUrl;
+
     @Enumerated(EnumType.STRING)
     private TicketStatus status;
 

@@ -2,7 +2,8 @@
 -- 🎬 MOVIE BACKEND SERVICE - INITIAL DATA (FULL BẢN)
 -- LƯU Ý: Chạy file này SAU KHI Hibernate đã tạo schema (Code-First)
 -- ============================================================
-USE cinema_db;
+-- Spring runs this file on the configured datasource; do not force a fixed database name here.
+-- USE cinema_db;
 SET FOREIGN_KEY_CHECKS = 0;
 SET NAMES utf8mb4;
 -- TRUNCATE TABLE roles;
@@ -49,7 +50,7 @@ INSERT IGNORE INTO role_permissions (role_id, permission_id) VALUES
 -- Mật khẩu tất cả user: 12345678
 -- Hash BCrypt ($2a$10$...): $2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti
 -- ============================================================
-INSERT INTO users (id, email, phone, password_hash, full_name, date_of_birth, gender, is_active, created_at) VALUES
+INSERT IGNORE INTO users (id, email, phone, password_hash, full_name, date_of_birth, gender, is_active, created_at) VALUES
 -- id=1 | email: admin@cineplex.vn | pass: 12345678
 (1, 'admin@cineplex.vn', '0901000001', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Hệ Thống Admin', '1990-01-01', 'MALE', 1, NOW()),
 -- id=2 | email: manager.hn@cineplex.vn | pass: 123456
@@ -97,15 +98,7 @@ INSERT INTO users (id, email, phone, password_hash, full_name, date_of_birth, ge
 -- id=23 | email: user23@gmail.com | pass: 123456
 (23, 'user23@gmail.com', '0912345623', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 23', '1995-02-14', 'MALE', 1, NOW()),
 -- id=24 | email: user24@gmail.com | pass: 123456
-(24, 'user24@gmail.com', '0912345624', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 24', '1995-02-14', 'MALE', 1, NOW())
-ON DUPLICATE KEY UPDATE
-email         = VALUES(email),
-phone         = VALUES(phone),
-password_hash = VALUES(password_hash),
-full_name     = VALUES(full_name),
-date_of_birth = VALUES(date_of_birth),
-gender        = VALUES(gender),
-is_active     = VALUES(is_active);
+(24, 'user24@gmail.com', '0912345624', '$2a$10$.xOyMJMtwUE83V7MrlJpr.vLGqfPAJ06FTLeOvWk54HgbWeBj5Vti', 'Khách Hàng 24', '1995-02-14', 'MALE', 1, NOW());
 -- ============================================================
 -- 5. USER_ROLES
 -- ============================================================
@@ -177,6 +170,30 @@ INSERT IGNORE INTO seat_types (id, name, extra_price) VALUES
 (1, 'STANDARD', 0),
 (2, 'VIP', 20000),
 (3, 'COUPLE', 50000);
+-- ============================================================
+-- 8.1 PRICE CONFIGS
+-- ============================================================
+INSERT IGNORE INTO price_configs (id, day_type, time_slot, seat_type_id, hall_type, surcharge_amount) VALUES
+(1, 'WEEKDAY', 'MORNING', 1, '2D', 0),
+(2, 'WEEKDAY', 'AFTERNOON', 1, '2D', 0),
+(3, 'WEEKDAY', 'EVENING', 1, '2D', 10000),
+(4, 'WEEKEND', 'MORNING', 1, '2D', 10000),
+(5, 'WEEKEND', 'AFTERNOON', 1, '2D', 15000),
+(6, 'WEEKEND', 'EVENING', 1, '2D', 20000),
+(7, 'WEEKDAY', 'MORNING', 2, '2D', 0),
+(8, 'WEEKDAY', 'AFTERNOON', 2, '2D', 10000),
+(9, 'WEEKDAY', 'EVENING', 2, '2D', 15000),
+(10, 'WEEKEND', 'MORNING', 2, '2D', 15000),
+(11, 'WEEKEND', 'AFTERNOON', 2, '2D', 20000),
+(12, 'WEEKEND', 'EVENING', 2, '2D', 25000),
+(13, 'WEEKDAY', 'AFTERNOON', 1, 'IMAX', 20000),
+(14, 'WEEKDAY', 'EVENING', 1, 'IMAX', 30000),
+(15, 'WEEKEND', 'AFTERNOON', 1, 'IMAX', 35000),
+(16, 'WEEKEND', 'EVENING', 1, 'IMAX', 45000),
+(17, 'WEEKDAY', 'AFTERNOON', 2, 'IMAX', 30000),
+(18, 'WEEKDAY', 'EVENING', 2, 'IMAX', 40000),
+(19, 'WEEKEND', 'AFTERNOON', 2, 'IMAX', 45000),
+(20, 'WEEKEND', 'EVENING', 2, 'IMAX', 55000);
 -- ============================================================
 -- 9. SEATS
 -- ============================================================
@@ -2205,6 +2222,9 @@ INSERT IGNORE INTO movies (id, title, slug, original_title, description, duratio
 -- ============================================================
 -- 11. MOVIE_GENRES_MAPPING
 -- ============================================================
+INSERT IGNORE INTO movies (id, title, slug, original_title, description, duration_minutes, release_date, end_date, poster_url, banner_url, trailer_url, age_limit, is_3d, language, subtitle, country, status, type, director_id, created_at) VALUES
+(6, 'Inception', 'inception', 'Inception', 'A thief who steals corporate secrets through dream-sharing technology is given a chance to erase his criminal history.', 148, DATE_SUB(CURDATE(), INTERVAL 10 DAY), DATE_ADD(CURDATE(), INTERVAL 1 MONTH), 'https://m.media-amazon.com/images/M/MV5BMjAxMzY3NjcxNF5BMl5BanBnXkFtZTcwNTI5OTM0Mw@@._V1_.jpg', 'https://images.squarespace-cdn.com/content/v1/5c2e399589df0b33b006a8f7/1592329320641-X5A7HQLHTY3F3V5W28GZ/inception.jpg', 'https://www.youtube.com/watch?v=YoHD9XEInc0', 13, 0, 'English', 'Vietnamese', 'USA', 'NOW_SHOWING', 'SCI_FI', 1, NOW());
+
 INSERT IGNORE INTO movie_genres_mapping (movie_id, genre_id) VALUES
 (1,4),
 (1,5),
@@ -2214,6 +2234,8 @@ INSERT IGNORE INTO movie_genres_mapping (movie_id, genre_id) VALUES
 (4,1),
 (4,4),
 (5,5);
+INSERT IGNORE INTO movie_genres_mapping (movie_id, genre_id) VALUES
+(6,2);
 -- ============================================================
 -- 12. CONCESSIONS
 -- ============================================================
@@ -2303,6 +2325,24 @@ INSERT IGNORE INTO showtimes (id, movie_id, room_id, start_time, end_time, base_
 -- Insert showtime_seats based on seats mapped to each showtime's room
 -- Giá: VIP = base + 20.000 | COUPLE = base*2 + 10.000 | STANDARD = base
 -- ============================================================
+UPDATE showtimes
+SET start_time = TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL (
+        CASE DATE(start_time)
+            WHEN '2026-06-20' THEN 1
+            WHEN '2026-06-21' THEN 2
+            ELSE 3
+        END) DAY), TIME(start_time)),
+    end_time = TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL (
+        CASE DATE(end_time)
+            WHEN '2026-06-20' THEN 1
+            WHEN '2026-06-21' THEN 2
+            ELSE 3
+        END) DAY), TIME(end_time))
+WHERE id BETWEEN 1 AND 72
+  AND start_time < NOW();
+INSERT IGNORE INTO showtimes (id, movie_id, room_id, start_time, end_time, base_price, status, created_at) VALUES
+(73, 6, 4, TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY), '16:30:00'), TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY), '18:58:00'), 90000, 'SCHEDULED', NOW()),
+(74, 6, 4, TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 2 DAY), '20:30:00'), TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 2 DAY), '22:58:00'), 120000, 'SCHEDULED', NOW());
 INSERT IGNORE INTO showtime_seats (showtime_id, seat_id, status, price)
 SELECT sh.id, s.id, 'AVAILABLE',
 CASE
@@ -2311,13 +2351,14 @@ WHEN s.seat_type_id = 3 THEN sh.base_price * 2 + 10000
 ELSE sh.base_price
 END AS price
 FROM showtimes sh
-JOIN seats s ON s.room_id = sh.room_id;
+JOIN seats s ON s.room_id = sh.room_id
+ORDER BY sh.id, s.id;
 -- ============================================================
 -- 14. PROMOTIONS
 -- ============================================================
-INSERT IGNORE INTO promotions (id, code, description, discount_type, discount_value, min_order_value, max_discount, start_time, end_time, is_active) VALUES
-(1, 'WELCOME2026', 'Mừng khách mới', 'FIXED_AMOUNT', 20000, 100000, 20000, NOW(), DATE_ADD(NOW(), INTERVAL 30 DAY), 1),
-(2, 'VNPAY50', 'Giảm qua VNPAY', 'PERCENT', 10, 0, 50000, NOW(), DATE_ADD(NOW(), INTERVAL 15 DAY), 1);
+INSERT IGNORE INTO promotions (id, code, description, discount_type, discount_value, min_order_value, max_discount, usage_limit, used_count, start_time, end_time, is_active, created_at, version) VALUES
+(1, 'WELCOME2026', 'Mừng khách mới', 'FIXED_AMOUNT', 20000, 100000, 20000, 100, 0, NOW(), DATE_ADD(NOW(), INTERVAL 30 DAY), 1, NOW(), 0),
+(2, 'VNPAY50', 'Giảm qua VNPAY', 'PERCENT', 10, 0, 50000, NULL, 0, NOW(), DATE_ADD(NOW(), INTERVAL 15 DAY), 1, NOW(), 0);
 -- ============================================================
 -- 15. ACTORS
 -- ============================================================
@@ -2327,13 +2368,17 @@ INSERT IGNORE INTO actors (id, full_name, avatar_url, bio) VALUES
 -- ============================================================
 -- 16. MOVIE_ACTORS
 -- ============================================================
+INSERT IGNORE INTO actors (id, full_name, avatar_url, bio) VALUES
+(3, 'Leonardo DiCaprio', 'https://m.media-amazon.com/images/M/MV5BMjI0NjI0MjQzNV5BMl5BanBnXkFtZTcwNDY2MTc4Mw@@._V1_.jpg', 'Actor known for playing Dom Cobb in Inception.');
 INSERT IGNORE INTO movie_actors (movie_id, actor_id, character_name) VALUES
 (1, 1, 'Hải (Khách mời)'),
 (2, 2, 'Tony Stark / Iron Man');
 -- ============================================================
 -- 17. BOOKINGS (Vé đã đặt)
 -- ============================================================
-INSERT INTO bookings (id, booking_code, user_id, showtime_id, subtotal_ticket, subtotal_food, discount_amount, final_amount, status, expires_at, created_at) VALUES
+INSERT IGNORE INTO movie_actors (movie_id, actor_id, character_name) VALUES
+(6, 3, 'Dom Cobb');
+INSERT IGNORE INTO bookings (id, booking_code, user_id, showtime_id, subtotal_ticket, subtotal_food, discount_amount, final_amount, status, expires_at, created_at) VALUES
 (1, 'BOOK001', 4, 1, 100000, 0, 0, 100000, 'PAID', '2026-05-16 13:55:00', '2026-05-16 13:30:00'),
 (2, 'BOOK002', 5, 1, 100000, 0, 0, 100000, 'PAID', '2026-05-16 13:55:00', '2026-05-16 13:35:00'),
 (3, 'BOOK003', 6, 2, 120000, 0, 0, 120000, 'PAID', '2026-05-16 18:55:00', '2026-05-16 18:20:00'),
@@ -2342,7 +2387,7 @@ INSERT INTO bookings (id, booking_code, user_id, showtime_id, subtotal_ticket, s
 -- ============================================================
 -- 18. BOOKING_DETAILS
 -- ============================================================
-INSERT INTO booking_details (id, booking_id, showtime_seat_id, ticket_price, created_at) VALUES
+INSERT IGNORE INTO booking_details (id, booking_id, showtime_seat_id, ticket_price, created_at) VALUES
 (1, 1, 1, 100000, '2026-05-16 13:30:00'),
 (2, 2, 2, 100000, '2026-05-16 13:35:00'),
 (3, 3, 151, 120000, '2026-05-16 18:20:00'),
@@ -2352,17 +2397,24 @@ INSERT INTO booking_details (id, booking_id, showtime_seat_id, ticket_price, cre
 -- ============================================================
 -- 19. TICKETS
 -- ============================================================
-INSERT INTO tickets (id, booking_detail_id, ticket_code, qr_token, status, checked_in, checked_in_at, created_at) VALUES
-(1, 1, 'TICKET001', 'QR001', 'VALID', 0, NULL, '2026-05-16 13:30:00'),
-(2, 2, 'TICKET002', 'QR002', 'VALID', 0, NULL, '2026-05-16 13:35:00'),
-(3, 3, 'TICKET003', 'QR003', 'VALID', 0, NULL, '2026-05-16 18:20:00'),
-(4, 4, 'TICKET004', 'QR004', 'VALID', 0, NULL, '2026-05-16 18:25:00'),
-(5, 5, 'TICKET005', 'QR005', 'VALID', 0, NULL, '2026-05-16 18:25:00'),
-(6, 6, 'TICKET006', 'QR006', 'VALID', 0, NULL, '2026-05-17 13:15:00');
+UPDATE showtime_seats ss
+JOIN booking_details bd ON bd.showtime_seat_id = ss.id
+SET ss.status = 'BOOKED',
+    ss.booked_at = bd.created_at,
+    ss.held_by = NULL,
+    ss.held_until = NULL
+WHERE bd.booking_id IN (1, 2, 3, 4, 5);
+INSERT IGNORE INTO tickets (id, booking_detail_id, ticket_code, qr_token, qr_url, status, checked_in, checked_in_at, created_at) VALUES
+(1, 1, 'TICKET001', 'QR001', 'http://localhost:8080/api/v1/staff/checkin?ticketCode=TICKET001&qrToken=QR001', 'VALID', 0, NULL, '2026-05-16 13:30:00'),
+(2, 2, 'TICKET002', 'QR002', 'http://localhost:8080/api/v1/staff/checkin?ticketCode=TICKET002&qrToken=QR002', 'VALID', 0, NULL, '2026-05-16 13:35:00'),
+(3, 3, 'TICKET003', 'QR003', 'http://localhost:8080/api/v1/staff/checkin?ticketCode=TICKET003&qrToken=QR003', 'VALID', 0, NULL, '2026-05-16 18:20:00'),
+(4, 4, 'TICKET004', 'QR004', 'http://localhost:8080/api/v1/staff/checkin?ticketCode=TICKET004&qrToken=QR004', 'VALID', 0, NULL, '2026-05-16 18:25:00'),
+(5, 5, 'TICKET005', 'QR005', 'http://localhost:8080/api/v1/staff/checkin?ticketCode=TICKET005&qrToken=QR005', 'VALID', 0, NULL, '2026-05-16 18:25:00'),
+(6, 6, 'TICKET006', 'QR006', 'http://localhost:8080/api/v1/staff/checkin?ticketCode=TICKET006&qrToken=QR006', 'VALID', 0, NULL, '2026-05-17 13:15:00');
 -- ============================================================
 -- 20. PAYMENTS (Thanh toán)
 -- ============================================================
-INSERT INTO payments (id, booking_id, provider, transaction_code, amount, status, paid_at, raw_response, created_at) VALUES
+INSERT IGNORE INTO payments (id, booking_id, provider, transaction_code, amount, status, paid_at, raw_response, created_at) VALUES
 (1, 1, 'CASH', 'TXN001', 100000, 'SUCCESS', '2026-05-16 13:32:00', NULL, '2026-05-16 13:32:00'),
 (2, 2, 'MOMO', 'TXN002', 100000, 'SUCCESS', '2026-05-16 13:36:00', NULL, '2026-05-16 13:36:00'),
 (3, 3, 'VNPAY', 'TXN003', 120000, 'SUCCESS', '2026-05-16 18:22:00', NULL, '2026-05-16 18:22:00'),

@@ -36,6 +36,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -51,7 +52,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 public class PaymentServiceImpl implements PaymentService {
-    private static final int SEPAY_PAYMENT_WINDOW_MINUTES = 15;
+    private static final int SEPAY_PAYMENT_WINDOW_MINUTES = 10;
 
     private final BookingRepository bookingRepository;
     private final PaymentRepository paymentRepository;
@@ -71,6 +72,9 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Value("${app.payos.cancel-url:http://localhost:5173/payment/result}")
     private String payOsDefaultCancelUrl;
+
+    @Value("${app.ticket.qr-checkin-url:http://localhost:8080/api/v1/staff/checkin}")
+    private String ticketQrCheckinUrl;
 
     // Napas is backed by payOS while keeping the existing VNPAY provider code for compatibility.
     @Override
@@ -273,7 +277,9 @@ public class PaymentServiceImpl implements PaymentService {
         }
 
         booking.setStatus(BookingStatus.PENDING);
-        booking.setExpiresAt(LocalDateTime.now().plusMinutes(SEPAY_PAYMENT_WINDOW_MINUTES));
+        if (booking.getExpiresAt() == null) {
+            booking.setExpiresAt(LocalDateTime.now().plusMinutes(SEPAY_PAYMENT_WINDOW_MINUTES));
+        }
         bookingRepository.save(booking);
 
         String transactionCode = "SEPAY_" + booking.getBookingCode();
@@ -638,8 +644,20 @@ public class PaymentServiceImpl implements PaymentService {
                     .checkedIn(false)
                     .createdAt(LocalDateTime.now())
                     .build();
+            ticket.setQrUrl(buildTicketQrUrl(ticket));
             ticketRepository.save(ticket);
         }
+    }
+
+    private String buildTicketQrUrl(Ticket ticket) {
+        if (!StringUtils.hasText(ticketQrCheckinUrl)) {
+            return ticket.getTicketCode();
+        }
+        return UriComponentsBuilder.fromUriString(ticketQrCheckinUrl)
+                .queryParam("ticketCode", ticket.getTicketCode())
+                .queryParam("qrToken", ticket.getQrToken())
+                .build()
+                .toUriString();
     }
 
     private void cancelTickets(Booking booking) {
@@ -762,8 +780,17 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     private Booking getBookingForPayment(Long bookingId) {
-        return bookingRepository.findById(bookingId)
+        Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
+        if ((booking.getStatus() == BookingStatus.PENDING || booking.getStatus() == BookingStatus.CONFIRMED)
+                && booking.getExpiresAt() != null
+                && !booking.getExpiresAt().isAfter(LocalDateTime.now())) {
+            booking.setStatus(BookingStatus.EXPIRED);
+            releaseSeats(booking);
+            bookingRepository.save(booking);
+            throw new BusinessException("Booking has expired");
+        }
+        return booking;
     }
 
     private void assertBookingOwnedBy(Booking booking, Long userId) {

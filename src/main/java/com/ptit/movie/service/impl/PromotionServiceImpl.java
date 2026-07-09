@@ -58,6 +58,7 @@ public class PromotionServiceImpl implements PromotionService {
 
         Promotion promotion = promotionRepository.findByCodeIgnoreCase(code.trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Promotion not found"));
+        initializeCountersIfMissing(promotion);
 
         if (userId != null && !booking.getUser().getId().equals(userId)) {
             throw new BusinessException("You do not own this booking");
@@ -79,8 +80,8 @@ public class PromotionServiceImpl implements PromotionService {
             throw new BusinessException("Promotion is not valid");
         }
 
-        if (promotion.getUsageLimit() != null && promotion.getUsedCount() != null
-                && promotion.getUsedCount() >= promotion.getUsageLimit()) {
+        int usedCount = promotion.getUsedCount() == null ? 0 : promotion.getUsedCount();
+        if (promotion.getUsageLimit() != null && usedCount >= promotion.getUsageLimit()) {
             throw new BusinessException("Promotion usage limit reached");
         }
 
@@ -111,8 +112,10 @@ public class PromotionServiceImpl implements PromotionService {
         booking.setFinalAmount(booking.getFinalAmount().subtract(discount).max(BigDecimal.ZERO));
         bookingRepository.save(booking);
 
-        promotion.setUsedCount((promotion.getUsedCount() != null ? promotion.getUsedCount() : 0) + 1);
-        promotionRepository.save(promotion);
+        int updated = promotionRepository.incrementUsedCount(promotion.getId());
+        if (updated == 0) {
+            throw new BusinessException("Promotion usage limit reached");
+        }
 
         PromotionUsage usage = PromotionUsage.builder()
                 .promotion(promotion)
@@ -155,6 +158,7 @@ public class PromotionServiceImpl implements PromotionService {
     public PromotionResponse updatePromotion(Long id, PromotionRequest request) {
         Promotion promotion = promotionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Promotion not found: " + id));
+        initializeCountersIfMissing(promotion);
         applyRequest(promotion, request);
         validatePromotion(promotion, id);
         return mapToResponse(promotionRepository.save(promotion));
@@ -204,6 +208,14 @@ public class PromotionServiceImpl implements PromotionService {
         }
     }
 
+    private void initializeCountersIfMissing(Promotion promotion) {
+        if (promotion.getVersion() == null || promotion.getUsedCount() == null) {
+            promotionRepository.initializeCountersIfNull(promotion.getId());
+            promotion.setVersion(0L);
+            promotion.setUsedCount(0);
+        }
+    }
+
     private void validatePromotion(Promotion promotion, Long currentId) {
         if (promotion.getCode() == null || promotion.getCode().isBlank()) {
             throw new BusinessException("Promotion code is required");
@@ -238,6 +250,9 @@ public class PromotionServiceImpl implements PromotionService {
         }
         if (promotion.getUsedCount() != null && promotion.getUsedCount() < 0) {
             throw new BusinessException("usedCount must be greater than or equal to 0");
+        }
+        if (promotion.getUsedCount() == null) {
+            promotion.setUsedCount(0);
         }
         if (promotion.getUsageLimit() != null && promotion.getUsedCount() != null
                 && promotion.getUsedCount() > promotion.getUsageLimit()) {

@@ -51,6 +51,23 @@ public class PaymentController {
         return ResponseEntity.ok(ApiResponse.success(response, "SePay QR created"));
     }
 
+    @Operation(summary = "Create payOS/Napas payment link")
+    @PostMapping("/payos/create")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<ApiResponse<String>> createPayOsPayment(
+            @RequestParam @NotNull Long bookingId,
+            @RequestParam(required = false) String returnUrl,
+            @RequestParam(required = false) String cancelUrl,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        String paymentUrl = paymentService.initiatePayment(
+                bookingId,
+                userDetails.getUser().getId(),
+                returnUrl,
+                cancelUrl
+        );
+        return ResponseEntity.ok(ApiResponse.success(paymentUrl, "payOS payment link created"));
+    }
+
     @Operation(summary = "Check SePay payment status")
     @GetMapping("/sepay/check-status/{orderCode}")
     @PreAuthorize("hasRole('USER')")

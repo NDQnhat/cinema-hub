@@ -97,6 +97,16 @@ public class BookingController {
         return ResponseEntity.ok(ApiResponse.success(null, "Hủy đơn thành công"));
     }
 
+    @Operation(summary = "Tu dong het han don dat ve cua user")
+    @PutMapping("/{id}/expire")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<ApiResponse<Void>> expireBooking(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            @PathVariable Long id) {
+        bookingService.expireBooking(id, currentUserId(principal));
+        return ResponseEntity.ok(ApiResponse.success(null, "Don dat ve da het han"));
+    }
+
     private Long currentUserId(CustomUserDetails principal) {
         return principal.getUser().getId();
     }

@@ -99,7 +99,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 // Public: Authentication
-                .requestMatchers("/auth/**").permitAll()
+                .requestMatchers("/auth/login", "/auth/register", "/auth/register-staff", "/auth/refresh", "/auth/logout").permitAll()
                 // Public: Movie browsing, cinema, showtime, seat map, combos
                 .requestMatchers(HttpMethod.GET, "/movies/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/genres/**").permitAll()

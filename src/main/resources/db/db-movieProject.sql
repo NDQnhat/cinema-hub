@@ -306,7 +306,7 @@ CREATE TABLE bookings (
     subtotal_food   DECIMAL(10, 0) DEFAULT 0,
     discount_amount DECIMAL(10, 0) DEFAULT 0,
     final_amount    DECIMAL(10, 0) NOT NULL,
-    status          ENUM('PENDING', 'SUCCESS', 'CANCELLED', 'EXPIRED') DEFAULT 'PENDING',
+    status          ENUM('PENDING', 'CONFIRMED', 'PAID', 'CHECKED_IN', 'COMPLETED', 'CANCELLED', 'REFUNDED', 'EXPIRED') DEFAULT 'PENDING',
     expires_at      DATETIME NOT NULL,              -- Thời gian giữ chỗ (5-10 phút)
     created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id)     REFERENCES users(id),
@@ -396,8 +396,8 @@ CREATE TABLE promotions (
     min_order_value DECIMAL(10, 0) DEFAULT 0,
     max_discount    DECIMAL(10, 0),
     usage_limit     INT UNSIGNED DEFAULT NULL,      -- NULL = không giới hạn
-    used_count      INT UNSIGNED DEFAULT 0,
-    version         BIGINT DEFAULT NULL,
+    used_count      INT UNSIGNED NOT NULL DEFAULT 0,
+    version         BIGINT NOT NULL DEFAULT 0,
     start_time      DATETIME NOT NULL,
     end_time        DATETIME NOT NULL,
     is_active       TINYINT(1) DEFAULT 1,

@@ -14,6 +14,8 @@ import java.util.Optional;
 @Repository
 public interface TicketRepository extends JpaRepository<Ticket, Long> {
     Optional<Ticket> findByQrToken(String qrToken);
+    Optional<Ticket> findByTicketCode(String ticketCode);
+    Optional<Ticket> findByQrUrl(String qrUrl);
     boolean existsByBookingDetailId(Long bookingDetailId);
     List<Ticket> findByBookingDetailBookingId(Long bookingId);
 
