@@ -35,6 +35,7 @@ export default function App() {
 
       {/* Login Page */}
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/revenue" element={<Navigate to="/admin/revenue" replace />} />
 
       <Route path="/admin/*" element={
         <ProtectedRoute requireAdmin={true}>

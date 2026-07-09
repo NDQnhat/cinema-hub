@@ -49,12 +49,12 @@ export const UserApis = {
       email: data.email,
       phone: data.phone,
       password: data.password || "12345678",
-      fullName: data.fullName || `${data.firstName || ""} ${data.lastName || ""}`.trim(),
-      avatarUrl: data.avatarUrl || "https://example.com/avatar.jpg",
-      dateOfBirth: data.dateOfBirth || "2000-01-01",
+      full_name: data.fullName || `${data.firstName || ""} ${data.lastName || ""}`.trim(),
+      avatar_url: data.avatarUrl || "https://example.com/avatar.jpg",
+      date_of_birth: data.dateOfBirth || "2000-01-01",
       gender: data.gender || "MALE",
-      roleId: data.role === "ADMIN" ? 1 : 2,
-      isActive: data.isActive !== false,
+      role_id: data.role === "ADMIN" ? 1 : 2,
+      is_active: data.isActive !== false,
     };
     const res = await axiosClient.post("/admin/users", payload);
     return adaptUser(res.data?.data);
@@ -64,12 +64,12 @@ export const UserApis = {
       email: data.email,
       phone: data.phone,
       password: data.password || "newpassword",
-      fullName: data.fullName || `${data.firstName || ""} ${data.lastName || ""}`.trim(),
-      avatarUrl: data.avatarUrl || "https://example.com/avatar.jpg",
-      dateOfBirth: data.dateOfBirth || "2000-01-01",
+      full_name: data.fullName || `${data.firstName || ""} ${data.lastName || ""}`.trim(),
+      avatar_url: data.avatarUrl || "https://example.com/avatar.jpg",
+      date_of_birth: data.dateOfBirth || "2000-01-01",
       gender: data.gender || "MALE",
-      roleId: data.role === "ADMIN" ? 1 : 2,
-      isActive: data.isActive !== false,
+      role_id: data.role === "ADMIN" ? 1 : 2,
+      is_active: data.isActive !== false,
     };
     const res = await axiosClient.put(`/admin/users/${uid}`, payload);
     return adaptUser(res.data?.data);

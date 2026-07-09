@@ -47,6 +47,17 @@ const adaptDeletePreview = (item: any): SoftDeletePreviewDTO => ({
   })),
 });
 
+const buildCinemaPayload = (data: CinemaRequestDTO) => ({
+  name: data.name,
+  address: data.address,
+  city: data.city,
+  phone: data.phone,
+  parking_info: data.parkingInfo,
+  latitude: data.latitude,
+  longitude: data.longitude,
+  is_active: data.isActive,
+});
+
 export const CinemaApis = {
   getAll: async (): Promise<CinemaResponseDTO[]> => {
     const res = await axiosClient.get("/admin/cinemas");
@@ -61,11 +72,11 @@ export const CinemaApis = {
     return (res.data?.data || []).map(adaptCinema);
   },
   create: async (data: CinemaRequestDTO): Promise<CinemaResponseDTO> => {
-    const res = await axiosClient.post("/admin/cinemas", data);
+    const res = await axiosClient.post("/admin/cinemas", buildCinemaPayload(data));
     return adaptCinema(res.data?.data);
   },
   update: async (id: number | string, data: CinemaRequestDTO): Promise<CinemaResponseDTO> => {
-    const res = await axiosClient.put(`/admin/cinemas/${id}`, data);
+    const res = await axiosClient.put(`/admin/cinemas/${id}`, buildCinemaPayload(data));
     return adaptCinema(res.data?.data);
   },
   previewDelete: async (id: number | string): Promise<SoftDeletePreviewDTO> => {
@@ -88,11 +99,11 @@ export const TheaterApis = {
     return adaptCinema(res.data?.data);
   },
   create: async (data: CinemaRequestDTO): Promise<CinemaResponseDTO> => {
-    const res = await axiosClient.post("/admin/cinemas", data);
+    const res = await axiosClient.post("/admin/cinemas", buildCinemaPayload(data));
     return adaptCinema(res.data?.data);
   },
   update: async (id: number | string, data: CinemaRequestDTO): Promise<CinemaResponseDTO> => {
-    const res = await axiosClient.put(`/admin/cinemas/${id}`, data);
+    const res = await axiosClient.put(`/admin/cinemas/${id}`, buildCinemaPayload(data));
     return adaptCinema(res.data?.data);
   },
   previewDelete: async (id: number | string): Promise<SoftDeletePreviewDTO> => {

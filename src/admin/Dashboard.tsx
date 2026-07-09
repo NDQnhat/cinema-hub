@@ -23,8 +23,10 @@ import ScreensSeatsPage from './pages/ScreensSeatsPage';
 import SeatsPage from './pages/SeatsPage';
 import BookingPage from './pages/BookingPage';
 import PaymentPage from './pages/PaymentPage';
+import RevenuePage from './pages/RevenuePage';
 import ShowtimesPage from './pages/ShowtimesPage';
 import PricesPage from './pages/PricesPage';
+import { ActorsPage, DirectorsPage } from './pages/PeoplePage';
 
 // Types
 type MenuItem = {
@@ -83,6 +85,8 @@ const AdminDashboard = () => {
             title: 'Nội dung',
             items: [
                 { id: 'movies', label: 'Quản lý phim', icon: <Film size={18} />, path: '/admin/movies' },
+                { id: 'directors', label: 'Đạo diễn', icon: <UserCircle size={18} />, path: '/admin/directors' },
+                { id: 'actors', label: 'Diễn viên', icon: <Users size={18} />, path: '/admin/actors' },
                 { id: 'genres', label: 'Thể loại', icon: <Tag size={18} />, path: '/admin/genres' },
                 { id: 'promotions', label: 'Khuyến mãi', icon: <Gift size={18} />, path: '/admin/promotions' }
             ]
@@ -127,6 +131,8 @@ const AdminDashboard = () => {
         switch (currentPage) {
             case 'dashboard': return <DashboardOverview />;
             case 'movies': return <MoviesPage />;
+            case 'directors': return <DirectorsPage />;
+            case 'actors': return <ActorsPage />;
             case 'genres': return <GenresPage />;
             case 'theaters': return <TheatersPage />;
             case 'screens': return <ScreensSeatsPage />;
@@ -135,6 +141,7 @@ const AdminDashboard = () => {
             case 'promotions': return <PromotionPage />
             case 'bookings': return <BookingPage />
             case 'payments': return <PaymentPage />
+            case 'revenue': return <RevenuePage />
             case 'showtimes': return <ShowtimesPage />
             case 'prices': return <PricesPage />
 

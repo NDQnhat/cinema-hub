@@ -4,17 +4,43 @@ export interface PersonOption {
   id: number;
   name: string;
   fullName?: string;
+  avatarUrl?: string;
+  bio?: string;
+  movieCount?: number;
+}
+
+export interface PersonPayload {
+  fullName: string;
+  avatarUrl?: string;
 }
 
 const adaptPerson = (item: any): PersonOption => ({
   id: Number(item?.id),
   name: item?.name ?? item?.fullName ?? item?.full_name ?? "",
   fullName: item?.fullName ?? item?.full_name ?? item?.name ?? "",
+  avatarUrl: item?.avatarUrl ?? item?.avatar_url ?? "",
+  bio: item?.bio ?? "",
+  movieCount: Number(item?.movieCount ?? item?.movie_count ?? 0),
 });
 
 export const DirectorsApis = {
   getAll: async (): Promise<PersonOption[]> => {
     const res = await axiosClient.get("/admin/directors");
     return (res.data?.data || []).map(adaptPerson);
+  },
+  getById: async (id: number | string): Promise<PersonOption> => {
+    const res = await axiosClient.get(`/admin/directors/${id}`);
+    return adaptPerson(res.data?.data);
+  },
+  create: async (data: PersonPayload): Promise<PersonOption> => {
+    const res = await axiosClient.post("/admin/directors", data);
+    return adaptPerson(res.data?.data);
+  },
+  update: async (id: number | string, data: PersonPayload): Promise<PersonOption> => {
+    const res = await axiosClient.put(`/admin/directors/${id}`, data);
+    return adaptPerson(res.data?.data);
+  },
+  delete: async (id: number | string): Promise<void> => {
+    await axiosClient.delete(`/admin/directors/${id}`);
   },
 };

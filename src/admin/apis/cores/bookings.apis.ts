@@ -46,9 +46,9 @@ export const BookingApis = {
   },
   create: async (data: any) => {
     const payload = {
-      userId: typeof data.userId === "string" ? parseInt(data.userId, 10) : data.userId,
-      showtimeId: typeof data.showtimeId === "string" ? parseInt(data.showtimeId, 10) : data.showtimeId,
-      seatIds: data.seatIds || [],
+      user_id: typeof data.userId === "string" ? parseInt(data.userId, 10) : data.userId,
+      showtime_id: typeof data.showtimeId === "string" ? parseInt(data.showtimeId, 10) : data.showtimeId,
+      seat_ids: data.seatIds || [],
     };
     const res = await axiosClient.post("/admin/bookings", payload);
     return adaptBooking(res.data?.data);

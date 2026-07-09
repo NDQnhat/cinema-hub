@@ -53,26 +53,26 @@ export const PaymentsApis = {
   },
   create: async (data: any) => {
     const payload = {
-      bookingId: typeof data.bookingId === "string" ? parseInt(data.bookingId, 10) : data.bookingId,
+      booking_id: typeof data.bookingId === "string" ? parseInt(data.bookingId, 10) : data.bookingId,
       provider: data.paymentMethod || "VNPAY",
-      transactionCode: data.transactionId || ("TXN" + Date.now()),
+      transaction_code: data.transactionId || ("TXN" + Date.now()),
       amount: data.amount,
       status: data.status === "COMPLETED" ? "SUCCESS" : (data.status || "SUCCESS"),
-      paidAt: data.paymentTime || new Date().toISOString(),
-      rawResponse: "{}",
+      paid_at: data.paymentTime || new Date().toISOString(),
+      raw_response: "{}",
     };
     const res = await axiosClient.post("/admin/payments", payload);
     return adaptPayment(res.data?.data);
   },
   update: async (id: string | number, data: any) => {
     const payload = {
-      bookingId: typeof data.bookingId === "string" ? parseInt(data.bookingId, 10) : data.bookingId,
+      booking_id: typeof data.bookingId === "string" ? parseInt(data.bookingId, 10) : data.bookingId,
       provider: data.paymentMethod || "VNPAY",
-      transactionCode: data.transactionId || id,
+      transaction_code: data.transactionId || id,
       amount: data.amount,
       status: data.status === "COMPLETED" ? "SUCCESS" : (data.status || "SUCCESS"),
-      paidAt: data.paymentTime || new Date().toISOString(),
-      rawResponse: "{}",
+      paid_at: data.paymentTime || new Date().toISOString(),
+      raw_response: "{}",
     };
     const res = await axiosClient.put(`/admin/payments/${id}`, payload);
     return adaptPayment(res.data?.data);

@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react';
 import { CreditCard, DollarSign, Film, TrendingUp, Users } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { AdminApis } from '../apis';
 
 interface DashboardData {
@@ -12,6 +21,36 @@ interface DashboardData {
 }
 
 const formatCurrency = (value: number) => `${value.toLocaleString('vi-VN')}đ`;
+
+const formatCompactCurrency = (value: number) => {
+  if (value >= 1_000_000_000) {
+    return `${(value / 1_000_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}B`;
+  }
+  if (value >= 1_000_000) {
+    return `${(value / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}M`;
+  }
+  if (value >= 1_000) {
+    return `${Math.round(value / 1_000).toLocaleString('vi-VN')}K`;
+  }
+  return value > 0 ? `${value.toLocaleString('vi-VN')}đ` : '0đ';
+};
+
+const formatShortDate = (date: string) =>
+  new Date(date).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+
+const RevenueTooltip = ({ active, payload, label }: any) => {
+  if (!active || !payload?.length) {
+    return null;
+  }
+
+  const value = Number(payload[0].value || 0);
+  return (
+    <div className="rounded-lg border border-dark-100 bg-dark-200 px-3 py-2 shadow-xl">
+      <p className="text-xs text-gray-400">{label}</p>
+      <p className="text-sm font-semibold text-white">{formatCurrency(value)}</p>
+    </div>
+  );
+};
 
 const DashboardOverview = () => {
   const [data, setData] = useState<DashboardData | null>(null);
@@ -102,28 +141,50 @@ const DashboardOverview = () => {
             <TrendingUp className="mr-2 text-primary" size={20} />
             Doanh thu 7 ngày gần nhất
           </h3>
-          <div className="h-64 flex items-end justify-around gap-2">
-            {data.weeklyRevenue.map((item) => {
-              const maxValue = Math.max(...data.weeklyRevenue.map((point) => point.revenue), 1);
-              const value = item.revenue;
-              const heightPct = value > 0 ? Math.max((value / maxValue) * 85, 6) : 2;
-              return (
-                <div
-                  key={item.date}
-                  className="flex-1 bg-red-500 hover:bg-red-600 transition-all rounded-t-lg relative"
-                  style={{ height: `${heightPct}%` }}
+          <div className="h-72">
+            {data.weeklyRevenue.length === 0 ? (
+              <div className="flex h-full items-center justify-center text-sm text-gray-400">
+                Chưa có dữ liệu doanh thu
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={data.weeklyRevenue.map((item) => ({
+                    ...item,
+                    label: formatShortDate(item.date),
+                  }))}
+                  margin={{ top: 18, right: 8, bottom: 0, left: 0 }}
                 >
-                  <div className="absolute -top-6 left-1/2 transform -translate-x-1/2 text-xs text-gray-200">
-                    {(value / 1000000).toFixed(0)}M
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <div className="flex justify-around mt-4 text-xs text-gray-200">
-            {data.weeklyRevenue.map((item) => (
-              <span key={item.date}>{new Date(item.date).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}</span>
-            ))}
+                  <CartesianGrid stroke="#2a2f3a" strokeDasharray="3 3" vertical={false} />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fill: '#d1d5db', fontSize: 12 }}
+                    axisLine={{ stroke: '#2a2f3a' }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    width={48}
+                    tickFormatter={formatCompactCurrency}
+                    tick={{ fill: '#d1d5db', fontSize: 12 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip cursor={{ fill: 'rgba(239, 68, 68, 0.08)' }} content={<RevenueTooltip />} />
+                  <Bar
+                    dataKey="revenue"
+                    fill="#ef4444"
+                    radius={[6, 6, 0, 0]}
+                    maxBarSize={48}
+                    label={{
+                      position: 'top',
+                      fill: '#e5e7eb',
+                      fontSize: 12,
+                      formatter: (value: unknown) => formatCompactCurrency(Number(value || 0)),
+                    }}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
 
