@@ -2,12 +2,13 @@ import React, { createContext, useContext, useEffect, useState, type ReactNode }
 import { AuthApis } from "../admin/apis/cores/auth.apis";
 import { axiosClient } from "../admin/apis/cores/axios-client";
 import type { User } from "../types/response_type/LoginResponseDto";
+import { isPortalUser } from "../utils/roles";
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
   updateUser: (userData: Partial<User>) => void;
   isAuthenticated: boolean;
@@ -21,12 +22,6 @@ const clearAuthStorage = () => {
   localStorage.removeItem("userData");
   localStorage.removeItem("authToken");
   localStorage.removeItem("currentRole");
-};
-
-const isAdminRole = (user: User | null | undefined) => {
-  if (!user) return false;
-  if (user.role && ["ADMIN", "ROLE_ADMIN"].includes(user.role.toUpperCase())) return true;
-  return user.roleId === 1;
 };
 
 const decodeBase64Url = (segment: string) => {
@@ -107,7 +102,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           roleId: rawUser.role_id ?? null,
           role: rawUser.role || null,
         };
-        if (!isAdminRole(normalized)) {
+        if (!isPortalUser(normalized)) {
           clearAuthStorage();
           setUser(null);
           return;
@@ -130,14 +125,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     };
   }, [initialState.needsRefresh]);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string): Promise<User> => {
     const response = await AuthApis.login({ email, password });
 
     if (!response?.accessToken || !response?.user) {
       throw new Error("Phản hồi từ server không hợp lệ");
     }
 
-    if (!isAdminRole(response.user)) {
+    if (!isPortalUser(response.user)) {
       try {
         await AuthApis.logout();
       } catch {
@@ -145,7 +140,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
       clearAuthStorage();
       setUser(null);
-      throw new Error("Tài khoản này không có quyền quản trị (ADMIN)");
+      throw new Error("Tài khoản khách hàng không có quyền truy cập cổng quản trị / nhân viên");
     }
 
     localStorage.setItem("accessToken", response.accessToken);
@@ -154,6 +149,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     localStorage.removeItem("authToken");
     localStorage.removeItem("currentRole");
     setUser(response.user);
+    return response.user;
   };
 
   const logout = async () => {

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
+import { defaultPortalHome, isAdminUser } from "../../utils/roles";
 import { Film, Lock, Mail, Loader2 } from "lucide-react";
 import { message } from "antd";
 
@@ -13,7 +14,7 @@ const LoginPage = () => {
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
-  const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || "/admin";
+  const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,12 +26,16 @@ const LoginPage = () => {
 
     setIsLoading(true);
     try {
-      await login(email, password);
+      const loggedUser = await login(email, password);
       message.success("Đăng nhập thành công!");
-      navigate(from, { replace: true });
+      const fallbackHome = defaultPortalHome(loggedUser);
+      const safeTarget =
+        from && (from.startsWith("/staff") || (from.startsWith("/admin") && isAdminUser(loggedUser)))
+          ? from
+          : fallbackHome;
+      navigate(safeTarget, { replace: true });
     } catch (err: any) {
-      console.error(err);
-      const errMsg = err.response?.data?.message || "Email hoặc mật khẩu không chính xác!";
+      const errMsg = err?.response?.data?.message || err?.message || "Email hoặc mật khẩu không chính xác!";
       message.error(errMsg);
     } finally {
       setIsLoading(false);

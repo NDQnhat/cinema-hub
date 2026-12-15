@@ -1,14 +1,19 @@
-import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../contexts/AuthContext'
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
+import { defaultPortalHome, isPortalUser } from '../utils/roles';
 
 export default function Forbidden403() {
-    const navigate = useNavigate()
-    const { logout } = useAuth()
+    const navigate = useNavigate();
+    const { user, logout } = useAuth();
 
     const handleRelogin = async () => {
-        await logout()
-        navigate('/login', { replace: true })
-    }
+        await logout();
+        navigate('/login', { replace: true });
+    };
+
+    const handleBackToWork = () => {
+        navigate(defaultPortalHome(user), { replace: true });
+    };
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-[#0f1115] to-[#161a22] px-4">
@@ -23,17 +28,26 @@ export default function Forbidden403() {
                 </h2>
 
                 <p className="text-[#b0b3b8] text-sm leading-relaxed mb-6">
-                    Tài khoản của bạn không được cấp quyền truy cập vào trang quản trị.
-                    Vui lòng đăng xuất và đăng nhập bằng tài khoản ADMIN.
+                    Tài khoản của bạn không được cấp quyền truy cập vào khu vực này.
+                    Vui lòng quay lại trang làm việc được phân quyền hoặc đăng nhập bằng tài khoản khác.
                 </p>
 
-                <div className="flex justify-center gap-4">
+                <div className="flex flex-wrap justify-center gap-3">
+                    {isPortalUser(user) && (
+                        <button
+                            type="button"
+                            onClick={handleBackToWork}
+                            className="px-5 py-2 rounded-md border border-[#2a2f3a] text-gray-200 text-sm hover:bg-white/5 transition cursor-pointer"
+                        >
+                            Quay về trang làm việc
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={handleRelogin}
                         className="px-6 py-2 rounded-md bg-[#e50914] text-white text-sm hover:bg-red-600 transition cursor-pointer"
                     >
-                        Đăng xuất & Đăng nhập lại
+                        Đăng xuất &amp; Đăng nhập lại
                     </button>
                 </div>
 
@@ -42,5 +56,5 @@ export default function Forbidden403() {
                 </p>
             </div>
         </div>
-    )
+    );
 }

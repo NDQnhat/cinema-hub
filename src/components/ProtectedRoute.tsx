@@ -2,19 +2,19 @@ import { type ReactElement } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import Forbidden403 from "./Forbidden403";
 import { useAuth } from "../contexts/AuthContext";
+import { normalizePortalRole, type PortalRole } from "../utils/roles";
 
 type PropsType = {
   children: ReactElement;
-  requireAdmin: boolean;
+  requireAdmin?: boolean;
+  allowedRoles?: PortalRole[];
 };
 
-const isAdminUser = (user: ReturnType<typeof useAuth>["user"]) => {
-  if (!user) return false;
-  if (user.role && ["ADMIN", "ROLE_ADMIN"].includes(user.role.toUpperCase())) return true;
-  return user.roleId === 1;
-};
-
-export default function ProtectedRoute({ children, requireAdmin }: PropsType) {
+export default function ProtectedRoute({
+  children,
+  requireAdmin = false,
+  allowedRoles,
+}: PropsType) {
   const location = useLocation();
   const { user, isAuthenticated, isLoading } = useAuth();
 
@@ -30,7 +30,10 @@ export default function ProtectedRoute({ children, requireAdmin }: PropsType) {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
-  if (requireAdmin && !isAdminUser(user)) {
+  const userRole = normalizePortalRole(user);
+  const effectiveAllowed: PortalRole[] = allowedRoles ?? (requireAdmin ? ["ADMIN"] : ["ADMIN", "STAFF"]);
+
+  if (!userRole || !effectiveAllowed.includes(userRole)) {
     return <Forbidden403 />;
   }
 

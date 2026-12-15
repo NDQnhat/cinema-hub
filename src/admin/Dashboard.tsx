@@ -8,10 +8,13 @@ import {
     LogOut,
     UserCircle,
     Coffee,
+    QrCode,
+    Ticket,
 } from 'lucide-react';
 import { ConfigProvider } from 'antd';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotify } from '../contexts/NotificationContext';
+import { isAdminUser } from '../utils/roles';
 
 const DashboardOverview = lazy(() => import('./pages/DashboardOverview'));
 const MoviesPage = lazy(() => import('./pages/MoviesPage'));
@@ -31,6 +34,10 @@ const PricesPage = lazy(() => import('./pages/PricesPage'));
 const ActorsPage = lazy(() => import('./pages/PeoplePage').then((m) => ({ default: m.ActorsPage })));
 const DirectorsPage = lazy(() => import('./pages/PeoplePage').then((m) => ({ default: m.DirectorsPage })));
 const CombosPage = lazy(() => import('./pages/CombosPage'));
+const StaffCheckInPage = lazy(() => import('./pages/staff/StaffCheckInPage'));
+const StaffPosPage = lazy(() => import('./pages/staff/StaffPosPage'));
+const StaffBookingsPage = lazy(() => import('./pages/staff/StaffBookingsPage'));
+const StaffCustomersPage = lazy(() => import('./pages/staff/StaffCustomersPage'));
 
 // Types
 type MenuItem = {
@@ -45,15 +52,17 @@ type MenuSection = {
     items: MenuItem[];
 };
 
-const AdminDashboard = () => {
+const AdminDashboard = ({ mode }: { mode?: 'admin' | 'staff' }) => {
     const navigate = useNavigate();
     const location = useLocation();
     const { user, logout } = useAuth();
     const notify = useNotify();
+    const userIsAdmin = isAdminUser(user);
+    const activeScope = mode || (location.pathname.startsWith('/staff') ? 'staff' : 'admin');
 
-    // Get current page from URL or default to dashboard
+    // Get current page from URL or default to dashboard/pos
     const pathParts = location.pathname.split('/').filter(Boolean);
-    const currentPage = pathParts[1] || 'dashboard';
+    const currentPage = pathParts[1] || (activeScope === 'staff' ? 'pos' : 'dashboard');
 
     // Custom scrollbar styles
     const scrollbarStyles = `
@@ -126,7 +135,37 @@ const AdminDashboard = () => {
         }
     ];
 
+    const staffSections: MenuSection[] = [
+        {
+            title: 'Quầy vé & Soát vé',
+            items: [
+                { id: 'pos', label: 'Bán vé tại quầy', icon: <Ticket size={18} />, path: '/staff/pos' },
+                { id: 'checkin', label: 'Quét QR Check-in', icon: <QrCode size={18} />, path: '/staff/checkin' },
+                { id: 'bookings', label: 'Đơn đặt vé & In vé', icon: <CreditCard size={18} />, path: '/staff/bookings' },
+                { id: 'customers', label: 'Khách hàng', icon: <Users size={18} />, path: '/staff/customers' },
+            ]
+        }
+    ];
+
+    const visibleMenuSections: MenuSection[] = userIsAdmin
+        ? [...menuSections, ...staffSections]
+        : staffSections;
+
     const renderContent = () => {
+        if (activeScope === 'staff') {
+            switch (currentPage) {
+                case 'pos': return <StaffPosPage />;
+                case 'checkin': return <StaffCheckInPage />;
+                case 'bookings': return <StaffBookingsPage />;
+                case 'customers': return <StaffCustomersPage />;
+                default: return <StaffPosPage />;
+            }
+        }
+
+        if (!userIsAdmin) {
+            return <StaffPosPage />;
+        }
+
         if (currentPage === 'genres' && pathParts.length > 2) {
             return <GenreDetailPage genreId={pathParts[2]} />;
         }
@@ -181,14 +220,18 @@ const AdminDashboard = () => {
                 {/* Sidebar */}
                 <aside className="w-64 bg-dark-300 border-r border-dark-100 flex flex-col h-screen">
                     <nav className="p-4 flex-1 overflow-y-auto custom-scrollbar">
-                        {menuSections.map((section, idx) => (
+                        {visibleMenuSections.map((section, idx) => (
                             <div key={idx} className="mb-6">
                                 <h3 className="text-gray-500 text-xs uppercase font-semibold mb-3 px-3">{section.title}</h3>
-                                {section.items.map((item) => (
+                                {section.items.map((item) => {
+                                    const isActive = location.pathname === item.path ||
+                                        (activeScope === 'admin' && item.path.startsWith('/admin/') && currentPage === item.id) ||
+                                        (activeScope === 'staff' && item.path.startsWith('/staff/') && currentPage === item.id);
+                                    return (
                                     <button
-                                        key={item.id}
+                                        key={item.path}
                                         onClick={() => handleNavigate(item.path)}
-                                        className={`w-full flex items-center px-4 py-3 rounded-lg transition-all mb-1 font-medium ${currentPage === item.id
+                                        className={`w-full flex items-center px-4 py-3 rounded-lg transition-all mb-1 font-medium ${isActive
                                             ? 'bg-red-500 text-white shadow-lg shadow-red-500/30'
                                             : 'text-gray-300 hover:bg-dark-100 hover:text-white'
                                             }`}
@@ -196,7 +239,8 @@ const AdminDashboard = () => {
                                         <span className="mr-3">{item.icon}</span>
                                         <span>{item.label}</span>
                                     </button>
-                                ))}
+                                    );
+                                })}
                             </div>
                         ))}
                     </nav>
@@ -210,7 +254,7 @@ const AdminDashboard = () => {
                                     {user?.fullName || user?.email || 'Admin'}
                                 </p>
                                 <p className="truncate text-xs text-gray-400">
-                                    Administrator
+                                    {userIsAdmin ? 'Administrator' : 'Staff (Nhân viên)'}
                                 </p>
                             </div>
                         </div>
