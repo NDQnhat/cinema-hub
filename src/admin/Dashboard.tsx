@@ -7,6 +7,7 @@ import {
     Gift,
     LogOut,
     UserCircle,
+    Coffee,
 } from 'lucide-react';
 import { ConfigProvider } from 'antd';
 import { useAuth } from '../contexts/AuthContext';
@@ -29,6 +30,7 @@ const ShowtimesPage = lazy(() => import('./pages/ShowtimesPage'));
 const PricesPage = lazy(() => import('./pages/PricesPage'));
 const ActorsPage = lazy(() => import('./pages/PeoplePage').then((m) => ({ default: m.ActorsPage })));
 const DirectorsPage = lazy(() => import('./pages/PeoplePage').then((m) => ({ default: m.DirectorsPage })));
+const CombosPage = lazy(() => import('./pages/CombosPage'));
 
 // Types
 type MenuItem = {
@@ -89,7 +91,8 @@ const AdminDashboard = () => {
                 { id: 'directors', label: 'Đạo diễn', icon: <UserCircle size={18} />, path: '/admin/directors' },
                 { id: 'actors', label: 'Diễn viên', icon: <Users size={18} />, path: '/admin/actors' },
                 { id: 'genres', label: 'Thể loại', icon: <Tag size={18} />, path: '/admin/genres' },
-                { id: 'promotions', label: 'Khuyến mãi', icon: <Gift size={18} />, path: '/admin/promotions' }
+                { id: 'promotions', label: 'Khuyến mãi', icon: <Gift size={18} />, path: '/admin/promotions' },
+                { id: 'combos', label: 'Bắp & Nước', icon: <Coffee size={18} />, path: '/admin/combos' }
             ]
         },
         {
@@ -144,6 +147,7 @@ const AdminDashboard = () => {
             case 'revenue': return <RevenuePage />;
             case 'showtimes': return <ShowtimesPage />;
             case 'prices': return <PricesPage />;
+            case 'combos': return <CombosPage />;
 
             default:
                 return <DevelopingPage />;

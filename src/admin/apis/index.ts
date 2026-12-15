@@ -14,6 +14,7 @@ import { AuthApis } from "./cores/auth.apis";
 import { DashboardApis } from "./cores/dashboard.apis";
 import { DirectorsApis } from "./cores/directors.apis";
 import { ActorsApis } from "./cores/actors.apis";
+import { CombosApis } from "./cores/combos.apis";
 
 export const AdminApis = {
     dashboard: DashboardApis,
@@ -33,4 +34,5 @@ export const AdminApis = {
     screens: ScreenApis,
     screenSeats: ScreenSeatApis,
     priceTickets: PriceTicketApis,
+    combos: CombosApis,
 };
