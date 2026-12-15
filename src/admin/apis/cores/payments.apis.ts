@@ -88,4 +88,10 @@ export const PaymentsApis = {
     const res = await axiosClient.delete(`/admin/payments/${id}`);
     return res.data?.data;
   },
+  refund: async (id: string | number, adminNote?: string) => {
+    const res = await axiosClient.post(`/admin/payments/${id}/refund`, {
+      admin_note: adminNote?.trim() || "Hoàn tiền bởi Quản trị viên",
+    });
+    return adaptPayment(res.data?.data);
+  },
 };

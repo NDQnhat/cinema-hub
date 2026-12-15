@@ -15,6 +15,7 @@ import { DashboardApis } from "./cores/dashboard.apis";
 import { DirectorsApis } from "./cores/directors.apis";
 import { ActorsApis } from "./cores/actors.apis";
 import { CombosApis } from "./cores/combos.apis";
+import { RefundsApis } from "./cores/refunds.apis";
 
 export const AdminApis = {
     dashboard: DashboardApis,
@@ -35,4 +36,5 @@ export const AdminApis = {
     screenSeats: ScreenSeatApis,
     priceTickets: PriceTicketApis,
     combos: CombosApis,
+    refunds: RefundsApis,
 };

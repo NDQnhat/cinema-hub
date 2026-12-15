@@ -10,6 +10,7 @@ import {
     Coffee,
     QrCode,
     Ticket,
+    RotateCcw,
 } from 'lucide-react';
 import { ConfigProvider } from 'antd';
 import { useAuth } from '../contexts/AuthContext';
@@ -34,6 +35,7 @@ const PricesPage = lazy(() => import('./pages/PricesPage'));
 const ActorsPage = lazy(() => import('./pages/PeoplePage').then((m) => ({ default: m.ActorsPage })));
 const DirectorsPage = lazy(() => import('./pages/PeoplePage').then((m) => ({ default: m.DirectorsPage })));
 const CombosPage = lazy(() => import('./pages/CombosPage'));
+const RefundsPage = lazy(() => import('./pages/RefundsPage'));
 const StaffCheckInPage = lazy(() => import('./pages/staff/StaffCheckInPage'));
 const StaffPosPage = lazy(() => import('./pages/staff/StaffPosPage'));
 const StaffBookingsPage = lazy(() => import('./pages/staff/StaffBookingsPage'));
@@ -124,6 +126,7 @@ const AdminDashboard = ({ mode }: { mode?: 'admin' | 'staff' }) => {
             items: [
                 { id: 'bookings', label: 'Đặt vé', icon: <CreditCard size={18} />, path: '/admin/bookings' },
                 { id: 'payments', label: 'Thanh toán', icon: <CreditCard size={18} />, path: '/admin/payments' },
+                { id: 'refunds', label: 'Hoàn tiền', icon: <RotateCcw size={18} />, path: '/admin/refunds' },
                 { id: 'users', label: 'Người dùng', icon: <Users size={18} />, path: '/admin/users' }
             ]
         },
@@ -183,6 +186,7 @@ const AdminDashboard = ({ mode }: { mode?: 'admin' | 'staff' }) => {
             case 'promotions': return <PromotionPage />;
             case 'bookings': return <BookingPage />;
             case 'payments': return <PaymentPage />;
+            case 'refunds': return <RefundsPage />;
             case 'revenue': return <RevenuePage />;
             case 'showtimes': return <ShowtimesPage />;
             case 'prices': return <PricesPage />;
