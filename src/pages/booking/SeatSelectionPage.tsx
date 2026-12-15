@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import seatService from '../../services/seatService';
 import showtimeService from '../../services/showtimeService';
@@ -11,7 +11,8 @@ import BookingSummary from '../../components/booking/BookingSummary';
 import { PageLoading } from '../../components/common/Loading';
 import ErrorState from '../../components/common/ErrorState';
 import { formatTime, formatDate, extractError } from '../../utils/cn';
-import { CalendarDays, Clapperboard, Clock3, MapPin, Monitor } from 'lucide-react';
+import { validateNoSingleSeatGap } from '../../utils/seatGapRule';
+import { AlertTriangle, CalendarDays, Clapperboard, Clock3, MapPin, Monitor } from 'lucide-react';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1';
 const SSE_MAX_RETRIES = 3;
@@ -158,8 +159,17 @@ const SeatSelectionPage: React.FC = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showtimeId]);
 
+  const gapCheck = useMemo(
+    () => validateNoSingleSeatGap(seats, selectedSeats),
+    [seats, selectedSeats]
+  );
+
   const handleContinue = async () => {
     if (!selectedSeats.length) { showError('Vui lòng chọn ít nhất 1 ghế'); return; }
+    if (!gapCheck.valid) {
+      showError(gapCheck.message || 'Không được để trống 1 ghế lẻ khi chọn ghế');
+      return;
+    }
     setSubmitting(true);
     try {
       const booking = await bookingService.createBooking({
@@ -216,7 +226,13 @@ const SeatSelectionPage: React.FC = () => {
       </div>
 
       {/* Sidebar */}
-      <div className="lg:w-80 p-4 lg:p-6 border-t lg:border-t-0 lg:border-l border-dark-700 bg-dark-950/80">
+      <div className="lg:w-80 p-4 lg:p-6 border-t lg:border-t-0 lg:border-l border-dark-700 bg-dark-950/80 space-y-3">
+        {!gapCheck.valid && (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-3 flex items-start gap-2.5 text-xs text-amber-200">
+            <AlertTriangle size={16} className="text-amber-400 shrink-0 mt-0.5" />
+            <span>{gapCheck.message}</span>
+          </div>
+        )}
         <BookingSummary
           movieTitle={showtime?.movieTitle}
           cinemaName={showtime?.cinemaName}
@@ -229,7 +245,7 @@ const SeatSelectionPage: React.FC = () => {
           onContinue={handleContinue}
           continueLabel="Tiếp tục đến Combo"
           continueLoading={submitting}
-          continueDisabled={selectedSeats.length === 0}
+          continueDisabled={selectedSeats.length === 0 || !gapCheck.valid}
         />
       </div>
     </div>
