@@ -1,5 +1,16 @@
 import { axiosClient } from "./axios-client";
 
+const slugifyVietnamese = (value: string): string =>
+  value
+    .trim()
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || `festival-${Date.now()}`;
+
 const adaptFestival = (item: any) => {
   if (!item) return null;
   const thumbnail = item.thumbnail_url || item.thumbnailUrl || item.thumbnail || "";
@@ -31,7 +42,7 @@ export const FestivalApis = {
     };
   },
   createFestival: async (data: any) => {
-    const slugSource = data.slug || String(data.title || "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    const slugSource = slugifyVietnamese(data.slug || String(data.title || ""));
     const payload = {
       title: data.title,
       slug: slugSource,
@@ -39,7 +50,6 @@ export const FestivalApis = {
       summary: data.description || data.summary || "",
       content: data.content || "",
       category: "EVENT",
-      author_id: data.authorId || 1,
       view_count: 0,
       is_published: data.isVisible !== false,
     };
@@ -47,7 +57,7 @@ export const FestivalApis = {
     return adaptFestival(res.data?.data);
   },
   updateFestival: async (id: string | number, data: any) => {
-    const slugSource = data.slug || String(data.title || "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    const slugSource = slugifyVietnamese(data.slug || String(data.title || ""));
     const payload = {
       title: data.title,
       slug: slugSource,
@@ -55,7 +65,6 @@ export const FestivalApis = {
       summary: data.description || data.summary || "",
       content: data.content || "",
       category: "EVENT",
-      author_id: data.authorId || 1,
       view_count: data.viewCount || 0,
       is_published: data.isVisible !== false,
     };

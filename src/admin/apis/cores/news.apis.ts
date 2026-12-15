@@ -12,9 +12,19 @@ type NewsPayload = Partial<News> & {
   isPublished?: boolean;
 };
 
-const getString = (value: unknown, fallback = "") => (
-  typeof value === "string" ? value : fallback
-);
+const getString = (value: unknown, fallback = "") =>
+  typeof value === "string" ? value : fallback;
+
+const slugifyVietnamese = (value: string): string =>
+  value
+    .trim()
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || `post-${Date.now()}`;
 
 const adaptNews = (value: unknown): News | null => {
   const item = value && typeof value === "object" ? (value as RawNews) : null;
@@ -41,12 +51,11 @@ export const NewsApis = {
   createNews: async (data: NewsPayload): Promise<News | null> => {
     const payload = {
       title: data.title,
-      slug: data.slug || (data.title || "").toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      slug: data.slug ? slugifyVietnamese(data.slug) : slugifyVietnamese(data.title || ""),
       thumbnail_url: data.image || data.thumbnailUrl || "",
       summary: data.description || data.title || "",
       content: data.content || "",
       category: data.category || "NEWS",
-      author_id: data.authorId || 1,
       view_count: 0,
       is_published: data.isPublished ?? true,
     };
@@ -56,12 +65,11 @@ export const NewsApis = {
   updateNews: async (id: string | number, data: NewsPayload): Promise<News | null> => {
     const payload = {
       title: data.title,
-      slug: data.slug || (data.title || "").toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      slug: data.slug ? slugifyVietnamese(data.slug) : slugifyVietnamese(data.title || ""),
       thumbnail_url: data.image || data.thumbnailUrl || "",
       summary: data.description || data.title || "",
       content: data.content || "",
       category: data.category || "NEWS",
-      author_id: data.authorId || 1,
       view_count: data.viewCount || 0,
       is_published: data.isPublished ?? true,
     };

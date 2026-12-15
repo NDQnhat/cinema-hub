@@ -12,6 +12,8 @@ import {
     Ticket,
     RotateCcw,
     Crown,
+    Newspaper,
+    Sparkles,
 } from 'lucide-react';
 import { ConfigProvider } from 'antd';
 import { useAuth } from '../contexts/AuthContext';
@@ -38,6 +40,8 @@ const DirectorsPage = lazy(() => import('./pages/PeoplePage').then((m) => ({ def
 const CombosPage = lazy(() => import('./pages/CombosPage'));
 const RefundsPage = lazy(() => import('./pages/RefundsPage'));
 const LoyaltyPage = lazy(() => import('./pages/LoyaltyPage'));
+const NewsPage = lazy(() => import('./pages/NewsPage'));
+const FestivalPage = lazy(() => import('./pages/FestivalPage'));
 const StaffCheckInPage = lazy(() => import('./pages/staff/StaffCheckInPage'));
 const StaffPosPage = lazy(() => import('./pages/staff/StaffPosPage'));
 const StaffBookingsPage = lazy(() => import('./pages/staff/StaffBookingsPage'));
@@ -105,7 +109,9 @@ const AdminDashboard = ({ mode }: { mode?: 'admin' | 'staff' }) => {
                 { id: 'actors', label: 'Diễn viên', icon: <Users size={18} />, path: '/admin/actors' },
                 { id: 'genres', label: 'Thể loại', icon: <Tag size={18} />, path: '/admin/genres' },
                 { id: 'promotions', label: 'Khuyến mãi', icon: <Gift size={18} />, path: '/admin/promotions' },
-                { id: 'combos', label: 'Bắp & Nước', icon: <Coffee size={18} />, path: '/admin/combos' }
+                { id: 'combos', label: 'Bắp & Nước', icon: <Coffee size={18} />, path: '/admin/combos' },
+                { id: 'news', label: 'Tin tức', icon: <Newspaper size={18} />, path: '/admin/news' },
+                { id: 'festivals', label: 'Sự kiện / Festival', icon: <Sparkles size={18} />, path: '/admin/festivals' }
             ]
         },
         {
@@ -195,6 +201,8 @@ const AdminDashboard = ({ mode }: { mode?: 'admin' | 'staff' }) => {
             case 'showtimes': return <ShowtimesPage />;
             case 'prices': return <PricesPage />;
             case 'combos': return <CombosPage />;
+            case 'news': return <NewsPage />;
+            case 'festivals': return <FestivalPage />;
 
             default:
                 return <DevelopingPage />;
