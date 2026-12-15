@@ -7,6 +7,7 @@ import authService from '../../services/authService';
 import { extractError, extractFieldErrors } from '../../utils/cn';
 import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';
+import GoogleLoginButton from '../../components/auth/GoogleLoginButton';
 
 const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -55,6 +56,20 @@ const LoginPage: React.FC = () => {
     }
   };
 
+  const handleGoogleLogin = async (idToken: string) => {
+    setLoading(true);
+    try {
+      const res = await authService.loginWithGoogle(idToken);
+      setAuth(res.user, res.accessToken);
+      showSuccess('Đăng nhập Google thành công!');
+      navigate(from, { replace: true });
+    } catch (err) {
+      showError(extractError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="animate-fade-in">
       <div className="text-center mb-8">
@@ -96,10 +111,24 @@ const LoginPage: React.FC = () => {
             }
           />
 
+          <div className="flex justify-end">
+            <Link to="/forgot-password" className="text-xs text-primary-400 hover:text-primary-300 font-medium">
+              Quên mật khẩu?
+            </Link>
+          </div>
+
           <Button type="submit" variant="primary" fullWidth loading={loading} size="lg">
             Đăng nhập
           </Button>
         </form>
+
+        <div className="my-5 flex items-center gap-3">
+          <div className="h-px flex-1 bg-white/10" />
+          <span className="text-xs uppercase tracking-wider text-dark-400">Hoặc</span>
+          <div className="h-px flex-1 bg-white/10" />
+        </div>
+
+        <GoogleLoginButton onCredential={handleGoogleLogin} text="signin_with" disabled={loading} />
 
         <p className="text-center text-dark-400 text-sm mt-6">
           Chưa có tài khoản?{' '}

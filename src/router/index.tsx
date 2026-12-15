@@ -21,6 +21,7 @@ const NewsDetailPage = lazy(() => import('../pages/public/NewsDetailPage'));
 
 const LoginPage = lazy(() => import('../pages/auth/LoginPage'));
 const RegisterPage = lazy(() => import('../pages/auth/RegisterPage'));
+const ForgotPasswordPage = lazy(() => import('../pages/auth/ForgotPasswordPage'));
 
 const SeatSelectionPage = lazy(() => import('../pages/booking/SeatSelectionPage'));
 const ComboPage = lazy(() => import('../pages/booking/ComboPage'));
@@ -83,6 +84,7 @@ const router = createBrowserRouter([
     children: [
       { path: 'login', element: wrap(<LoginPage />) },
       { path: 'register', element: wrap(<RegisterPage />) },
+      { path: 'forgot-password', element: wrap(<ForgotPasswordPage />) },
     ],
   },
   {
