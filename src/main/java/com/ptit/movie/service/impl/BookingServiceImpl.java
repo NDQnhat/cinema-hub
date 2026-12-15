@@ -12,6 +12,7 @@ import com.ptit.movie.entity.ShowtimeSeat;
 import com.ptit.movie.entity.Ticket;
 import com.ptit.movie.entity.User;
 import com.ptit.movie.entity.enums.BookingStatus;
+import com.ptit.movie.entity.enums.NotificationType;
 import com.ptit.movie.entity.enums.PaymentStatus;
 import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
 import com.ptit.movie.entity.enums.ShowtimeStatus;
@@ -31,6 +32,7 @@ import com.ptit.movie.service.BookingService;
 import com.ptit.movie.service.ComboService;
 import com.ptit.movie.service.EmailService;
 import com.ptit.movie.service.EmailTemplateService;
+import com.ptit.movie.service.NotificationService;
 import com.ptit.movie.service.PaymentService;
 import com.ptit.movie.service.PriceConfigService;
 import com.ptit.movie.service.PromotionService;
@@ -88,6 +90,9 @@ public class BookingServiceImpl implements BookingService {
 
     @Autowired(required = false)
     private EmailTemplateService emailTemplateService;
+
+    @Autowired(required = false)
+    private NotificationService notificationService;
 
     // Tạo đơn đặt vé — hold ghế, snapshot giá, đặt thời hạn thanh toán 10 phút
     @Override
@@ -168,6 +173,11 @@ public class BookingServiceImpl implements BookingService {
         showtimeSeatRepository.saveAll(showtimeSeats);
 
         emailService.sendBookingCreatedEmail(booking);
+        notifyBookingLifecycle(
+                booking,
+                "Giữ ghế thành công #" + booking.getBookingCode(),
+                "Đơn đặt vé #" + booking.getBookingCode() + " đã được tạo. Vui lòng hoàn tất thanh toán trước khi hết hạn."
+        );
 
         return mapToResponse(booking);
     }
@@ -227,6 +237,11 @@ public class BookingServiceImpl implements BookingService {
         releaseSeatsForBooking(bookingId);
         promotionService.rollbackPromotion(bookingId);
         restoreCombosSafely(bookingId);
+        notifyBookingLifecycle(
+                booking,
+                "Hủy đơn đặt vé #" + booking.getBookingCode(),
+                "Đơn đặt vé #" + booking.getBookingCode() + " đã được hủy và ghế đã được giải phóng."
+        );
     }
 
     @Override
@@ -441,6 +456,24 @@ public class BookingServiceImpl implements BookingService {
         releaseSeatsForBooking(booking.getId());
         promotionService.rollbackPromotion(booking.getId());
         restoreCombosSafely(booking.getId());
+        notifyBookingLifecycle(
+                booking,
+                "Đơn đặt vé #" + booking.getBookingCode() + " đã hết hạn",
+                "Thời gian giữ ghế cho đơn #" + booking.getBookingCode() + " đã kết thúc."
+        );
+    }
+
+    private void notifyBookingLifecycle(Booking booking, String title, String message) {
+        if (notificationService == null || booking == null || booking.getUser() == null) {
+            return;
+        }
+        notificationService.createNotificationSafe(
+                booking.getUser().getId(),
+                title,
+                message,
+                NotificationType.BOOKING,
+                Map.of("bookingId", booking.getId(), "bookingCode", booking.getBookingCode())
+        );
     }
 
     private void restoreCombosSafely(Long bookingId) {

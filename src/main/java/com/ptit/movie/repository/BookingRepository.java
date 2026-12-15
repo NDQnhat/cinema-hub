@@ -74,4 +74,16 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
            "LEFT JOIN FETCH b.user u " +
            "WHERE b.id = :id")
     Optional<Booking> findByIdWithDetails(@Param("id") Long id);
+
+    @Query("SELECT DISTINCT b FROM Booking b " +
+           "JOIN FETCH b.user u " +
+           "JOIN FETCH b.showtime st " +
+           "LEFT JOIN FETCH st.movie m " +
+           "LEFT JOIN FETCH st.room r " +
+           "LEFT JOIN FETCH r.cinema c " +
+           "WHERE b.status IN :statuses AND st.startTime >= :start AND st.startTime <= :end")
+    List<Booking> findPaidBookingsWithShowtimeBetween(
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end,
+            @Param("statuses") Collection<BookingStatus> statuses);
 }

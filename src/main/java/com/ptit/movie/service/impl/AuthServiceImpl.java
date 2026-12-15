@@ -11,6 +11,7 @@ import com.ptit.movie.dto.response.UserResponse;
 import com.ptit.movie.entity.RefreshToken;
 import com.ptit.movie.entity.Role;
 import com.ptit.movie.entity.User;
+import com.ptit.movie.entity.enums.NotificationType;
 import com.ptit.movie.entity.enums.OtpPurpose;
 import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.exception.ConflictException;
@@ -20,6 +21,7 @@ import com.ptit.movie.repository.RoleRepository;
 import com.ptit.movie.repository.UserRepository;
 import com.ptit.movie.security.jwt.JwtUtil;
 import com.ptit.movie.service.AuthService;
+import com.ptit.movie.service.NotificationService;
 import com.ptit.movie.service.OtpService;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -37,6 +39,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -56,6 +59,9 @@ public class AuthServiceImpl implements AuthService {
 
     @Autowired(required = false)
     private GoogleTokenVerifierService googleTokenVerifierService;
+
+    @Autowired(required = false)
+    private NotificationService notificationService;
 
     @Value("${app.auth.require-email-otp:false}")
     private boolean requireEmailOtp = false;
@@ -143,7 +149,16 @@ public class AuthServiceImpl implements AuthService {
                 .emailVerifiedAt(markVerified ? LocalDateTime.now() : null)
                 .build();
 
-        userRepository.save(user);
+        User savedUser = userRepository.save(user);
+        if (notificationService != null && "ROLE_USER".equals(roleSlug)) {
+            notificationService.createNotificationSafe(
+                    savedUser.getId(),
+                    "Chào mừng đến với Cinema Hub!",
+                    "Tài khoản của bạn đã sẵn sàng. Đặt vé ngay để trải nghiệm điện ảnh đỉnh cao và tích điểm thành viên.",
+                    NotificationType.SYSTEM,
+                    Map.of("kind", "WELCOME")
+            );
+        }
     }
 
     // Xác thực đăng nhập — cấp access token (15p) và refresh token (7 ngày)
@@ -381,6 +396,15 @@ public class AuthServiceImpl implements AuthService {
         }
         userRepository.save(user);
         refreshTokenRepository.revokeAllByUserId(user.getId());
+        if (notificationService != null) {
+            notificationService.createNotificationSafe(
+                    user.getId(),
+                    "Đặt lại mật khẩu thành công",
+                    "Mật khẩu tài khoản Cinema Hub của bạn vừa được thay đổi thành công.",
+                    NotificationType.SYSTEM,
+                    Map.of("kind", "PASSWORD_RESET")
+            );
+        }
     }
 
     // Dọn dẹp refresh token hết hạn hoặc đã thu hồi quá 7 ngày

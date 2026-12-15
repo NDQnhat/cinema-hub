@@ -16,6 +16,7 @@ import com.ptit.movie.entity.Payment;
 import com.ptit.movie.entity.ShowtimeSeat;
 import com.ptit.movie.entity.Ticket;
 import com.ptit.movie.entity.enums.BookingStatus;
+import com.ptit.movie.entity.enums.NotificationType;
 import com.ptit.movie.entity.enums.PaymentProvider;
 import com.ptit.movie.entity.enums.PaymentStatus;
 import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
@@ -32,6 +33,7 @@ import com.ptit.movie.repository.TicketRepository;
 import com.ptit.movie.service.ComboService;
 import com.ptit.movie.service.EmailService;
 import com.ptit.movie.service.EmailTemplateService;
+import com.ptit.movie.service.NotificationService;
 import com.ptit.movie.service.PaymentService;
 import com.ptit.movie.service.PromotionService;
 import com.ptit.movie.service.SeatEventPublisher;
@@ -88,6 +90,9 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Autowired(required = false)
     private EmailTemplateService emailTemplateService;
+
+    @Autowired(required = false)
+    private NotificationService notificationService;
 
     @Value("${app.payment.webhook-secret:}")
     private String webhookSecret;
@@ -733,6 +738,11 @@ public class PaymentServiceImpl implements PaymentService {
         createTicketsIfMissing(booking);
         bookingRepository.save(booking);
         sendPaymentSuccessEmail(booking);
+        notifyBookingEvent(
+                booking,
+                "Đặt vé thành công #" + booking.getBookingCode(),
+                "Thanh toán thành công cho đơn #" + booking.getBookingCode() + ". Vé điện tử đã sẵn sàng!"
+        );
     }
 
     private void finalizeFailedPayment(Payment payment) {
@@ -747,6 +757,11 @@ public class PaymentServiceImpl implements PaymentService {
         releaseSeatsSafely(booking);
         cancelTickets(booking);
         rollbackPromotionAndCombos(booking.getId());
+        notifyBookingEvent(
+                booking,
+                "Thanh toán thất bại #" + booking.getBookingCode(),
+                "Giao dịch cho đơn #" + booking.getBookingCode() + " không thành công. Ghế đã được giải phóng."
+        );
     }
 
     private void finalizeRefundedPayment(Payment payment) {
@@ -756,6 +771,24 @@ public class PaymentServiceImpl implements PaymentService {
         releaseSeatsSafely(booking);
         cancelTickets(booking);
         rollbackPromotionAndCombos(booking.getId());
+        notifyBookingEvent(
+                booking,
+                "Hoàn tiền thành công #" + booking.getBookingCode(),
+                "Đơn đặt vé #" + booking.getBookingCode() + " đã được hoàn tiền thành công."
+        );
+    }
+
+    private void notifyBookingEvent(Booking booking, String title, String message) {
+        if (notificationService == null || booking == null || booking.getUser() == null) {
+            return;
+        }
+        notificationService.createNotificationSafe(
+                booking.getUser().getId(),
+                title,
+                message,
+                NotificationType.BOOKING,
+                Map.of("bookingId", booking.getId(), "bookingCode", booking.getBookingCode())
+        );
     }
 
     private void rollbackPromotionAndCombos(Long bookingId) {
