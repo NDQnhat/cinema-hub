@@ -81,6 +81,13 @@ public class User {
     @Column(name = "email_verified_at")
     private LocalDateTime emailVerifiedAt;
 
+    @Column(name = "auth_provider", length = 20)
+    @Builder.Default
+    private String authProvider = "LOCAL";
+
+    @Column(name = "provider_id", length = 255)
+    private String providerId;
+
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
 

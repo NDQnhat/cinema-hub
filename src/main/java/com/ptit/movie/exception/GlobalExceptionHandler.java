@@ -106,6 +106,15 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(ex, HttpStatus.CONFLICT);
     }
 
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ErrorResponse> handleTooManyRequestsException(TooManyRequestsException ex) {
+        logger.warn("Rate/lockout limit triggered: {}", ex.getMessage());
+        return new ResponseEntity<>(
+                buildErrorBody(ex.getMessage(), "TOO_MANY_REQUESTS", null, null),
+                HttpStatus.TOO_MANY_REQUESTS
+        );
+    }
+
     @ExceptionHandler(HandlerMethodValidationException.class)
     public ResponseEntity<ErrorResponse> handleMethodValidationException(HandlerMethodValidationException ex) {
         List<String> errors = ex.getParameterValidationResults().stream()

@@ -81,10 +81,15 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             return -1;
         }
         String path = request.getServletPath();
-        if ("/auth/login".equals(path)) {
+        if ("/auth/login".equals(path) || "/auth/google".equals(path)) {
             return 20;
         }
-        if ("/auth/register".equals(path)) {
+        if ("/auth/register".equals(path)
+                || "/auth/register/send-otp".equals(path)
+                || "/auth/register/verify".equals(path)
+                || "/auth/forgot-password".equals(path)
+                || "/auth/forgot-password/verify-otp".equals(path)
+                || "/auth/reset-password".equals(path)) {
             return 10;
         }
         if ("/auth/refresh".equals(path)) {

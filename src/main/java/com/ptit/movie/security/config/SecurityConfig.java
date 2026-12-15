@@ -101,7 +101,18 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 // Public: Authentication
-                .requestMatchers("/auth/login", "/auth/register", "/auth/refresh", "/auth/logout").permitAll()
+                .requestMatchers(
+                    "/auth/login",
+                    "/auth/register",
+                    "/auth/register/send-otp",
+                    "/auth/register/verify",
+                    "/auth/forgot-password",
+                    "/auth/forgot-password/verify-otp",
+                    "/auth/reset-password",
+                    "/auth/google",
+                    "/auth/refresh",
+                    "/auth/logout"
+                ).permitAll()
                 // Staff registration: ADMIN only
                 .requestMatchers("/auth/register-staff").hasRole("ADMIN")
                 // Public: Movie browsing, cinema, showtime, seat map, combos, active promotions

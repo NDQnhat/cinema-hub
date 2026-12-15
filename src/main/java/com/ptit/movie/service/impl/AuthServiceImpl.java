@@ -3,12 +3,15 @@ package com.ptit.movie.service.impl;
 import com.ptit.movie.dto.request.LoginRequest;
 import com.ptit.movie.dto.request.RefreshTokenRequest;
 import com.ptit.movie.dto.request.RegisterRequest;
+import com.ptit.movie.dto.request.RegisterVerifyRequest;
+import com.ptit.movie.dto.request.ResetPasswordRequest;
 import com.ptit.movie.dto.request.UpdateProfileRequest;
 import com.ptit.movie.dto.response.LoginResponse;
 import com.ptit.movie.dto.response.UserResponse;
 import com.ptit.movie.entity.RefreshToken;
 import com.ptit.movie.entity.Role;
 import com.ptit.movie.entity.User;
+import com.ptit.movie.entity.enums.OtpPurpose;
 import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.exception.ConflictException;
 import com.ptit.movie.exception.ResourceNotFoundException;
@@ -17,8 +20,11 @@ import com.ptit.movie.repository.RoleRepository;
 import com.ptit.movie.repository.UserRepository;
 import com.ptit.movie.security.jwt.JwtUtil;
 import com.ptit.movie.service.AuthService;
+import com.ptit.movie.service.OtpService;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -27,10 +33,12 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -43,26 +51,81 @@ public class AuthServiceImpl implements AuthService {
     private final AuthenticationManager authenticationManager;
     private final JwtUtil jwtUtil;
 
+    @Autowired(required = false)
+    private OtpService otpService;
+
+    @Autowired(required = false)
+    private GoogleTokenVerifierService googleTokenVerifierService;
+
+    @Value("${app.auth.require-email-otp:false}")
+    private boolean requireEmailOtp = false;
+
     // Đăng ký tài khoản mới — kiểm tra trùng email, gán role mặc định ROLE_USER
     @Override
     @Transactional
     public void register(RegisterRequest request) {
-        registerWithRole(request, "ROLE_USER", "Default role not found: ROLE_USER");
+        if (requireEmailOtp) {
+            throw new BusinessException("Vui lòng xác thực email bằng mã OTP qua /auth/register/send-otp và /auth/register/verify");
+        }
+        registerWithRole(request.fullName(), request.email(), request.phone(), request.password(), "ROLE_USER", "Default role not found: ROLE_USER", false);
     }
 
     @Override
     @Transactional
-    public void registerStaff(RegisterRequest request) {
-        registerWithRole(request, "ROLE_STAFF", "Staff role not found: ROLE_STAFF");
-    }
-
-    private void registerWithRole(RegisterRequest request, String roleSlug, String roleMissingMessage) {
+    public void sendRegistrationOtp(RegisterRequest request) {
         String normalizedEmail = request.email() != null ? request.email().trim().toLowerCase() : null;
         if (userRepository.existsByEmail(normalizedEmail)) {
             throw new ConflictException("Email đã được sử dụng");
         }
         String normalizedPhone = normalizePhone(request.phone());
-        if (userRepository.existsByPhone(normalizedPhone)) {
+        if (StringUtils.hasText(normalizedPhone) && userRepository.existsByPhone(normalizedPhone)) {
+            throw new ConflictException("Số điện thoại đã được sử dụng");
+        }
+        if (otpService == null) {
+            throw new BusinessException("Dịch vụ OTP chưa sẵn sàng");
+        }
+        otpService.sendOtp(normalizedEmail, OtpPurpose.REGISTER, request.fullName());
+    }
+
+    @Override
+    @Transactional
+    public void verifyAndRegister(RegisterVerifyRequest request) {
+        if (otpService == null) {
+            throw new BusinessException("Dịch vụ OTP chưa sẵn sàng");
+        }
+        String normalizedEmail = request.email().trim().toLowerCase();
+        otpService.verifyOtp(normalizedEmail, OtpPurpose.REGISTER, request.otp());
+        registerWithRole(
+                request.fullName(),
+                normalizedEmail,
+                request.phone(),
+                request.password(),
+                "ROLE_USER",
+                "Default role not found: ROLE_USER",
+                true
+        );
+    }
+
+    @Override
+    @Transactional
+    public void registerStaff(RegisterRequest request) {
+        registerWithRole(request.fullName(), request.email(), request.phone(), request.password(), "ROLE_STAFF", "Staff role not found: ROLE_STAFF", true);
+    }
+
+    private void registerWithRole(
+            String fullName,
+            String email,
+            String phone,
+            String rawPassword,
+            String roleSlug,
+            String roleMissingMessage,
+            boolean markVerified) {
+        String normalizedEmail = email != null ? email.trim().toLowerCase() : null;
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            throw new ConflictException("Email đã được sử dụng");
+        }
+        String normalizedPhone = normalizePhone(phone);
+        if (StringUtils.hasText(normalizedPhone) && userRepository.existsByPhone(normalizedPhone)) {
             throw new ConflictException("Số điện thoại đã được sử dụng");
         }
 
@@ -70,12 +133,14 @@ public class AuthServiceImpl implements AuthService {
                 .orElseThrow(() -> new ResourceNotFoundException(roleMissingMessage));
 
         User user = User.builder()
-                .fullName(request.fullName())
+                .fullName(fullName.trim())
                 .email(normalizedEmail)
                 .phone(normalizedPhone)
-                .passwordHash(passwordEncoder.encode(request.password()))
+                .passwordHash(passwordEncoder.encode(rawPassword))
                 .roles(Collections.singleton(role))
                 .isActive(true)
+                .authProvider("LOCAL")
+                .emailVerifiedAt(markVerified ? LocalDateTime.now() : null)
                 .build();
 
         userRepository.save(user);
@@ -97,8 +162,58 @@ public class AuthServiceImpl implements AuthService {
                 new UsernamePasswordAuthenticationToken(normalizedEmail, request.password())
         );
 
+        return issueTokensForUser(user);
+    }
+
+    @Override
+    @Transactional
+    public LoginResponse loginWithGoogle(String idToken) {
+        if (googleTokenVerifierService == null) {
+            throw new BusinessException("Đăng nhập Google chưa được kích hoạt");
+        }
+        GoogleTokenVerifierService.GoogleUserInfo info = googleTokenVerifierService.verifyIdToken(idToken);
+        LocalDateTime now = LocalDateTime.now();
+
+        User user = userRepository.findByEmailWithRoles(info.email()).orElse(null);
+        if (user == null) {
+            Role role = roleRepository.findBySlug("ROLE_USER")
+                    .orElseThrow(() -> new ResourceNotFoundException("Default role not found: ROLE_USER"));
+            user = User.builder()
+                    .fullName(info.fullName())
+                    .email(info.email())
+                    .passwordHash(passwordEncoder.encode(UUID.randomUUID().toString()))
+                    .avatarUrl(info.avatarUrl())
+                    .roles(Collections.singleton(role))
+                    .isActive(true)
+                    .authProvider("GOOGLE")
+                    .providerId(info.sub())
+                    .emailVerifiedAt(now)
+                    .build();
+            user = userRepository.save(user);
+        } else {
+            if (!Boolean.TRUE.equals(user.getIsActive())) {
+                throw new DisabledException("Tài khoản đã bị vô hiệu hóa");
+            }
+            if (user.getEmailVerifiedAt() == null) {
+                user.setEmailVerifiedAt(now);
+            }
+            if (!StringUtils.hasText(user.getProviderId())) {
+                user.setProviderId(info.sub());
+            }
+            if (!StringUtils.hasText(user.getAuthProvider())) {
+                user.setAuthProvider("GOOGLE");
+            }
+            if (!StringUtils.hasText(user.getAvatarUrl()) && StringUtils.hasText(info.avatarUrl())) {
+                user.setAvatarUrl(info.avatarUrl());
+            }
+        }
+
+        return issueTokensForUser(user);
+    }
+
+    private LoginResponse issueTokensForUser(User user) {
         user.setLastLoginAt(LocalDateTime.now());
-        userRepository.save(user);
+        user = userRepository.save(user);
 
         String accessToken = jwtUtil.generateAccessToken(user);
         String refreshTokenStr = jwtUtil.generateRefreshToken(user);
@@ -221,6 +336,51 @@ public class AuthServiceImpl implements AuthService {
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         userRepository.save(user);
         refreshTokenRepository.revokeAllByUserId(userId);
+    }
+
+    @Override
+    @Transactional
+    public void requestPasswordResetOtp(String email) {
+        if (otpService == null) {
+            throw new BusinessException("Dịch vụ OTP chưa sẵn sàng");
+        }
+        String normalizedEmail = email != null ? email.trim().toLowerCase() : null;
+        Optional<User> userOpt = userRepository.findByEmail(normalizedEmail);
+        if (userOpt.isPresent() && Boolean.TRUE.equals(userOpt.get().getIsActive())) {
+            otpService.sendOtp(normalizedEmail, OtpPurpose.RESET_PASSWORD, userOpt.get().getFullName());
+        }
+    }
+
+    @Override
+    public String verifyPasswordResetOtp(String email, String otp) {
+        if (otpService == null) {
+            throw new BusinessException("Dịch vụ OTP chưa sẵn sàng");
+        }
+        return otpService.verifyResetOtpAndIssueToken(email, otp);
+    }
+
+    @Override
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request) {
+        if (otpService == null) {
+            throw new BusinessException("Dịch vụ OTP chưa sẵn sàng");
+        }
+        String normalizedEmail = request.email().trim().toLowerCase();
+        otpService.consumeResetToken(normalizedEmail, request.resetToken());
+
+        User user = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản"));
+
+        if (!Boolean.TRUE.equals(user.getIsActive())) {
+            throw new DisabledException("Tài khoản đã bị vô hiệu hóa");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        if (user.getEmailVerifiedAt() == null) {
+            user.setEmailVerifiedAt(LocalDateTime.now());
+        }
+        userRepository.save(user);
+        refreshTokenRepository.revokeAllByUserId(user.getId());
     }
 
     // Dọn dẹp refresh token hết hạn hoặc đã thu hồi quá 7 ngày

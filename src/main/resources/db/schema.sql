@@ -805,7 +805,9 @@ CREATE TABLE `users` (
   `date_of_birth` date DEFAULT NULL,
   `is_active` bit(1) NOT NULL,
   `created_at` datetime(6) DEFAULT NULL,
-  `email_verified_at` datetime(6) DEFAULT NULL,
+  email_verified_at datetime(6) DEFAULT NULL,
+  uth_provider varchar(20) DEFAULT 'LOCAL',
+  provider_id varchar(255) DEFAULT NULL,
   `id` bigint NOT NULL AUTO_INCREMENT,
   `last_login_at` datetime(6) DEFAULT NULL,
   `updated_at` datetime(6) DEFAULT NULL,
@@ -821,6 +823,36 @@ CREATE TABLE `users` (
   KEY `idx_user_search` (`email`,`phone`,`full_name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+--
+-- Table structure for table `email_otps`
+--
+
+DROP TABLE IF EXISTS `email_otps`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `email_otps` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `email` varchar(255) NOT NULL,
+  `purpose` varchar(32) NOT NULL,
+  `otp_hash` varchar(255) DEFAULT NULL,
+  `expires_at` datetime(6) DEFAULT NULL,
+  `reset_token_hash` varchar(255) DEFAULT NULL,
+  `reset_token_expires_at` datetime(6) DEFAULT NULL,
+  `failed_attempts` int NOT NULL DEFAULT 0,
+  `blocked_until` datetime(6) DEFAULT NULL,
+  `send_count_window` int NOT NULL DEFAULT 0,
+  `window_start_at` datetime(6) DEFAULT NULL,
+  `last_sent_at` datetime(6) DEFAULT NULL,
+  `used_at` datetime(6) DEFAULT NULL,
+  `created_at` datetime(6) DEFAULT NULL,
+  `updated_at` datetime(6) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_email_otp_email_purpose` (`email`, `purpose`),
+  KEY `idx_email_otp_expires` (`expires_at`),
+  KEY `idx_email_otp_blocked` (`blocked_until`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
 --
 -- Table structure for table `shedlock`
 --

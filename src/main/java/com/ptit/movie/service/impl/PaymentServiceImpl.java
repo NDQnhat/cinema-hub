@@ -31,11 +31,13 @@ import com.ptit.movie.repository.ShowtimeSeatRepository;
 import com.ptit.movie.repository.TicketRepository;
 import com.ptit.movie.service.ComboService;
 import com.ptit.movie.service.EmailService;
+import com.ptit.movie.service.EmailTemplateService;
 import com.ptit.movie.service.PaymentService;
 import com.ptit.movie.service.PromotionService;
 import com.ptit.movie.service.SeatEventPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -83,6 +85,9 @@ public class PaymentServiceImpl implements PaymentService {
     private final ObjectMapper objectMapper;
     private final PromotionService promotionService;
     private final ComboService comboService;
+
+    @Autowired(required = false)
+    private EmailTemplateService emailTemplateService;
 
     @Value("${app.payment.webhook-secret:}")
     private String webhookSecret;
@@ -837,15 +842,34 @@ public class PaymentServiceImpl implements PaymentService {
         }
         String toEmail = user.getEmail();
         String bookingCode = booking.getBookingCode();
-        String subject = "Thanh toán thành công - " + bookingCode;
-        String body = "Xin chào " + user.getFullName() + ",\n\n"
+        String fullName = user.getFullName();
+        String totalAmount = booking.getFinalAmount() != null ? booking.getFinalAmount() + " VND" : "0 VND";
+        var showtime = booking.getShowtime();
+        String movieTitle = showtime != null && showtime.getMovie() != null ? showtime.getMovie().getTitle() : "Cinema Hub";
+        var room = showtime != null ? showtime.getRoom() : null;
+        String roomName = room != null ? room.getName() : "-";
+        String cinemaName = room != null && room.getCinema() != null ? room.getCinema().getName() : "-";
+        String showtimeText = showtime != null && showtime.getStartTime() != null ? showtime.getStartTime().toString().replace('T', ' ') : "-";
+        String seatCodes = bookingDetailRepository.findByBookingId(booking.getId()).stream()
+                .map(d -> d.getShowtimeSeat() != null && d.getShowtimeSeat().getSeat() != null
+                        ? d.getShowtimeSeat().getSeat().getRow() + d.getShowtimeSeat().getSeat().getSeatNumber() : "")
+                .filter(s -> !s.isEmpty())
+                .collect(java.util.stream.Collectors.joining(", "));
+        String subject = "[Cinema Hub] Xác nhận đặt vé thành công - " + bookingCode;
+        String body = "Xin chào " + fullName + ",\n\n"
                 + "Đơn đặt vé " + bookingCode + " đã thanh toán thành công.\n"
-                + "Số tiền: " + booking.getFinalAmount() + " VND.\n"
+                + "Số tiền: " + totalAmount + ".\n"
                 + "Vé điện tử đã được tạo trong hệ thống.\n\n"
                 + "Cảm ơn bạn đã sử dụng Cinema Hub.";
         Runnable task = () -> {
             try {
-                emailService.sendEmail(toEmail, subject, body);
+                if (emailTemplateService != null) {
+                    String html = emailTemplateService.renderBookingSuccess(
+                            fullName, bookingCode, movieTitle, cinemaName, roomName, showtimeText, seatCodes, totalAmount);
+                    emailService.sendHtmlEmail(toEmail, subject, html, body);
+                } else {
+                    emailService.sendEmail(toEmail, "Thanh toán thành công - " + bookingCode, body);
+                }
             } catch (Exception ex) {
                 log.error("Failed to send success email for booking {}: {}", bookingCode, ex.getMessage(), ex);
             }

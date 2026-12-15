@@ -30,6 +30,7 @@ import com.ptit.movie.repository.UserRepository;
 import com.ptit.movie.service.BookingService;
 import com.ptit.movie.service.ComboService;
 import com.ptit.movie.service.EmailService;
+import com.ptit.movie.service.EmailTemplateService;
 import com.ptit.movie.service.PaymentService;
 import com.ptit.movie.service.PriceConfigService;
 import com.ptit.movie.service.PromotionService;
@@ -84,6 +85,9 @@ public class BookingServiceImpl implements BookingService {
 
     @Autowired(required = false)
     private BookingConcessionRepository bookingConcessionRepository;
+
+    @Autowired(required = false)
+    private EmailTemplateService emailTemplateService;
 
     // Tạo đơn đặt vé — hold ghế, snapshot giá, đặt thời hạn thanh toán 10 phút
     @Override
@@ -491,13 +495,23 @@ public class BookingServiceImpl implements BookingService {
         }
         String toEmail = user.getEmail();
         String bookingCode = booking.getBookingCode();
+        String fullName = user.getFullName();
+        String amountText = booking.getFinalAmount() != null ? booking.getFinalAmount() + " VND" : "0 VND";
         Runnable task = () -> {
             try {
-                emailService.sendEmail(
-                        toEmail,
-                        "Đã hủy vé và hoàn tiền - " + bookingCode,
-                        "Đơn đặt vé " + bookingCode + " đã được hủy và ghi nhận hoàn tiền."
-                );
+                String subject = "[Cinema Hub] Xác nhận hủy vé và hoàn tiền - " + bookingCode;
+                if (emailTemplateService != null) {
+                    String html = emailTemplateService.renderRefundConfirmation(
+                            fullName, bookingCode, amountText, "Đơn đặt vé đã được hủy và hoàn tiền.");
+                    String plain = "Đơn đặt vé " + bookingCode + " đã được hủy và ghi nhận hoàn tiền.";
+                    emailService.sendHtmlEmail(toEmail, subject, html, plain);
+                } else {
+                    emailService.sendEmail(
+                            toEmail,
+                            "Đã hủy vé và hoàn tiền - " + bookingCode,
+                            "Đơn đặt vé " + bookingCode + " đã được hủy và ghi nhận hoàn tiền."
+                    );
+                }
             } catch (Exception ex) {
                 log.warn("Cannot send refund email for booking {}", bookingCode, ex);
             }
