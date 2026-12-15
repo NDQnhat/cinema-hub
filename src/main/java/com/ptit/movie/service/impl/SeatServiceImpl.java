@@ -3,6 +3,7 @@ package com.ptit.movie.service.impl;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,7 @@ import com.ptit.movie.repository.SeatTypeRepository;
 import com.ptit.movie.repository.ShowtimeRepository;
 import com.ptit.movie.repository.ShowtimeSeatRepository;
 import com.ptit.movie.service.SeatService;
+import com.ptit.movie.service.SeatSelectionRuleValidator;
 import com.ptit.movie.service.SeatEventPublisher;
 
 import lombok.RequiredArgsConstructor;
@@ -38,6 +40,9 @@ public class SeatServiceImpl implements SeatService {
     private final SeatTypeRepository seatTypeRepository;
     private final SeatEventPublisher seatEventPublisher;
     private final ShowtimeRepository showtimeRepository;
+
+    @Autowired(required = false)
+    private SeatSelectionRuleValidator seatSelectionRuleValidator;
 
     // Giữ ghế tạm thời — Pessimistic Lock (ORDER BY id ASC) chống race condition & deadlock
     @Override
@@ -65,6 +70,14 @@ public class SeatServiceImpl implements SeatService {
             if (seat.getStatus() != ShowtimeSeatStatus.AVAILABLE && !isExpiredHold) {
                 throw new BusinessException("Seat " + seat.getSeat().getId() + " is not available.");
             }
+        }
+
+        if (seatSelectionRuleValidator != null) {
+            List<ShowtimeSeat> allShowtimeSeats = showtimeSeatRepository.findByShowtimeIdWithSeatDetails(showtimeId);
+            seatSelectionRuleValidator.validateNoSingleSeatGap(allShowtimeSeats, seatIds, now);
+        }
+
+        for (ShowtimeSeat seat : seats) {
             seat.setStatus(ShowtimeSeatStatus.HELD);
             seat.setHeldBy(userId);
             seat.setHeldUntil(now.plusMinutes(10));
