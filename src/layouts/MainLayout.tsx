@@ -3,6 +3,7 @@ import { Outlet, Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   ChevronDown,
   Clapperboard,
+  Crown,
   Film,
   Gift,
   Globe,
@@ -126,6 +127,10 @@ const Header: React.FC = () => {
                         <Link to="/my-promotions" onClick={() => setUserMenuOpen(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm text-dark-200 hover:bg-white/5 hover:text-white transition-colors">
                           <Gift size={16} aria-hidden="true" />
                           Voucher của tôi
+                        </Link>
+                        <Link to="/membership" onClick={() => setUserMenuOpen(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm text-dark-200 hover:bg-white/5 hover:text-white transition-colors">
+                          <Crown size={16} aria-hidden="true" />
+                          Hạng thành viên
                         </Link>
                         <hr className="border-dark-700 my-1" />
                         <button onClick={handleLogout} className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-red-400 hover:bg-red-900/20 transition-colors">

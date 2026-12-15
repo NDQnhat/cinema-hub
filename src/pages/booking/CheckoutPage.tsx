@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Clock3, CreditCard, Gift, ReceiptText, Ticket } from 'lucide-react';
+import { Clock3, Coins, CreditCard, Gift, ReceiptText, Ticket } from 'lucide-react';
 import bookingService from '../../services/bookingService';
+import loyaltyService, { type LoyaltyProfile } from '../../services/loyaltyService';
 import paymentService from '../../services/paymentService';
 import promotionService from '../../services/promotionService';
 import useBookingStore from '../../stores/bookingStore';
@@ -34,6 +35,9 @@ const CheckoutPage: React.FC = () => {
   const [sepayPayment, setSepayPayment] = useState<InitiatePaymentResponse | null>(null);
   const [cancelModal, setCancelModal] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  const [loyaltyProfile, setLoyaltyProfile] = useState<LoyaltyProfile | null>(null);
+  const [pointsInput, setPointsInput] = useState('');
+  const [redeemingPoints, setRedeemingPoints] = useState(false);
   const timeoutHandledRef = useRef(false);
   const isMockEnabled = import.meta.env.VITE_MOCK_PAYMENT === 'true';
 
@@ -50,9 +54,11 @@ const CheckoutPage: React.FC = () => {
     Promise.all([
       bookingService.getBookingById(Number(bookingId)),
       promotionService.getSavedPromotions(),
-    ]).then(([b, promos]) => {
+      loyaltyService.getMyProfile().catch(() => null),
+    ]).then(([b, promos, lp]) => {
       setBooking(b);
       setSavedPromos(Array.isArray(promos) ? promos : []);
+      setLoyaltyProfile(lp);
     }).catch(() => {}).finally(() => setLoading(false));
 
     return () => {
@@ -165,6 +171,27 @@ const CheckoutPage: React.FC = () => {
     finally { setPromoLoading(false); }
   };
 
+  const handleRedeemPoints = async () => {
+    const pts = Number(pointsInput);
+    if (!Number.isInteger(pts) || pts <= 0) {
+      showError('Vui lòng nhập số điểm hợp lệ (> 0)');
+      return;
+    }
+    setRedeemingPoints(true);
+    try {
+      const res = await loyaltyService.redeemPoints(Number(bookingId), pts);
+      const refreshedBooking = await bookingService.getBookingById(Number(bookingId));
+      setBooking(refreshedBooking);
+      setLoyaltyProfile((prev) => prev ? { ...prev, currentPoints: res.remainingPoints } : prev);
+      setPointsInput('');
+      showSuccess(`Đã đổi ${res.pointsUsed} điểm, giảm ${formatCurrency(res.pointsDiscount)}!`);
+    } catch (err) {
+      showError(extractError(err));
+    } finally {
+      setRedeemingPoints(false);
+    }
+  };
+
   const handlePay = async () => {
     if (!paymentMethod) { showError('Vui lòng chọn phương thức thanh toán'); return; }
     if (isExpired) { showError('Booking đã hết hạn thanh toán'); return; }
@@ -232,8 +259,9 @@ const CheckoutPage: React.FC = () => {
   if (loading) return <PageLoading />;
 
   const effectiveDiscount = discountAmount || booking?.discountAmount || 0;
+  const pointsDiscount = booking?.pointsDiscount || 0;
   const baseTotal = (booking?.ticketTotal || 0) + (booking?.comboTotal || 0);
-  const finalTotal = booking?.totalAmount || Math.max(0, baseTotal - effectiveDiscount);
+  const finalTotal = booking?.totalAmount ?? Math.max(0, baseTotal - effectiveDiscount - pointsDiscount);
   const isExpired = booking?.status === 'EXPIRED' || remainingSeconds === 0;
   const formattedRemaining = remainingSeconds === null
     ? '--:--'
@@ -312,6 +340,45 @@ const CheckoutPage: React.FC = () => {
             />
           </div>
 
+          {/* Loyalty Point Redemption */}
+          {loyaltyProfile && loyaltyProfile.currentPoints > 0 && booking && booking.status !== 'PAID' && (
+            <div className="glass-card p-5">
+              <h3 className="text-white font-bold mb-2 inline-flex items-center gap-2">
+                <Coins size={18} className="text-amber-400" aria-hidden="true" />Đổi điểm thưởng ({loyaltyProfile.currentPoints.toLocaleString('vi-VN')} điểm khả dụng)
+              </h3>
+              {(booking.pointsUsed || 0) > 0 ? (
+                <p className="text-sm text-emerald-400">
+                  Đã áp dụng {booking.pointsUsed} điểm (-{formatCurrency(pointsDiscount)}).
+                </p>
+              ) : (
+                <div className="space-y-3 mt-2">
+                  <p className="text-xs text-dark-400">
+                    1 điểm = {formatCurrency(loyaltyProfile.config.pointRedeemValueVnd)} (giảm tối đa {loyaltyProfile.config.maxRedeemPercent}% giá trị đơn sau voucher).
+                  </p>
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={loyaltyProfile.currentPoints}
+                      value={pointsInput}
+                      onChange={(e) => setPointsInput(e.target.value)}
+                      placeholder="Nhập số điểm muốn đổi..."
+                      className="flex-1 rounded-xl border border-dark-700 bg-dark-900 px-3 py-2 text-sm text-white placeholder-dark-500 focus:border-primary-500 focus:outline-none"
+                    />
+                    <Button
+                      variant="secondary"
+                      loading={redeemingPoints}
+                      disabled={isExpired || redeemingPoints || !pointsInput}
+                      onClick={handleRedeemPoints}
+                    >
+                      Áp dụng
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Payment method */}
           {!showQR && (
             <div className="glass-card p-5">
@@ -353,8 +420,14 @@ const CheckoutPage: React.FC = () => {
               )}
               {effectiveDiscount > 0 && (
                 <div className="flex justify-between text-green-400">
-                  <span>Giảm giá</span>
+                  <span>Giảm giá voucher</span>
                   <span>-{formatCurrency(effectiveDiscount)}</span>
+                </div>
+              )}
+              {pointsDiscount > 0 && (
+                <div className="flex justify-between text-amber-400">
+                  <span>Đổi điểm thưởng</span>
+                  <span>-{formatCurrency(pointsDiscount)}</span>
                 </div>
               )}
               <div className="flex justify-between text-white font-bold text-lg border-t border-white/10 pt-3 mt-2">

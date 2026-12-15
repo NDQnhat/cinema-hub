@@ -251,6 +251,8 @@ export const mapBooking = (payload: unknown): Booking => {
     date: toOptionalString(raw.date),
     seatNumbers,
     discountAmount: toNumber(valueOf(raw, 'discount_amount', 'discountAmount')),
+    pointsUsed: toNumber(valueOf(raw, 'points_used', 'pointsUsed')),
+    pointsDiscount: toNumber(valueOf(raw, 'points_discount', 'pointsDiscount')),
     ticketTotal,
     comboTotal,
     totalAmount,

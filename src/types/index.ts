@@ -204,6 +204,8 @@ export interface Booking {
   combos?: ComboOrderItem[];
   promotionCode?: string;
   discountAmount?: number;
+  pointsUsed?: number;
+  pointsDiscount?: number;
   ticketTotal?: number;
   comboTotal?: number;
   totalAmount: number;

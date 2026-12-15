@@ -34,6 +34,7 @@ const MyPromotionsPage = lazy(() => import('../pages/user/MyPromotionsPage'));
 const CreateReviewPage = lazy(() => import('../pages/user/CreateReviewPage'));
 const ProfilePage = lazy(() => import('../pages/user/ProfilePage'));
 const NotificationsPage = lazy(() => import('../pages/user/NotificationsPage'));
+const MembershipPage = lazy(() => import('../pages/user/MembershipPage'));
 
 const wrap = (el: React.ReactNode) => (
   <Suspense fallback={<PageLoading />}>{el}</Suspense>
@@ -80,6 +81,10 @@ const router = createBrowserRouter([
       {
         path: 'notifications',
         element: <ProtectedRoute>{wrap(<NotificationsPage />)}</ProtectedRoute>,
+      },
+      {
+        path: 'membership',
+        element: <ProtectedRoute>{wrap(<MembershipPage />)}</ProtectedRoute>,
       },
     ],
   },
