@@ -15,9 +15,16 @@ const asRawScreen = (value: unknown): RawScreen => (
   value && typeof value === "object" ? value as RawScreen : {}
 );
 
-const asRoomType = (value: unknown): RoomType => (
-  typeof value === "string" ? value as RoomType : "TWO_D"
-);
+const asRoomType = (value: unknown): RoomType => {
+  if (typeof value !== "string") return "TWO_D";
+  const normalized = value.trim().toUpperCase();
+  if (normalized === "2D" || normalized === "TWO_D") return "TWO_D";
+  if (normalized === "3D" || normalized === "THREE_D") return "THREE_D";
+  if (normalized === "4DX" || normalized === "FOUR_DX") return "FOUR_DX";
+  if (normalized === "GOLDCLASS" || normalized === "GOLD_CLASS") return "GOLD_CLASS";
+  if (normalized === "IMAX") return "IMAX";
+  return normalized as RoomType;
+};
 
 const adaptScreen = (value: unknown): ScreenRoomResponseDTO => {
   const item = asRawScreen(value);
@@ -33,28 +40,28 @@ const adaptScreen = (value: unknown): ScreenRoomResponseDTO => {
   };
 };
 
-const adaptDeletePreview = (item: any): SoftDeletePreviewDTO => ({
-  targetType: item?.targetType ?? "",
-  targetId: toNumber(item?.targetId ?? item?.target_id ?? item?.id ?? item?.roomId ?? item?.screenId),
-  targetName: item?.targetName ?? "",
-  roomCount: toNumber(item?.roomCount),
-  seatCount: toNumber(item?.seatCount),
+export const adaptDeletePreview = (item: any): SoftDeletePreviewDTO => ({
+  targetType: item?.targetType ?? item?.target_type ?? "",
+  targetId: toNumber(item?.targetId ?? item?.target_id ?? item?.id ?? item?.roomId ?? item?.room_id ?? item?.screenId),
+  targetName: item?.targetName ?? item?.target_name ?? "",
+  roomCount: toNumber(item?.roomCount ?? item?.room_count),
+  seatCount: toNumber(item?.seatCount ?? item?.seat_count),
   showtimes: (item?.showtimes || []).map((showtime: any) => ({
-    showtimeId: toNumber(showtime?.showtimeId),
-    roomId: toNumber(showtime?.roomId),
-    roomName: showtime?.roomName ?? "",
-    movieTitle: showtime?.movieTitle ?? "",
-    startTime: showtime?.startTime ?? "",
+    showtimeId: toNumber(showtime?.showtimeId ?? showtime?.showtime_id),
+    roomId: toNumber(showtime?.roomId ?? showtime?.room_id),
+    roomName: showtime?.roomName ?? showtime?.room_name ?? "",
+    movieTitle: showtime?.movieTitle ?? showtime?.movie_title ?? "",
+    startTime: showtime?.startTime ?? showtime?.start_time ?? "",
     status: showtime?.status ?? "",
   })),
   tickets: (item?.tickets || []).map((ticket: any) => ({
-    ticketId: toNumber(ticket?.ticketId),
-    ticketCode: ticket?.ticketCode ?? "",
-    showtimeId: toNumber(ticket?.showtimeId),
-    roomId: toNumber(ticket?.roomId),
-    roomName: ticket?.roomName ?? "",
-    movieTitle: ticket?.movieTitle ?? "",
-    startTime: ticket?.startTime ?? "",
+    ticketId: toNumber(ticket?.ticketId ?? ticket?.ticket_id),
+    ticketCode: ticket?.ticketCode ?? ticket?.ticket_code ?? "",
+    showtimeId: toNumber(ticket?.showtimeId ?? ticket?.showtime_id),
+    roomId: toNumber(ticket?.roomId ?? ticket?.room_id),
+    roomName: ticket?.roomName ?? ticket?.room_name ?? "",
+    movieTitle: ticket?.movieTitle ?? ticket?.movie_title ?? "",
+    startTime: ticket?.startTime ?? ticket?.start_time ?? "",
     status: ticket?.status ?? "",
   })),
 });

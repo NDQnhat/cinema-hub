@@ -55,6 +55,7 @@ const Footer = () => {
             <a
               href="https://Facebook.com"
               target="_blank"
+              rel="noopener noreferrer"
               aria-label="Facebook"
               className="hover:opacity-80 transition-opacity"
             >
@@ -67,6 +68,7 @@ const Footer = () => {
             <a
               href="https://chat.zalo.me/"
               target="_blank"
+              rel="noopener noreferrer"
               aria-label="Zalo"
               className="hover:opacity-80 transition-opacity"
             >
@@ -79,6 +81,7 @@ const Footer = () => {
             <a
               href="https://Youtu.be"
               target="_blank"
+              rel="noopener noreferrer"
               aria-label="YouTube"
               className="hover:opacity-80 transition-opacity"
             >
@@ -96,6 +99,7 @@ const Footer = () => {
               href="https://play.google.com/store/"
               className="hover:opacity-80 transition-opacity"
               target="_blank"
+              rel="noopener noreferrer"
             >
               <img
                 src="https://upload.wikimedia.org/wikipedia/commons/7/78/Google_Play_Store_badge_EN.svg"
@@ -107,6 +111,7 @@ const Footer = () => {
               href="https://apps.apple.com/"
               className="hover:opacity-80 transition-opacity"
               target="_blank"
+              rel="noopener noreferrer"
             >
               <img
                 src="https://upload.wikimedia.org/wikipedia/commons/3/3c/Download_on_the_App_Store_Badge.svg"
@@ -121,6 +126,7 @@ const Footer = () => {
             href="http://online.gov.vn/"
             aria-label="Copyright"
             target="_blank"
+            rel="noopener noreferrer"
             className="hover:opacity-80 transition-opacity"
           >
             <img

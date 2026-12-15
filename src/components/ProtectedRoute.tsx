@@ -11,7 +11,6 @@ type PropsType = {
 const isAdminUser = (user: ReturnType<typeof useAuth>["user"]) => {
   if (!user) return false;
   if (user.role && ["ADMIN", "ROLE_ADMIN"].includes(user.role.toUpperCase())) return true;
-  if (user.roleId == null) return true;
   return user.roleId === 1;
 };
 

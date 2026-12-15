@@ -10,10 +10,11 @@ import {
 import { Filter, Gift, PlusCircle } from "lucide-react";
 import { StatCard } from "../../components/StatCard";
 import { PromotionApis } from "../apis/cores/promotions.apis";
+import { safeCssUrl } from "../../utils/safeCssUrl";
 
 const { confirm } = Modal;
 
-type DiscountType = "PERCENT" | "FIXED";
+type DiscountType = "PERCENT" | "FIXED_AMOUNT";
 type PromotionStatus = "active" | "inactive" | "upcoming" | "expired";
 
 interface Promotion {
@@ -143,10 +144,10 @@ const mapPromotion = (promo: any): Promotion => ({
   id: promo.id,
   title: promo.title || promo.description || `Khuyến mãi ${promo.code || ""}`,
   subtitle: promo.subtitle || "",
-  tag: promo.tag || (promo.discountType === "FIXED" ? "Cố định" : "Phần trăm"),
+  tag: promo.tag || (promo.discountType === "FIXED_AMOUNT" || promo.discountType === "FIXED" ? "Cố định" : "Phần trăm"),
   code: promo.code || "",
   discount: promo.discount || "0%",
-  discountType: promo.discountType || "PERCENT",
+  discountType: promo.discountType === "FIXED" ? "FIXED_AMOUNT" : (promo.discountType || "PERCENT"),
   discountValue: Number(promo.discountValue || 0),
   minOrderValue: Number(promo.minOrderValue || 0),
   maxDiscount: promo.maxDiscount == null ? null : Number(promo.maxDiscount),
@@ -294,7 +295,7 @@ const PromotionPage: React.FC = () => {
       const promotionData = {
         title: formData.title.trim(),
         subtitle: formData.subtitle.trim(),
-        tag: formData.tag || (formData.discountType === "FIXED" ? "Cố định" : "Phần trăm"),
+        tag: formData.tag || (formData.discountType === "FIXED_AMOUNT" ? "Cố định" : "Phần trăm"),
         code,
         discountType: formData.discountType,
         discountValue,
@@ -424,7 +425,7 @@ const PromotionPage: React.FC = () => {
             className="w-full bg-[#13161c] border border-[#2a2f3a] rounded px-4 py-2 text-white focus:outline-none focus:border-[#e50914]"
           >
             <option value="PERCENT">Phần trăm</option>
-            <option value="FIXED">Số tiền cố định</option>
+            <option value="FIXED_AMOUNT">Số tiền cố định</option>
           </select>
         </div>
         <div>
@@ -692,7 +693,7 @@ const PromotionPage: React.FC = () => {
       >
         {selectedData && (
           <div className="space-y-4 text-white">
-            <div className="w-full h-64 bg-cover bg-center rounded-lg border-2 border-[#30363d] shadow-lg" style={{ backgroundImage: `url(${selectedData.imageUrl || DEFAULT_IMAGE})` }} />
+            <div className="w-full h-64 bg-cover bg-center rounded-lg border-2 border-[#30363d] shadow-lg" style={{ backgroundImage: safeCssUrl(selectedData.imageUrl, DEFAULT_IMAGE) }} />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="text-slate-400 text-sm block mb-1">Tên khuyến mãi</label>

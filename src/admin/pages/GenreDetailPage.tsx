@@ -43,7 +43,7 @@ interface GenreDetailPageProps {
 const GenreDetailPage = ({ genreId }: GenreDetailPageProps) => {
     const navigate = useNavigate();
     const location = useLocation();
-    const genre = (location.state?.genre || null) as Genre | null;
+    const [genre, setGenre] = useState<Genre | null>(() => (location.state?.genre || null) as Genre | null);
     const [movies, setMovies] = useState<MovieTableData[]>([]);
     const [filteredMovies, setFilteredMovies] = useState<MovieTableData[]>([]);
     const [loading, setLoading] = useState(true);
@@ -60,16 +60,27 @@ const GenreDetailPage = ({ genreId }: GenreDetailPageProps) => {
                 navigate('/admin/genres', { replace: true });
                 return;
             }
-            // Lấy 10 phim nổi bật đầu tiên (page 1, mỗi page có 20 phim, lấy 10 đầu)
+            // Lấy 10 phim nổi bật đầu tiên
+            let activeGenre = genre;
+            if (!activeGenre) {
+                try {
+                    const loadedGenre = await AdminApis.genres.getById(genreIdNum);
+                    if (loadedGenre) {
+                        activeGenre = loadedGenre;
+                        setGenre(loadedGenre);
+                    }
+                } catch {
+                    // optional fallback if genre metadata endpoint fails
+                }
+            }
             const data = await AdminApis.movies.getMoviesByGenre(genreIdNum, 1);
-            console.log(data);
-            
+
             let moviesData = Array.isArray(data) ? data : data.movies || [];
-            if (moviesData.length === 0 && genre?.name) {
+            if (moviesData.length === 0 && activeGenre?.name) {
                 const allMoviesData = await AdminApis.movies.search('');
                 const allMovies = Array.isArray(allMoviesData) ? allMoviesData : allMoviesData.movies || [];
                 moviesData = allMovies.filter((movie: any) =>
-                    (movie.genreNames || []).some((name: string) => name.toLowerCase() === genre.name.toLowerCase())
+                    (movie.genreNames || []).some((name: string) => name.toLowerCase() === activeGenre!.name.toLowerCase())
                 );
             }
             // Lấy 10 phim đầu tiên (nổi bật nhất theo popularity)

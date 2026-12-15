@@ -8,6 +8,7 @@ import {
 } from "@ant-design/icons";
 import { DatePicker, message, Modal } from "antd";
 import dayjs from "dayjs";
+import { safeCssUrl } from "../../utils/safeCssUrl";
 import {
   CalendarClock,
   Filter,
@@ -425,7 +426,7 @@ const FestivalPage: React.FC = () => {
                     <td className="px-6 py-4">
                       <div
                         className="w-16 h-[50px] bg-cover bg-center rounded border border-[#2a2f3a]"
-                        style={{ backgroundImage: `url(${e.thumbnail})` }}
+                        style={{ backgroundImage: safeCssUrl(e.thumbnail) }}
                       />
                     </td>
 

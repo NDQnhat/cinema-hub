@@ -15,9 +15,9 @@ const DAY_TYPE_LABELS: Record<string, string> = {
 
 const TIME_SLOT_LABELS: Record<string, string> = {
   MORNING:    'Sáng (06-12)',
-  AFTERNOON:  'Trưa (12-17)',
-  EVENING:    'Tối (17-22)',
-  NIGHT:      'Khuya (22-06)',
+  AFTERNOON:  'Trưa (12-18)',
+  EVENING:    'Tối (18-23)',
+  NIGHT:      'Khuya (23-06)',
 };
 
 const HALL_TYPE_LABELS: Record<string, string> = {
@@ -38,9 +38,9 @@ const HALL_TYPE_OPTIONS = [
 
 const TIME_SLOT_OPTIONS = [
   { value: 'MORNING',    label: 'Suất sáng (06:00 - 12:00)' },
-  { value: 'AFTERNOON',  label: 'Suất trưa (12:00 - 17:00)' },
-  { value: 'EVENING',    label: 'Suất tối (17:00 - 22:00)' },
-  { value: 'NIGHT',      label: 'Suất khuya (22:00 - 06:00)' },
+  { value: 'AFTERNOON',  label: 'Suất trưa (12:00 - 18:00)' },
+  { value: 'EVENING',    label: 'Suất tối (18:00 - 23:00)' },
+  { value: 'NIGHT',      label: 'Suất khuya (23:00 - 06:00)' },
 ];
 
 const DAY_TYPE_OPTIONS = [
@@ -200,7 +200,7 @@ const AddPriceModal = ({
                         <input
                             type="number"
                             name="surchargeAmount"
-                            value={formData.surchargeAmount}
+                            value={Number.isFinite(formData.surchargeAmount) ? formData.surchargeAmount : ''}
                             onChange={onChange}
                             min="0"
                             step="1000"
@@ -263,10 +263,11 @@ const PricesPage = () => {
     const fetchPricesAndSeatTypes = async () => {
         setLoading(true);
         try {
-            const seats = await AdminApis.priceTickets.getSeatTypes();
+            const [seats, configs] = await Promise.all([
+                AdminApis.priceTickets.getSeatTypes(),
+                AdminApis.priceTickets.getAll(),
+            ]);
             setSeatTypes(seats);
-            
-            const configs = await AdminApis.priceTickets.getAll();
             setPrices(configs);
         } catch (error) {
             console.error('Lỗi khi tải dữ liệu giá vé:', error);

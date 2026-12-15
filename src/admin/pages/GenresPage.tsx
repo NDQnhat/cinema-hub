@@ -46,34 +46,30 @@ const GenresPage = () => {
     const fetchGenres = async () => {
         try {
             setLoading(true);
-            const data = await AdminApis.genres.getAlls();
+            const [data, allMoviesData] = await Promise.all([
+                AdminApis.genres.getAlls(),
+                AdminApis.movies.search(''),
+            ]);
             const genresData = data.genres || [];
-            const allMoviesData = await AdminApis.movies.search('');
             const allMovies = allMoviesData.movies || [];
 
-            const genresWithCounts = await Promise.all(
-                genresData.map(async (genre: any) => {
-                    const genreId = Number(genre.id);
-                    try {
-                        const genreMovies = await AdminApis.movies.getMoviesByGenre(genreId, 1);
-                        const fallbackCount = allMovies.filter((movie: any) =>
-                            (movie.genreNames || []).some((name: string) => name.toLowerCase() === genre.name.toLowerCase())
-                        ).length;
+            const countByGenreName = new Map<string, number>();
+            allMovies.forEach((movie: any) => {
+                (movie.genreNames || []).forEach((name: string) => {
+                    const key = String(name).trim().toLowerCase();
+                    if (key) countByGenreName.set(key, (countByGenreName.get(key) || 0) + 1);
+                });
+            });
 
-                        return {
-                            ...genre,
-                            id: genreId,
-                            movieCount: genreMovies.total || fallbackCount,
-                        };
-                    } catch {
-                        return {
-                            ...genre,
-                            id: genreId,
-                            movieCount: 0,
-                        };
-                    }
-                })
-            );
+            const genresWithCounts = genresData.map((genre: any) => {
+                const genreId = Number(genre.id);
+                const key = String(genre.name || '').trim().toLowerCase();
+                return {
+                    ...genre,
+                    id: genreId,
+                    movieCount: countByGenreName.get(key) || 0,
+                };
+            });
 
             setGenres(genresWithCounts);
             setFilteredGenres(applySearch(genresWithCounts, searchQuery));

@@ -33,11 +33,17 @@ export const DirectorsApis = {
     return adaptPerson(res.data?.data);
   },
   create: async (data: PersonPayload): Promise<PersonOption> => {
-    const res = await axiosClient.post("/admin/directors", data);
+    const res = await axiosClient.post("/admin/directors", {
+      full_name: data.fullName,
+      avatar_url: data.avatarUrl,
+    });
     return adaptPerson(res.data?.data);
   },
   update: async (id: number | string, data: PersonPayload): Promise<PersonOption> => {
-    const res = await axiosClient.put(`/admin/directors/${id}`, data);
+    const res = await axiosClient.put(`/admin/directors/${id}`, {
+      full_name: data.fullName,
+      avatar_url: data.avatarUrl,
+    });
     return adaptPerson(res.data?.data);
   },
   delete: async (id: number | string): Promise<void> => {

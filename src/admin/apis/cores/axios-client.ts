@@ -8,11 +8,13 @@ export const axiosClient = axios.create({
   headers: {
     "Content-Type": "application/json",
   },
+  // Bật withCredentials để trình duyệt tự gửi HttpOnly Cookie (refreshToken)
+  withCredentials: true,
 });
 
 const clearAuthStorage = () => {
   localStorage.removeItem("accessToken");
-  localStorage.removeItem("refreshToken");
+  // refreshToken KHÔNG còn trong localStorage — nằm trong HttpOnly Cookie
   localStorage.removeItem("userData");
   localStorage.removeItem("authToken");
   localStorage.removeItem("currentRole");
@@ -78,39 +80,32 @@ axiosClient.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    const refreshToken = localStorage.getItem("refreshToken");
-    if (!refreshToken) {
-      clearAuthStorage();
-      if (window.location.pathname !== "/login") {
-        window.location.replace("/login");
-      }
-      return Promise.reject(error);
-    }
-
     originalRequest._retry = true;
 
     try {
+      // Gửi refresh request — trình duyệt tự đính kèm HttpOnly Cookie refreshToken
       refreshRequest =
         refreshRequest ||
         axios
           .post(
             `${apiUrl}/auth/refresh`,
-            { refresh_token: refreshToken },
-            { headers: { "Content-Type": "application/json" } },
+            {},
+            { headers: { "Content-Type": "application/json" }, withCredentials: true },
           )
           .then((res) => {
             const data = res.data?.data;
             const newAccessToken = data?.access_token;
-            const newRefreshToken = data?.refresh_token;
 
-            if (!newAccessToken || !newRefreshToken) {
+            if (!newAccessToken) {
               throw new Error("Invalid refresh token response");
             }
 
             localStorage.setItem("accessToken", newAccessToken);
-            localStorage.setItem("refreshToken", newRefreshToken);
+            // refreshToken mới được server ghi tự động qua Set-Cookie
             if (data.user) {
-              localStorage.setItem("userData", JSON.stringify(normalizeUser(data.user)));
+              const normalized = normalizeUser(data.user);
+              localStorage.setItem("userData", JSON.stringify(normalized));
+              window.dispatchEvent(new CustomEvent("admin:auth-refreshed", { detail: normalized }));
             }
 
             return newAccessToken;
@@ -124,6 +119,7 @@ axiosClient.interceptors.response.use(
       return axiosClient(originalRequest);
     } catch (refreshError) {
       clearAuthStorage();
+      window.dispatchEvent(new Event("admin:auth-cleared"));
       if (window.location.pathname !== "/login") {
         window.location.replace("/login");
       }

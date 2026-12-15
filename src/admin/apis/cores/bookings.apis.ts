@@ -58,7 +58,7 @@ export const BookingApis = {
       status: data.status || "CONFIRMED",
     };
     const res = await axiosClient.put(`/admin/bookings/${id}`, payload);
-    return adaptBooking(res.data?.data);
+    return adaptBooking(res.data?.data) ?? { id: String(id), status: payload.status };
   },
   delete: async (id: string | number) => {
     const res = await axiosClient.delete(`/admin/bookings/${id}`);

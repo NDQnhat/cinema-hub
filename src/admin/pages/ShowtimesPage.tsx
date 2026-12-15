@@ -585,11 +585,11 @@ const ShowtimesPage = () => {
     const theaterId = room ? room.theaterId : "";
 
     setFormData({
-      startDate: startDate.toISOString().split("T")[0],
+      startDate: `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, "0")}-${String(startDate.getDate()).padStart(2, "0")}`,
       movieId: showtime.movieId,
       screenroomId: showtime.screenroomId,
       theaterId: theaterId,
-      timeSlot: startDate.toTimeString().slice(0, 5), // HH:MM format
+      timeSlot: `${String(startDate.getHours()).padStart(2, "0")}:${String(startDate.getMinutes()).padStart(2, "0")}`,
       basePrice: String(showtime.basePrice ?? ""),
     });
     setEditingShowtimeId(showtime.id);

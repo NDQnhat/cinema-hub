@@ -54,17 +54,38 @@ const RevenueTooltip = ({ active, payload, label }: any) => {
 
 const DashboardOverview = () => {
   const [data, setData] = useState<DashboardData | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
+    let isMounted = true;
+
     const load = async () => {
-      const [moviesResult, usersResult, bookingsResult, paymentsResult, revenueResult, topMoviesResult] = await Promise.allSettled([
-        AdminApis.movies.getAll(1),
+      if (document.hidden) return;
+      const results = await Promise.allSettled([
+        AdminApis.movies.search(''),
         AdminApis.user.getAll(),
         AdminApis.bookings.getAll(),
         AdminApis.payments.getAll(),
         AdminApis.dashboard.getRevenueLast7Days(),
         AdminApis.dashboard.getTopMovies(5),
       ]);
+      if (!isMounted) return;
+
+      if (results.every((r) => r.status === 'rejected')) {
+        setLoadError(true);
+        setData((prev) => prev ?? {
+          totalRevenue: 0,
+          ticketsSold: 0,
+          nowPlayingCount: 0,
+          totalUsers: 0,
+          weeklyRevenue: [],
+          topMovies: [],
+        });
+        return;
+      }
+
+      setLoadError(false);
+      const [moviesResult, usersResult, bookingsResult, paymentsResult, revenueResult, topMoviesResult] = results;
 
       const moviesRes = moviesResult.status === 'fulfilled' ? moviesResult.value : { movies: [] };
       const users = usersResult.status === 'fulfilled' ? usersResult.value : [];
@@ -74,7 +95,13 @@ const DashboardOverview = () => {
       const topMovies = topMoviesResult.status === 'fulfilled' ? topMoviesResult.value : [];
 
       const nowPlaying = moviesRes.movies.filter((movie: any) => movie.status === 'NOW_SHOWING').length;
-      const paidBookings = bookings.filter((booking: any) => booking.status === 'PAID' || booking.status === 'CONFIRMED');
+      const paidBookings = bookings.filter((booking: any) =>
+        booking.status === 'PAID' || booking.status === 'CHECKED_IN' || booking.status === 'COMPLETED'
+      );
+      const paidSeatsCount = paidBookings.reduce(
+        (sum: number, booking: any) => sum + Number(booking.totalSeats || 1),
+        0
+      );
       const normalizedRevenue = revenue7Days.map((item: any) => ({
         date: item.date,
         revenue: Number(item.revenue || 0),
@@ -87,7 +114,7 @@ const DashboardOverview = () => {
 
       setData({
         totalRevenue,
-        ticketsSold: topMovies.reduce((sum, movie: any) => sum + Number(movie.ticketCount || 0), 0) || paidBookings.length,
+        ticketsSold: paidSeatsCount || topMovies.reduce((sum, movie: any) => sum + Number(movie.ticketCount || 0), 0),
         nowPlayingCount: nowPlaying,
         totalUsers: users.length,
         weeklyRevenue: normalizedRevenue,
@@ -101,7 +128,10 @@ const DashboardOverview = () => {
 
     load();
     const intervalId = window.setInterval(load, 30000);
-    return () => window.clearInterval(intervalId);
+    return () => {
+      isMounted = false;
+      window.clearInterval(intervalId);
+    };
   }, []);
 
   if (!data) {
@@ -121,6 +151,11 @@ const DashboardOverview = () => {
 
   return (
     <div className="space-y-6">
+      {loadError && (
+        <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          Không thể tải dữ liệu thống kê từ máy chủ. Đang thử làm mới tự động...
+        </div>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {stats.map((stat) => (
           <div key={stat.label} className="bg-dark-300 border border-dark-100 rounded-lg p-6 hover:border-primary/50 transition-all">

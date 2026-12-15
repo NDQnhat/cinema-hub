@@ -106,31 +106,34 @@ export const MoviesApis = {
         size: 10,
       },
     });
-    const content = res.data?.data?.content || [];
+    const pageData = res.data?.data || {};
+    const content = pageData.content || [];
     return {
       movies: content.map(adaptMovie),
-      page: (res.data?.data?.pageNo || 0) + 1,
-      total: res.data?.data?.totalElements || 0,
+      page: (pageData.page_no ?? pageData.pageNo ?? 0) + 1,
+      total: pageData.total_elements ?? pageData.totalElements ?? content.length,
     };
   },
   getNowPlaying: async () => {
     const res = await axiosClient.get("/admin/movies/now-playing", {
       params: { page: 0, size: 100 },
     });
-    const content = res.data?.data?.content || [];
+    const pageData = res.data?.data || {};
+    const content = pageData.content || [];
     return {
       movies: content.map(adaptMovie),
-      total: res.data?.data?.totalElements || 0,
+      total: pageData.total_elements ?? pageData.totalElements ?? content.length,
     };
   },
   getUpcoming: async () => {
     const res = await axiosClient.get("/admin/movies/upcoming", {
       params: { page: 0, size: 100 },
     });
-    const content = res.data?.data?.content || [];
+    const pageData = res.data?.data || {};
+    const content = pageData.content || [];
     return {
       movies: content.map(adaptMovie),
-      total: res.data?.data?.totalElements || 0,
+      total: pageData.total_elements ?? pageData.totalElements ?? content.length,
     };
   },
   getById: async (movieId: string) => {
@@ -141,32 +144,32 @@ export const MoviesApis = {
     const res = await axiosClient.get("/admin/movies/search", {
       params: { keyword: query, page: 0, size: 100 },
     });
-    const content = res.data?.data?.content || [];
+    const pageData = res.data?.data || {};
+    const content = pageData.content || [];
     return {
       movies: content.map(adaptMovie),
-      total: res.data?.data?.totalElements || 0,
+      total: pageData.total_elements ?? pageData.totalElements ?? content.length,
     };
   },
   getMoviesByGenre: async (genreId: number, page: number = 1) => {
     const res = await axiosClient.get("/admin/movies/search", {
       params: { genreId, page: page - 1, size: 20 },
     });
-    const content = res.data?.data?.content || [];
+    const pageData = res.data?.data || {};
+    const content = pageData.content || [];
     return {
       movies: content.map(adaptMovie),
-      page: (res.data?.data?.pageNo || 0) + 1,
-      total: res.data?.data?.totalElements || 0,
+      page: (pageData.page_no ?? pageData.pageNo ?? 0) + 1,
+      total: pageData.total_elements ?? pageData.totalElements ?? content.length,
     };
   },
   create: async (data: any) => {
     const payload = buildMoviePayload(data, "COMING_SOON");
-    console.log("CREATE MOVIE PAYLOAD", payload);
     const res = await axiosClient.post("/admin/movies", payload);
     return adaptMovie(res.data?.data);
   },
   update: async (id: string | number, data: any) => {
     const payload = buildMovieUpdatePayload(data);
-    console.log("UPDATE MOVIE PAYLOAD", payload);
     const res = await axiosClient.put(`/admin/movies/${id}`, payload);
     return adaptMovie(res.data?.data);
   },

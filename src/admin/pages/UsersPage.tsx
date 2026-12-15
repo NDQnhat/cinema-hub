@@ -47,48 +47,44 @@ export default function UsersPage() {
 
   const fetchUsers = async () => {
     try {
-      const data = await AdminApis.user.getAll();
-      const formattedUsers = await Promise.all(
-        data.map(async (user: User) => {
-          try {
-            const bookings = await AdminApis.bookings.getByUserId(user.id);
-            let totalPayments = 0;
-            let totalAmount = 0;
-            let lastPaymentDate: string | undefined;
+      // Batch-fetch in 3 parallel requests instead of 1 + N + M waterfall
+      const [usersData, bookingsData, paymentsData] = await Promise.all([
+        AdminApis.user.getAll(),
+        AdminApis.bookings.getAll().catch(() => []),
+        AdminApis.payments.getAll().catch(() => []),
+      ]);
 
-            for (const booking of bookings || []) {
-              try {
-                const payments = await AdminApis.payments.getByBookingId(booking.id);
-                const completedPayments = ((payments || []) as PaymentLike[]).filter((payment) => payment.status === 'SUCCESS');
-                totalPayments += completedPayments.length;
-                totalAmount += completedPayments.reduce((sum, payment) => sum + (payment.amount || 0), 0);
+      const bookingUserById = new Map<string, string>();
+      for (const booking of bookingsData || []) {
+        if (booking?.id != null && booking?.userId != null) {
+          bookingUserById.set(String(booking.id), String(booking.userId));
+        }
+      }
 
-                completedPayments.forEach((payment) => {
-                  const paymentDate = payment.paymentTime || payment.createdAt || payment.created_at;
-                  if (paymentDate && (!lastPaymentDate || new Date(paymentDate) > new Date(lastPaymentDate))) {
-                    lastPaymentDate = paymentDate;
-                  }
-                });
-              } catch {
-                console.warn(`Could not fetch payments for booking ${booking.id}`);
-              }
-            }
+      const paymentSummaryByUser = new Map<string, { totalPayments: number; totalAmount: number; lastPaymentDate?: string }>();
+      for (const payment of (paymentsData || []) as (PaymentLike & { bookingId?: string | number; user?: { id?: string | number } })[]) {
+        if (payment.status !== 'SUCCESS') continue;
+        const userId =
+          (payment.bookingId != null ? bookingUserById.get(String(payment.bookingId)) : undefined) ||
+          (payment.user?.id ? String(payment.user.id) : undefined);
+        if (!userId) continue;
 
-            return {
-              ...user,
-              key: user.id,
-              paymentInfo: { totalPayments, totalAmount, lastPaymentDate },
-            };
-          } catch {
-            console.warn(`Could not fetch payment info for user ${user.id}`);
-            return {
-              ...user,
-              key: user.id,
-              paymentInfo: { totalPayments: 0, totalAmount: 0 },
-            };
-          }
-        }),
-      );
+        const current = paymentSummaryByUser.get(userId) || { totalPayments: 0, totalAmount: 0 };
+        current.totalPayments += 1;
+        current.totalAmount += Number(payment.amount || 0);
+
+        const paymentDate = payment.paymentTime || payment.createdAt || payment.created_at;
+        if (paymentDate && (!current.lastPaymentDate || new Date(paymentDate) > new Date(current.lastPaymentDate))) {
+          current.lastPaymentDate = paymentDate;
+        }
+        paymentSummaryByUser.set(userId, current);
+      }
+
+      const formattedUsers = (usersData || []).map((user: User) => ({
+        ...user,
+        key: user.id,
+        paymentInfo: paymentSummaryByUser.get(String(user.id)) || { totalPayments: 0, totalAmount: 0 },
+      }));
 
       setUsers(formattedUsers);
     } catch {

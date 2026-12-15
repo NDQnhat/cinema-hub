@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+﻿import React, { useState, useEffect } from "react";
 import { Modal, Button, message } from "antd";
 import {
   EditOutlined,
@@ -12,6 +12,7 @@ import { StatCard } from "../../components/StatCard";
 import { NewsApis } from "../apis/cores/news.apis";
 import type { News } from "../../types/models";
 import type { PostCategory } from "../../types/enum_type/PostCategory";
+import { safeCssUrl } from "../../utils/safeCssUrl";
 
 const { confirm } = Modal;
 
@@ -326,9 +327,7 @@ const NewsPage: React.FC = () => {
                       <div
                         className="w-16 h-16 bg-cover bg-center rounded border border-[#2a2f3a]"
                         style={{
-                          backgroundImage: item.image
-                            ? `url(${item.image})`
-                            : "url(https://via.placeholder.com/80x80?text=No+Image)",
+                          backgroundImage: safeCssUrl(item.image, "https://via.placeholder.com/80x80?text=No+Image"),
                           backgroundColor: "#1c2029",
                         }}
                       />
@@ -430,7 +429,7 @@ const NewsPage: React.FC = () => {
               <div
                 className="w-full h-64 bg-cover bg-center rounded-lg border-2 border-[#30363d] shadow-lg"
                 style={{
-                  backgroundImage: `url(${modal.data.image})`,
+                  backgroundImage: safeCssUrl(modal.data.image),
                   backgroundColor: "#1c2029",
                 }}
               />
@@ -540,7 +539,7 @@ const NewsPage: React.FC = () => {
               <div
                 className="mt-3 w-full h-48 bg-cover bg-center rounded-lg border-2 border-[#2a2f3a] shadow-lg"
                 style={{
-                  backgroundImage: `url(${formData.image})`,
+                  backgroundImage: safeCssUrl(formData.image),
                   backgroundColor: "#1c2029",
                 }}
               />
@@ -616,7 +615,7 @@ const NewsPage: React.FC = () => {
               <div
                 className="mt-3 w-full h-48 bg-cover bg-center rounded-lg border-2 border-[#2a2f3a] shadow-lg"
                 style={{
-                  backgroundImage: `url(${formData.image})`,
+                  backgroundImage: safeCssUrl(formData.image),
                   backgroundColor: "#1c2029",
                 }}
               />

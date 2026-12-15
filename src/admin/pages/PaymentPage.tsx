@@ -80,7 +80,8 @@ const PaymentPage: React.FC = () => {
         try {
             setLoading(true);
             const data = await AdminApis.payments.getAll();
-            console.log("data", data);
+            setPayments(data || []);
+            setError(null);
             // let temp = data;
             // temp = data.sort((a, b) => {
             //     return b.status - a.status;
@@ -102,7 +103,7 @@ const PaymentPage: React.FC = () => {
         const matchSearch = p.transactionId.toLowerCase().includes(searchText.toLowerCase()) ||
                            p.bookingId.toLowerCase().includes(searchText.toLowerCase());
         const matchStatus = statusFilter === "ALL" || p.status === statusFilter;
-        const matchMethod = methodFilter === "ALL" || p.paymentMethod.includes(methodFilter);
+        const matchMethod = methodFilter === "ALL" || (p.paymentMethod || "").toUpperCase() === methodFilter.toUpperCase();
         return matchSearch && matchStatus && matchMethod;
     });
 
@@ -150,6 +151,7 @@ const PaymentPage: React.FC = () => {
                     onChange={(e) => setStatusFilter(e.target.value as PaymentStatus | "ALL")}
                     className="px-3 py-2 text-sm border border-[#2a2f3a] rounded bg-[#0f1115] text-white focus:border-[#e50914]">
                     <option value="ALL">Tất cả trạng thái</option>
+                    <option value="PENDING">Đang chờ</option>
                     <option value="SUCCESS">Thành công</option>
                     <option value="FAILED">Thất bại</option>
                     <option value="REFUNDED">Hoàn tiền</option>

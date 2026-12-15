@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
     LayoutDashboard, Film, Tag, MapPin, Monitor, Calendar,
@@ -11,22 +11,24 @@ import {
 import { ConfigProvider } from 'antd';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotify } from '../contexts/NotificationContext';
-import DashboardOverview from './pages/DashboardOverview';
-import MoviesPage from './pages/MoviesPage';
-import GenresPage from './pages/GenresPage';
-import GenreDetailPage from './pages/GenreDetailPage';
-import TheatersPage from './pages/TheatersPage';
-import DevelopingPage from './pages/DevelopingPage';
-import UsersPage from './pages/UsersPage';
-import PromotionPage from './pages/PromotionPage';
-import ScreensSeatsPage from './pages/ScreensSeatsPage';
-import SeatsPage from './pages/SeatsPage';
-import BookingPage from './pages/BookingPage';
-import PaymentPage from './pages/PaymentPage';
-import RevenuePage from './pages/RevenuePage';
-import ShowtimesPage from './pages/ShowtimesPage';
-import PricesPage from './pages/PricesPage';
-import { ActorsPage, DirectorsPage } from './pages/PeoplePage';
+
+const DashboardOverview = lazy(() => import('./pages/DashboardOverview'));
+const MoviesPage = lazy(() => import('./pages/MoviesPage'));
+const GenresPage = lazy(() => import('./pages/GenresPage'));
+const GenreDetailPage = lazy(() => import('./pages/GenreDetailPage'));
+const TheatersPage = lazy(() => import('./pages/TheatersPage'));
+const DevelopingPage = lazy(() => import('./pages/DevelopingPage'));
+const UsersPage = lazy(() => import('./pages/UsersPage'));
+const PromotionPage = lazy(() => import('./pages/PromotionPage'));
+const ScreensSeatsPage = lazy(() => import('./pages/ScreensSeatsPage'));
+const SeatsPage = lazy(() => import('./pages/SeatsPage'));
+const BookingPage = lazy(() => import('./pages/BookingPage'));
+const PaymentPage = lazy(() => import('./pages/PaymentPage'));
+const RevenuePage = lazy(() => import('./pages/RevenuePage'));
+const ShowtimesPage = lazy(() => import('./pages/ShowtimesPage'));
+const PricesPage = lazy(() => import('./pages/PricesPage'));
+const ActorsPage = lazy(() => import('./pages/PeoplePage').then((m) => ({ default: m.ActorsPage })));
+const DirectorsPage = lazy(() => import('./pages/PeoplePage').then((m) => ({ default: m.DirectorsPage })));
 
 // Types
 type MenuItem = {
@@ -48,7 +50,6 @@ const AdminDashboard = () => {
     const notify = useNotify();
 
     // Get current page from URL or default to dashboard
-    // Remove /admin/ prefix and get the page name
     const pathParts = location.pathname.split('/').filter(Boolean);
     const currentPage = pathParts[1] || 'dashboard';
 
@@ -123,7 +124,6 @@ const AdminDashboard = () => {
     ];
 
     const renderContent = () => {
-        // Check if viewing genre detail
         if (currentPage === 'genres' && pathParts.length > 2) {
             return <GenreDetailPage genreId={pathParts[2]} />;
         }
@@ -137,13 +137,13 @@ const AdminDashboard = () => {
             case 'theaters': return <TheatersPage />;
             case 'screens': return <ScreensSeatsPage />;
             case 'seats': return <SeatsPage />;
-            case 'users': return <UsersPage />
-            case 'promotions': return <PromotionPage />
-            case 'bookings': return <BookingPage />
-            case 'payments': return <PaymentPage />
-            case 'revenue': return <RevenuePage />
-            case 'showtimes': return <ShowtimesPage />
-            case 'prices': return <PricesPage />
+            case 'users': return <UsersPage />;
+            case 'promotions': return <PromotionPage />;
+            case 'bookings': return <BookingPage />;
+            case 'payments': return <PaymentPage />;
+            case 'revenue': return <RevenuePage />;
+            case 'showtimes': return <ShowtimesPage />;
+            case 'prices': return <PricesPage />;
 
             default:
                 return <DevelopingPage />;
@@ -223,9 +223,16 @@ const AdminDashboard = () => {
 
                 {/* Main Content */}
                 <main className="flex-1 flex flex-col h-screen overflow-hidden">
-                    {/* Page Content */}
                     <div key={location.pathname} className="flex-1 overflow-y-auto custom-scrollbar p-8">
-                        {renderContent()}
+                        <Suspense
+                            fallback={
+                                <div className="flex h-64 items-center justify-center">
+                                    <div className="h-8 w-8 animate-spin rounded-full border-2 border-red-500 border-t-transparent" />
+                                </div>
+                            }
+                        >
+                            {renderContent()}
+                        </Suspense>
                     </div>
                 </main>
             </div>

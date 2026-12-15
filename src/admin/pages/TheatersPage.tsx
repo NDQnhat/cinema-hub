@@ -3,6 +3,7 @@ import { Plus, Search, Edit, Trash2, MapPin } from 'lucide-react';
 import TheaterModal from '../../components/TheaterModal';
 import { SoftDeleteBlockedModal, SoftDeleteConfirmModal } from '../../components/SoftDeleteModals';
 import { AdminApis } from '../apis';
+import { adaptDeletePreview } from '../apis/cores/cinemas.apis';
 import type { CinemaResponseDTO } from '../../types/response_type/CinemaResponseDto';
 import type { SoftDeletePreviewDTO } from '../../types/response_type/SoftDeletePreviewDto';
 import { message } from 'antd';
@@ -13,6 +14,11 @@ interface Theater {
     address: string;
     screens: number;
     phone: string;
+    city: string;
+    parkingInfo: string;
+    latitude: number;
+    longitude: number;
+    isActive: boolean;
 }
 
 const TheatersPage = () => {
@@ -34,7 +40,12 @@ const TheatersPage = () => {
                 name: t.name,
                 address: t.address,
                 screens: t.roomCount || 0,
-                phone: t.phone
+                phone: t.phone,
+                city: t.city || 'Hanoi',
+                parkingInfo: t.parkingInfo || '',
+                latitude: t.latitude ?? 21.0278,
+                longitude: t.longitude ?? 105.8342,
+                isActive: t.isActive !== false,
             })));
         } catch (err) {
             console.error('Lỗi khi tải danh sách rạp:', err);
@@ -67,7 +78,7 @@ const TheatersPage = () => {
 
     const handleDeleteTheater = async (id: number) => {
         if (!Number.isFinite(id) || id <= 0) {
-            message.error('Khong tim thay id rap can xoa');
+            message.error('Không tìm thấy id rạp cần xóa');
             return;
         }
         try {
@@ -79,13 +90,13 @@ const TheatersPage = () => {
             setDeleteConfirmText('');
             setDeletePreview(preview);
         } catch (err: any) {
-            const preview = err?.response?.data?.data as SoftDeletePreviewDTO | undefined;
-            if (err?.response?.data?.code === 'SOFT_DELETE_BLOCKED' && preview) {
-                setBlockedPreview(preview);
+            const rawPreview = err?.response?.data?.data;
+            if (err?.response?.data?.code === 'SOFT_DELETE_BLOCKED' && rawPreview) {
+                setBlockedPreview(adaptDeletePreview(rawPreview));
                 return;
             }
-            console.error('Loi khi kiem tra xoa rap:', err);
-            message.error('Khong the kiem tra rang buoc xoa rap');
+            console.error('Lỗi khi kiểm tra xóa rạp:', err);
+            message.error('Không thể kiểm tra ràng buộc xóa rạp');
         }
     };
 
@@ -94,54 +105,55 @@ const TheatersPage = () => {
         setDeleteLoading(true);
         try {
             await AdminApis.theaters.delete(deletePreview.targetId);
-            message.success('Xoa mem rap thanh cong');
+            message.success('Xóa mềm rạp thành công');
             setDeletePreview(null);
             setDeleteConfirmText('');
             await fetchTheaters();
         } catch (err: any) {
-            const preview = err?.response?.data?.data as SoftDeletePreviewDTO | undefined;
-            if (err?.response?.data?.code === 'SOFT_DELETE_BLOCKED' && preview) {
+            const rawPreview = err?.response?.data?.data;
+            if (err?.response?.data?.code === 'SOFT_DELETE_BLOCKED' && rawPreview) {
                 setDeletePreview(null);
-                setBlockedPreview(preview);
+                setBlockedPreview(adaptDeletePreview(rawPreview));
                 return;
             }
-            console.error('Loi khi xoa rap:', err);
-            message.error('Khong the xoa rap nay');
+            console.error('Lỗi khi xóa rạp:', err);
+            message.error('Không thể xóa rạp này');
         } finally {
             setDeleteLoading(false);
         }
     };
+
     const handleModalConfirm = async () => {
         if (!modalValue.name.trim() || !modalValue.address.trim() || !modalValue.phone.trim()) return;
-        
+
+        const existing = editId !== null ? theaters.find((t) => t.id === editId) : undefined;
         const payload = {
             name: modalValue.name,
             address: modalValue.address,
-            city: 'Hanoi', // default city
+            city: existing?.city || 'Hanoi',
             phone: modalValue.phone,
-            parkingInfo: 'Basement parking',
-            latitude: 21.0278,
-            longitude: 105.8342,
-            isActive: true
+            parkingInfo: existing?.parkingInfo ?? 'Basement parking',
+            latitude: existing?.latitude ?? 21.0278,
+            longitude: existing?.longitude ?? 105.8342,
+            isActive: existing ? existing.isActive : true,
         };
 
         try {
             if (editId !== null) {
                 await AdminApis.theaters.update(editId, payload);
-                message.success('Cap nhat rap thanh cong');
+                message.success('Cập nhật rạp thành công');
             } else {
                 await AdminApis.theaters.create(payload);
-                message.success('Tao rap thanh cong');
+                message.success('Tạo rạp thành công');
             }
             await fetchTheaters();
+            setIsModalOpen(false);
+            setModalValue({ name: '', address: '', phone: '' });
+            setEditId(null);
         } catch (err) {
             console.error('Lỗi khi lưu rạp:', err);
-            message.error('Khong the luu rap');
+            message.error('Không thể lưu rạp');
         }
-
-        setIsModalOpen(false);
-        setModalValue({ name: '', address: '', phone: '' });
-        setEditId(null);
     };
 
     const handleModalClose = () => {
@@ -154,8 +166,8 @@ const TheatersPage = () => {
         setModalValue({ ...modalValue, [e.target.name]: e.target.value });
     };
 
-    const filteredTheaters = theaters.filter(t => 
-        t.name.toLowerCase().includes(search.toLowerCase()) || 
+    const filteredTheaters = theaters.filter(t =>
+        t.name.toLowerCase().includes(search.toLowerCase()) ||
         t.address.toLowerCase().includes(search.toLowerCase())
     );
 

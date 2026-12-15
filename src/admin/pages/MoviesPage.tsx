@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle, Clock, Edit, Eye, Plus, Search, Trash2, X } from 'lucide-react';
 import { message } from 'antd';
 import { AdminApis } from '../apis';
@@ -128,6 +128,8 @@ const MoviesPage = () => {
   const [genreOptions, setGenreOptions] = useState<SelectOption[]>([]);
   const [directorOptions, setDirectorOptions] = useState<SelectOption[]>([]);
   const [actorOptions, setActorOptions] = useState<SelectOption[]>([]);
+  const searchTimerRef = useRef<number | undefined>(undefined);
+  const searchReqIdRef = useRef(0);
 
   const mapMovie = useCallback((movie: Movie): MovieTableData => ({
     ...movie,
@@ -179,28 +181,53 @@ const MoviesPage = () => {
     }
   }, []);
 
-  const handleSearch = async (value: string) => {
+  const runSearch = useCallback(async (value: string) => {
+    const reqId = ++searchReqIdRef.current;
+    setIsSearching(true);
+    setLoading(true);
+    try {
+      const data = await AdminApis.movies.search(value.trim());
+      if (reqId !== searchReqIdRef.current) return;
+      setSearchResults(data.movies.map(mapMovie));
+    } catch {
+      if (reqId !== searchReqIdRef.current) return;
+      message.error('Lỗi khi tìm kiếm phim');
+      setSearchResults([]);
+    } finally {
+      if (reqId === searchReqIdRef.current) {
+        setLoading(false);
+      }
+    }
+  }, [mapMovie]);
+
+  const handleSearch = (value: string) => {
     setSearchQuery(value);
     setCurrentPage(1);
 
-    if (value.trim() === '') {
+    if (searchTimerRef.current !== undefined) {
+      window.clearTimeout(searchTimerRef.current);
+    }
+
+    if (value.trim() === '' && statusFilter === 'ALL') {
+      searchReqIdRef.current += 1;
       setIsSearching(false);
       setSearchResults([]);
       return;
     }
 
-    setIsSearching(true);
-    setLoading(true);
-    try {
-      const data = await AdminApis.movies.search(value);
-      setSearchResults(data.movies.map(mapMovie));
-    } catch {
-      message.error('Lỗi khi tìm kiếm phim');
-      setSearchResults([]);
-    } finally {
-      setLoading(false);
-    }
+    searchTimerRef.current = window.setTimeout(() => {
+      void runSearch(value);
+    }, 350);
   };
+
+  useEffect(() => {
+    if (statusFilter !== 'ALL') {
+      void runSearch(searchQuery);
+    } else if (searchQuery.trim() === '') {
+      setIsSearching(false);
+      setSearchResults([]);
+    }
+  }, [statusFilter, runSearch, searchQuery]);
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -208,7 +235,12 @@ const MoviesPage = () => {
       void fetchMovieOptions();
     }, 0);
 
-    return () => window.clearTimeout(timeoutId);
+    return () => {
+      window.clearTimeout(timeoutId);
+      if (searchTimerRef.current !== undefined) {
+        window.clearTimeout(searchTimerRef.current);
+      }
+    };
   }, [fetchMovies, fetchMovieOptions]);
 
   const openViewModal = async (movie: MovieTableData) => {
@@ -233,7 +265,7 @@ const MoviesPage = () => {
       const detail = await AdminApis.movies.getById(movie.id);
       editableMovie = mapMovie(detail || movie);
     } catch {
-      message.warning('KhÃ´ng thá»ƒ táº£i chi tiáº¿t phim, Ä‘ang dÃ¹ng dá»¯ liá»‡u hiá»‡n táº¡i');
+      message.warning('Không thể tải chi tiết phim, đang dùng dữ liệu hiện tại');
     }
 
     setSelectedMovie(editableMovie);
@@ -278,12 +310,7 @@ const MoviesPage = () => {
       || formData.genreIds.length === 0
       || formData.actorIds.length === 0
     ) {
-      message.warning('Vui long nhap day du thong tin phim hop le');
-      return;
-    }
-
-    if (!formData.title.trim() || !formData.releaseDate || !formData.endDate || formData.durationMinutes <= 0) {
-      message.warning('Vui lòng nhập tên phim, ngày phát hành và thời lượng hợp lệ');
+      message.warning('Vui lòng nhập đầy đủ thông tin phim hợp lệ');
       return;
     }
 
@@ -313,6 +340,9 @@ const MoviesPage = () => {
 
       closeModal();
       await fetchMovies(currentPage);
+      if (isSearching || statusFilter !== 'ALL') {
+        await runSearch(searchQuery);
+      }
     } catch (error: unknown) {
       message.error(getApiErrorMessage(error, 'Không thể lưu thông tin phim'));
     }
@@ -327,6 +357,9 @@ const MoviesPage = () => {
       setDeleteTarget(null);
       const nextPage = allMovies.length === 1 && currentPage > 1 ? currentPage - 1 : currentPage;
       await fetchMovies(nextPage);
+      if (isSearching || statusFilter !== 'ALL') {
+        await runSearch(searchQuery);
+      }
     } catch (error: unknown) {
       message.error(getApiErrorMessage(error, 'Không thể xóa phim'));
     }

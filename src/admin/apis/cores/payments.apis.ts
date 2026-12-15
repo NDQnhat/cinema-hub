@@ -31,6 +31,15 @@ const adaptPayment = (item: any) => {
     },
   };
 };
+const formatLocalDateTime = (value?: string | null): string => {
+  if (value && typeof value === "string") {
+    return value.replace(/Z$/, "").replace(/\.\d+$/, "");
+  }
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+};
+
 export const PaymentsApis = {
   getAll: async () => {
     const res = await axiosClient.get("/admin/payments");
@@ -58,21 +67,19 @@ export const PaymentsApis = {
       transaction_code: data.transactionId || ("TXN" + Date.now()),
       amount: data.amount,
       status: data.status === "COMPLETED" ? "SUCCESS" : (data.status || "SUCCESS"),
-      paid_at: data.paymentTime || new Date().toISOString(),
-      raw_response: "{}",
+      paid_at: formatLocalDateTime(data.paymentTime),
     };
     const res = await axiosClient.post("/admin/payments", payload);
     return adaptPayment(res.data?.data);
   },
   update: async (id: string | number, data: any) => {
-    const payload = {
+    const payload: Record<string, any> = {
       booking_id: typeof data.bookingId === "string" ? parseInt(data.bookingId, 10) : data.bookingId,
       provider: data.paymentMethod || "VNPAY",
-      transaction_code: data.transactionId || id,
+      transaction_code: data.transactionId || String(id),
       amount: data.amount,
       status: data.status === "COMPLETED" ? "SUCCESS" : (data.status || "SUCCESS"),
-      paid_at: data.paymentTime || new Date().toISOString(),
-      raw_response: "{}",
+      paid_at: formatLocalDateTime(data.paymentTime),
     };
     const res = await axiosClient.put(`/admin/payments/${id}`, payload);
     return adaptPayment(res.data?.data);

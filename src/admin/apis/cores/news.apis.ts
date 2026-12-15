@@ -8,6 +8,8 @@ type NewsPayload = Partial<News> & {
   thumbnailUrl?: string;
   description?: string;
   viewCount?: number;
+  authorId?: number;
+  isPublished?: boolean;
 };
 
 const getString = (value: unknown, fallback = "") => (
@@ -15,17 +17,18 @@ const getString = (value: unknown, fallback = "") => (
 );
 
 const adaptNews = (value: unknown): News | null => {
-  const item = value && typeof value === "object" ? value as RawNews : null;
+  const item = value && typeof value === "object" ? (value as RawNews) : null;
   if (!item) return null;
+  const image = getString(item.thumbnail_url ?? item.thumbnailUrl ?? item.image);
   return {
     ...item,
     id: String(item.id),
     title: getString(item.title),
     content: getString(item.content),
-    image: getString(item.thumbnailUrl || item.image),
+    image,
     category: getString(item.category, "NEWS") as PostCategory,
-    createdAt: getString(item.createdAt),
-    updatedAt: getString(item.updatedAt),
+    createdAt: getString(item.created_at ?? item.createdAt),
+    updatedAt: getString(item.updated_at ?? item.updatedAt),
   } as News;
 };
 
@@ -39,13 +42,13 @@ export const NewsApis = {
     const payload = {
       title: data.title,
       slug: data.slug || (data.title || "").toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-      thumbnailUrl: data.image || data.thumbnailUrl || "",
+      thumbnail_url: data.image || data.thumbnailUrl || "",
       summary: data.description || data.title || "",
       content: data.content || "",
       category: data.category || "NEWS",
-      authorId: 1,
-      viewCount: 0,
-      isPublished: true,
+      author_id: data.authorId || 1,
+      view_count: 0,
+      is_published: data.isPublished ?? true,
     };
     const res = await axiosClient.post("/admin/news", payload);
     return adaptNews(res.data?.data);
@@ -54,13 +57,13 @@ export const NewsApis = {
     const payload = {
       title: data.title,
       slug: data.slug || (data.title || "").toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-      thumbnailUrl: data.image || data.thumbnailUrl || "",
+      thumbnail_url: data.image || data.thumbnailUrl || "",
       summary: data.description || data.title || "",
       content: data.content || "",
       category: data.category || "NEWS",
-      authorId: 1,
-      viewCount: data.viewCount || 0,
-      isPublished: true,
+      author_id: data.authorId || 1,
+      view_count: data.viewCount || 0,
+      is_published: data.isPublished ?? true,
     };
     const res = await axiosClient.put(`/admin/news/${id}`, payload);
     return adaptNews(res.data?.data);

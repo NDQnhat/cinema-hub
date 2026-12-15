@@ -142,8 +142,10 @@ const formatChartLabel = (key: string, groupBy: 'day' | 'month') => {
 };
 
 const csvEscape = (value: string | number | undefined) => {
-  const text = String(value ?? '');
-  return `"${text.replace(/"/g, '""')}"`;
+  const raw = String(value ?? '');
+  // Neutralize CSV/Excel formula injection (OWASP)
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
 };
 
 const downloadCsv = (rows: RevenueTransaction[]) => {

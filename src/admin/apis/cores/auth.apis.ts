@@ -62,8 +62,9 @@ export const AuthApis = {
     return normalizeRefreshData(res.data?.data);
   },
 
-  logout: async (refreshToken: string) => {
-    const res = await axiosClient.post("/auth/logout", { refresh_token: refreshToken });
+  // Logout không cần truyền refreshToken — server đọc từ HttpOnly Cookie
+  logout: async () => {
+    const res = await axiosClient.post("/auth/logout", {});
     return res.data?.data;
   },
 };

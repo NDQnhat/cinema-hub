@@ -34,11 +34,19 @@ export const ActorsApis = {
     return adaptPerson(res.data?.data);
   },
   create: async (data: PersonPayload): Promise<PersonOption> => {
-    const res = await axiosClient.post("/admin/actors", data);
+    const res = await axiosClient.post("/admin/actors", {
+      full_name: data.fullName,
+      avatar_url: data.avatarUrl,
+      bio: data.bio,
+    });
     return adaptPerson(res.data?.data);
   },
   update: async (id: number | string, data: PersonPayload): Promise<PersonOption> => {
-    const res = await axiosClient.put(`/admin/actors/${id}`, data);
+    const res = await axiosClient.put(`/admin/actors/${id}`, {
+      full_name: data.fullName,
+      avatar_url: data.avatarUrl,
+      bio: data.bio,
+    });
     return adaptPerson(res.data?.data);
   },
   delete: async (id: number | string): Promise<void> => {

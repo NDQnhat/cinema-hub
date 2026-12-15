@@ -55,6 +55,7 @@ const SeatsPage = () => {
 
     // Seats state
     const [seats, setSeats] = useState<ScreenSeatResponseDTO[]>([]);
+    const [allScreensCache, setAllScreensCache] = useState<Screen[] | null>(null);
     const [loading, setLoading] = useState(false);
     const seatsRequestId = useRef(0);
 
@@ -112,31 +113,43 @@ const SeatsPage = () => {
 
     // Load screens when theater changes
     useEffect(() => {
-        if (selectedTheaterId === null) return;
+        if (selectedTheaterId === null) {
+            setScreens([]);
+            setSelectedScreenId(null);
+            setSeats([]);
+            return;
+        }
+        const applyScreens = (all: Screen[]) => {
+            const filtered = all.filter((s) => s.cinemaId === selectedTheaterId);
+            setScreens(filtered);
+            setSelectedScreenId((current) => {
+                if (filtered.some((screen) => screen.id === current)) return current;
+                return filtered.length > 0 ? filtered[0].id : null;
+            });
+            if (filtered.length === 0) setSeats([]);
+        };
+        if (allScreensCache !== null) {
+            applyScreens(allScreensCache);
+            return;
+        }
         const fetchScreens = async () => {
             try {
                 const data = await AdminApis.screens.getAll();
-                const filtered = data
-                    .filter((s: any) => Number(s.cinemaId) === selectedTheaterId)
-                    .map((s: any) => ({
-                        id: Number(s.id),
-                        cinemaId: Number(s.cinemaId),
-                        name: s.name,
-                        capacity: s.capacity || 0
-                    }));
-                setScreens(filtered);
-                setSelectedScreenId((current) => {
-                    if (filtered.some((screen) => screen.id === current)) return current;
-                    return filtered.length > 0 ? filtered[0].id : null;
-                });
-                if (filtered.length === 0) setSeats([]);
+                const normalized = data.map((s: any) => ({
+                    id: Number(s.id),
+                    cinemaId: Number(s.cinemaId),
+                    name: s.name,
+                    capacity: s.capacity || 0
+                }));
+                setAllScreensCache(normalized);
+                applyScreens(normalized);
             } catch (err) {
                 console.error(err);
                 message.error('Không thể tải phòng chiếu!');
             }
         };
         fetchScreens();
-    }, [selectedTheaterId]);
+    }, [selectedTheaterId, allScreensCache]);
 
     // Load seats when screen changes
     useEffect(() => {
@@ -268,11 +281,12 @@ const SeatsPage = () => {
         }
     };
 
-    // Helper to generate Row letters from count (e.g. 3 -> ['A', 'B', 'C'])
+    // Helper to generate Row letters from count (capped at 26 rows: A-Z)
     const generateRowLetters = (count: number): string[] => {
+        const safeCount = Math.min(Math.max(1, Math.floor(count)), 26);
         const letters: string[] = [];
-        for (let i = 0; i < count; i++) {
-            letters.push(String.fromCharCode(65 + i)); // 65 is 'A'
+        for (let i = 0; i < safeCount; i++) {
+            letters.push(String.fromCharCode(65 + i));
         }
         return letters;
     };
@@ -280,20 +294,24 @@ const SeatsPage = () => {
     // Auto-generate seat layout loop
     const handleBatchGenerate = async () => {
         if (!selectedScreenId) return;
-        
+
         const rows = generateRowLetters(batchForm.rowsCount);
-        const total = rows.length * batchForm.seatsPerRow;
-        
+        const seatsPerRow = Math.max(1, Math.floor(batchForm.seatsPerRow));
+        const total = rows.length * seatsPerRow;
+
         setIsBatchModalOpen(false);
         setBatchProgress({ current: 0, total, active: true });
 
         let createdCount = 0;
-        
+        let failedCount = 0;
+        let processedCount = 0;
+        let fatalError = false;
+
         for (const row of rows) {
-            for (let num = 1; num <= batchForm.seatsPerRow; num++) {
-                // Determine seatType based on row rules
+            if (fatalError) break;
+            for (let num = 1; num <= seatsPerRow; num++) {
                 let seatType: SeatType = 'STANDARD';
-                
+
                 if (row === batchForm.sweetboxRow) {
                     seatType = 'COUPLE';
                 } else if (row >= batchForm.vipStartRow && row <= batchForm.vipEndRow) {
@@ -309,18 +327,30 @@ const SeatsPage = () => {
                         isActive: true
                     });
                     createdCount++;
-                    setBatchProgress(prev => ({ ...prev, current: createdCount }));
-                } catch (err) {
-                    // Ignore errors (like duplicate seat) and continue
-                    console.warn(`Could not create seat ${row}${num}:`, err);
+                } catch (err: any) {
+                    failedCount++;
+                    const status = err?.response?.status;
+                    if (status === 401 || status === 403 || (status && status >= 500)) {
+                        fatalError = true;
+                        message.error('Khởi tạo hàng loạt bị dừng do lỗi xác thực hoặc máy chủ.');
+                        break;
+                    }
                 }
-                
-                // Add a micro sleep so we don't spam backend API instantly
-                await new Promise(r => setTimeout(r, 50));
+                processedCount++;
+                setBatchProgress(prev => ({ ...prev, current: processedCount }));
+                await new Promise(r => setTimeout(r, 30));
             }
         }
 
-        message.success(`Đã khởi tạo thành công ${createdCount} ghế cho phòng chiếu!`);
+        if (fatalError) {
+            // already reported
+        } else if (createdCount === 0 && failedCount > 0) {
+            message.error(`Không tạo được ghế nào (${failedCount} ghế bị lỗi hoặc đã tồn tại).`);
+        } else if (failedCount > 0) {
+            message.warning(`Đã tạo ${createdCount}/${total} ghế (${failedCount} ghế bỏ qua do trùng hoặc vượt sức chứa).`);
+        } else {
+            message.success(`Đã khởi tạo thành công ${createdCount} ghế cho phòng chiếu!`);
+        }
         setBatchProgress({ current: 0, total: 0, active: false });
         await fetchSeatsForScreen(selectedScreenId);
     };
@@ -338,7 +368,7 @@ const SeatsPage = () => {
                         <label className="block text-gray-400 text-xs uppercase font-semibold mb-2">Chọn rạp chiếu</label>
                         <select
                             value={selectedTheaterId ?? ''}
-                            onChange={(e) => setSelectedTheaterId(Number(e.target.value))}
+                            onChange={(e) => setSelectedTheaterId(e.target.value ? Number(e.target.value) : null)}
                             className="w-full bg-dark-200 border border-dark-100 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-red-500 cursor-pointer"
                         >
                             <option value="">-- Chọn rạp chiếu --</option>
@@ -353,7 +383,7 @@ const SeatsPage = () => {
                         <label className="block text-gray-400 text-xs uppercase font-semibold mb-2">Chọn phòng chiếu</label>
                         <select
                             value={selectedScreenId ?? ''}
-                            onChange={(e) => setSelectedScreenId(Number(e.target.value))}
+                            onChange={(e) => setSelectedScreenId(e.target.value ? Number(e.target.value) : null)}
                             className="w-full bg-dark-200 border border-dark-100 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-red-500 cursor-pointer"
                             disabled={screens.length === 0}
                         >

@@ -16,10 +16,24 @@ const toDateInput = (value: unknown): string => {
   return String(value).split("T")[0];
 };
 
+const formatLocalDateTime = (date: Date): string => {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+};
+
 const toDateTimePayload = (value: unknown, endOfDay = false): string => {
-  if (!value) return new Date().toISOString();
+  if (!value) return formatLocalDateTime(new Date());
+  const raw = String(value).trim();
+  if (raw.includes("T")) {
+    return raw.replace(/Z$/, "").replace(/\.\d+$/, "");
+  }
   const time = endOfDay ? "23:59:59" : "00:00:00";
-  return new Date(`${String(value)}T${time}`).toISOString();
+  return `${raw}T${time}`;
+};
+
+const normalizeDiscountType = (value: unknown): string => {
+  const upper = String(value || "PERCENT").toUpperCase();
+  return upper === "FIXED" ? "FIXED_AMOUNT" : upper;
 };
 
 const formatMoney = (value: number) => `${value.toLocaleString("vi-VN")}đ`;
@@ -67,7 +81,7 @@ const adaptPromotion = (item: any) => {
 const buildPayload = (data: any, usedCount = 0) => ({
   code: data.code,
   description: data.title || data.description || `Khuyến mãi ${data.code}`,
-  discount_type: data.discountType || "PERCENT",
+  discount_type: normalizeDiscountType(data.discountType),
   discount_value: toNumber(data.discountValue ?? data.discountPercent),
   min_order_value: toNumber(data.minOrderValue),
   max_discount:
@@ -75,10 +89,10 @@ const buildPayload = (data: any, usedCount = 0) => ({
   usage_limit:
     data.usageLimit === "" || data.usageLimit == null ? null : toNumber(data.usageLimit),
   used_count: usedCount,
-  start_time: data.date ? toDateTimePayload(data.date) : new Date().toISOString(),
+  start_time: data.date ? toDateTimePayload(data.date) : formatLocalDateTime(new Date()),
   end_time: data.endDate
     ? toDateTimePayload(data.endDate, true)
-    : new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
+    : formatLocalDateTime(new Date(Date.now() + 30 * 24 * 3600 * 1000)),
   is_active: data.isActive !== false,
 });
 
