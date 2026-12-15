@@ -18,4 +18,6 @@ public interface BookingConcessionRepository extends JpaRepository<BookingConces
     List<BookingConcession> findByBookingIdInWithConcession(@Param("bookingIds") Collection<Long> bookingIds);
 
     void deleteByBookingId(Long bookingId);
+
+    boolean existsByConcessionId(Long concessionId);
 }

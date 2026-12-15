@@ -10,7 +10,21 @@ public record ConcessionResponse(
         BigDecimal price,
         String imageUrl,
         ConcessionCategory category,
-        Boolean isActive
+        Boolean isActive,
+        Integer stock
 ) {
+    /**
+     * Backward-compatible 7-arg constructor.
+     */
+    public ConcessionResponse(
+            Long id,
+            String name,
+            String description,
+            BigDecimal price,
+            String imageUrl,
+            ConcessionCategory category,
+            Boolean isActive
+    ) {
+        this(id, name, description, price, imageUrl, category, isActive, 0);
+    }
 }
-

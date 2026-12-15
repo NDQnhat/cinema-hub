@@ -1,5 +1,7 @@
 package com.ptit.movie.service.impl;
 
+import com.ptit.movie.dto.request.ConcessionRequest;
+import com.ptit.movie.dto.request.ConcessionStockUpdateRequest;
 import com.ptit.movie.dto.response.ConcessionResponse;
 import com.ptit.movie.entity.Booking;
 import com.ptit.movie.entity.BookingConcession;
@@ -36,6 +38,118 @@ public class ComboServiceImpl implements ComboService {
                 .filter(c -> Boolean.TRUE.equals(c.getIsActive()))
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ConcessionResponse> getAllCombosAdmin() {
+        return concessionRepository.findAll().stream()
+                .sorted((a, b) -> Long.compare(a.getId(), b.getId()))
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional
+    public ConcessionResponse createCombo(ConcessionRequest request) {
+        if (request == null || request.name() == null || request.name().isBlank()) {
+            throw new BusinessException("Tên combo không được để trống");
+        }
+        if (request.price() == null || request.price().compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException("Giá combo không được âm");
+        }
+        if (request.category() == null) {
+            throw new BusinessException("Danh mục combo không được để trống");
+        }
+        int initialStock = request.stock() != null ? request.stock() : 0;
+        if (initialStock < 0) {
+            throw new BusinessException("Số lượng tồn kho không thể âm");
+        }
+
+        Concession concession = Concession.builder()
+                .name(request.name().trim())
+                .description(request.description() != null ? request.description().trim() : null)
+                .price(request.price())
+                .imageUrl(request.imageUrl() != null && !request.imageUrl().isBlank() ? request.imageUrl().trim() : null)
+                .category(request.category())
+                .isActive(request.isActive() != null ? request.isActive() : Boolean.TRUE)
+                .stock(initialStock)
+                .build();
+
+        return mapToResponse(concessionRepository.save(concession));
+    }
+
+    @Override
+    @Transactional
+    public ConcessionResponse updateCombo(Long id, ConcessionRequest request) {
+        Concession concession = concessionRepository.findByIdWithLock(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Combo not found: " + id));
+
+        if (request == null || request.name() == null || request.name().isBlank()) {
+            throw new BusinessException("Tên combo không được để trống");
+        }
+        if (request.price() == null || request.price().compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException("Giá combo không được âm");
+        }
+        if (request.category() == null) {
+            throw new BusinessException("Danh mục combo không được để trống");
+        }
+
+        concession.setName(request.name().trim());
+        concession.setDescription(request.description() != null ? request.description().trim() : null);
+        concession.setPrice(request.price());
+        concession.setImageUrl(request.imageUrl() != null && !request.imageUrl().isBlank() ? request.imageUrl().trim() : null);
+        concession.setCategory(request.category());
+        if (request.isActive() != null) {
+            concession.setIsActive(request.isActive());
+        }
+        if (request.stock() != null) {
+            if (request.stock() < 0) {
+                throw new BusinessException("Số lượng tồn kho không thể âm");
+            }
+            concession.setStock(request.stock());
+        }
+
+        return mapToResponse(concessionRepository.save(concession));
+    }
+
+    @Override
+    @Transactional
+    public ConcessionResponse updateComboStock(Long id, ConcessionStockUpdateRequest request) {
+        if (request == null || (request.stock() == null && request.delta() == null)) {
+            throw new BusinessException("Cần cung cấp số lượng tồn kho mới hoặc mức điều chỉnh");
+        }
+
+        Concession concession = concessionRepository.findByIdWithLock(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Combo not found: " + id));
+
+        int currentStock = concession.getStock() != null ? concession.getStock() : 0;
+        int nextStock = request.stock() != null
+                ? request.stock()
+                : currentStock + request.delta();
+
+        if (nextStock < 0) {
+            throw new BusinessException("Số lượng tồn kho không thể nhỏ hơn 0");
+        }
+
+        concession.setStock(nextStock);
+        return mapToResponse(concessionRepository.save(concession));
+    }
+
+    @Override
+    @Transactional
+    public boolean deleteCombo(Long id) {
+        Concession concession = concessionRepository.findByIdWithLock(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Combo not found: " + id));
+
+        if (bookingConcessionRepository.existsByConcessionId(id)) {
+            concession.setIsActive(Boolean.FALSE);
+            concessionRepository.save(concession);
+            return false;
+        }
+
+        concessionRepository.delete(concession);
+        return true;
     }
 
     @Override
@@ -129,7 +243,8 @@ public class ComboServiceImpl implements ComboService {
     private ConcessionResponse mapToResponse(Concession c) {
         return new ConcessionResponse(
                 c.getId(), c.getName(), c.getDescription(),
-                c.getPrice(), c.getImageUrl(), c.getCategory(), c.getIsActive()
+                c.getPrice(), c.getImageUrl(), c.getCategory(), c.getIsActive(),
+                c.getStock() != null ? c.getStock() : 0
         );
     }
 }
