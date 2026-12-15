@@ -3,6 +3,8 @@ package com.ptit.movie.controller.staff;
 import com.ptit.movie.dto.request.PaymentRequest;
 import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.PaymentResponse;
+import com.ptit.movie.entity.enums.PaymentStatus;
+import com.ptit.movie.exception.ForbiddenException;
 import com.ptit.movie.service.PaymentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -55,14 +57,10 @@ public class StaffPaymentController {
     public ResponseEntity<ApiResponse<PaymentResponse>> updatePayment(
             @PathVariable Long id,
             @RequestBody PaymentRequest request) {
+        if (request != null && request.status() == PaymentStatus.REFUNDED) {
+            throw new ForbiddenException("Chỉ ADMIN mới có quyền hoàn tiền");
+        }
         PaymentResponse response = paymentService.updatePayment(id, request);
         return ResponseEntity.ok(ApiResponse.success(response, "Updated successfully"));
-    }
-
-    @Operation(summary = "Hoàn tiền giao dịch thanh toán")
-    @PostMapping("/{id}/refund")
-    public ResponseEntity<ApiResponse<PaymentResponse>> refundPayment(@PathVariable Long id) {
-        PaymentResponse response = paymentService.refundPayment(id);
-        return ResponseEntity.ok(ApiResponse.success(response, "Refunded successfully"));
     }
 }

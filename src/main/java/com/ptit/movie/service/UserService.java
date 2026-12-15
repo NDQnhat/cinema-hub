@@ -13,5 +13,7 @@ public interface UserService {
     void deleteUser(Long id);
     UserResponse banUser(Long id);
     UserResponse unbanUser(Long id);
+    List<UserResponse> searchCustomers(String query);
+    UserResponse getOrCreateWalkInCustomer();
 }
 

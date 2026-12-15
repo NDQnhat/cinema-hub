@@ -417,6 +417,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     private UserResponse mapToUserResponse(User user) {
+        String primaryRoleSlug = resolvePrimaryRoleSlug(user);
         return new UserResponse(
                 user.getId(),
                 user.getEmail(),
@@ -430,8 +431,24 @@ public class AuthServiceImpl implements AuthService {
                 user.getEmailVerifiedAt(),
                 user.getLastLoginAt(),
                 user.getCreatedAt(),
-                user.getUpdatedAt()
+                user.getUpdatedAt(),
+                primaryRoleSlug
         );
+    }
+
+    private String resolvePrimaryRoleSlug(User user) {
+        if (user.getRoles() == null || user.getRoles().isEmpty()) {
+            return null;
+        }
+        return user.getRoles().stream()
+                .map(Role::getSlug)
+                .filter(s -> "ROLE_ADMIN".equalsIgnoreCase(s))
+                .findFirst()
+                .or(() -> user.getRoles().stream()
+                        .map(Role::getSlug)
+                        .filter(s -> "ROLE_STAFF".equalsIgnoreCase(s))
+                        .findFirst())
+                .orElseGet(() -> user.getRoles().iterator().next().getSlug());
     }
 
     private String normalizePhone(String phone) {

@@ -18,6 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -129,6 +131,50 @@ public class UserServiceImpl implements UserService {
         return mapToResponse(userRepository.save(user));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<UserResponse> searchCustomers(String query) {
+        String normalized = query != null ? query.trim().toLowerCase(Locale.ROOT) : "";
+        return userRepository.findAllWithRoles().stream()
+                .filter(u -> u.getRoles() == null || u.getRoles().stream()
+                        .noneMatch(r -> "ROLE_ADMIN".equalsIgnoreCase(r.getSlug()) || "ROLE_STAFF".equalsIgnoreCase(r.getSlug())))
+                .filter(u -> {
+                    if (normalized.isEmpty()) {
+                        return true;
+                    }
+                    String name = u.getFullName() != null ? u.getFullName().toLowerCase(Locale.ROOT) : "";
+                    String email = u.getEmail() != null ? u.getEmail().toLowerCase(Locale.ROOT) : "";
+                    String phone = u.getPhone() != null ? u.getPhone().toLowerCase(Locale.ROOT) : "";
+                    return name.contains(normalized) || email.contains(normalized) || phone.contains(normalized);
+                })
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public UserResponse getOrCreateWalkInCustomer() {
+        final String walkInEmail = "walkin@cinemahub.local";
+        return userRepository.findByEmailWithRoles(walkInEmail)
+                .map(this::mapToResponse)
+                .orElseGet(() -> {
+                    Role userRole = roleRepository.findBySlug("ROLE_USER")
+                            .orElseGet(() -> roleRepository.save(Role.builder()
+                                    .name("Customer")
+                                    .slug("ROLE_USER")
+                                    .build()));
+                    User walkIn = User.builder()
+                            .email(walkInEmail)
+                            .fullName("Khách vãng lai (Tại quầy)")
+                            .passwordHash(passwordEncoder.encode(UUID.randomUUID().toString()))
+                            .roles(Collections.singleton(userRole))
+                            .isActive(true)
+                            .authProvider("LOCAL")
+                            .build();
+                    return mapToResponse(userRepository.save(walkIn));
+                });
+    }
+
     private void applyRequest(User user, UserRequest request, boolean isCreate) {
         if (request.email() != null) {
             user.setEmail(request.email().trim().toLowerCase());
@@ -159,6 +205,17 @@ public class UserServiceImpl implements UserService {
     }
 
     private UserResponse mapToResponse(User user) {
+        String primaryRoleSlug = (user.getRoles() == null || user.getRoles().isEmpty())
+                ? null
+                : user.getRoles().stream()
+                        .map(Role::getSlug)
+                        .filter(s -> "ROLE_ADMIN".equalsIgnoreCase(s))
+                        .findFirst()
+                        .or(() -> user.getRoles().stream()
+                                .map(Role::getSlug)
+                                .filter(s -> "ROLE_STAFF".equalsIgnoreCase(s))
+                                .findFirst())
+                        .orElseGet(() -> user.getRoles().iterator().next().getSlug());
         return new UserResponse(
                 user.getId(),
                 user.getEmail(),
@@ -172,7 +229,8 @@ public class UserServiceImpl implements UserService {
                 user.getEmailVerifiedAt(),
                 user.getLastLoginAt(),
                 user.getCreatedAt(),
-                user.getUpdatedAt()
+                user.getUpdatedAt(),
+                primaryRoleSlug
         );
     }
 }
