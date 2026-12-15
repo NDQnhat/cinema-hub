@@ -37,7 +37,8 @@ public class ReviewController {
                 principal.getUser().getId(), request.movieId(), request.rating(), request.comment());
         ReviewResponse response = new ReviewResponse(
                 review.getId(), review.getUser().getId(), review.getMovie().getId(),
-                review.getRating(), review.getComment(), null, review.getCreatedAt());
+                review.getRating(), review.getComment(), review.getIsSpoiler(), review.getCreatedAt(),
+                review.getUser().getFullName(), review.getUser().getAvatarUrl());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(response, "Đánh giá thành công"));
     }

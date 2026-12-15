@@ -19,6 +19,10 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
 
     long countByRoomIdAndIsDeletedFalse(Long roomId);
 
+    boolean existsByRoomIdAndRowIgnoreCaseAndSeatNumberAndIsDeletedFalse(Long roomId, String row, Integer seatNumber);
+
+    boolean existsByRoomIdAndRowIgnoreCaseAndSeatNumberAndIsDeletedFalseAndIdNot(Long roomId, String row, Integer seatNumber, Long id);
+
     long countByRoomCinemaIdAndIsDeletedFalse(Long cinemaId);
 
     void deleteByRoomId(Long roomId);

@@ -8,6 +8,7 @@ import com.ptit.movie.dto.response.PayOsPaymentLinkResponse;
 import com.ptit.movie.exception.BusinessException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -34,7 +35,14 @@ public class PayOsClient {
     private static final String SUCCESS_CODE = "00";
 
     private final ObjectMapper objectMapper;
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate = createRestTemplate();
+
+    private static RestTemplate createRestTemplate() {
+        org.springframework.http.client.SimpleClientHttpRequestFactory factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(java.time.Duration.ofSeconds(5));
+        factory.setReadTimeout(java.time.Duration.ofSeconds(15));
+        return new RestTemplate(factory);
+    }
 
     @Value("${app.payos.api-url:https://api-merchant.payos.vn}")
     private String apiUrl;
@@ -123,7 +131,10 @@ public class PayOsClient {
         }
         String dataToSign = buildSignatureData(data);
         String expectedSignature = hmacSha256(checksumKey, dataToSign);
-        return signature.equalsIgnoreCase(expectedSignature);
+        return MessageDigest.isEqual(
+                signature.trim().toLowerCase().getBytes(StandardCharsets.UTF_8),
+                expectedSignature.toLowerCase().getBytes(StandardCharsets.UTF_8)
+        );
     }
 
     public Long extractOrderCode(Map<String, Object> data) {

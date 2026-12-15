@@ -100,7 +100,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
     public ShowtimeResponse createShowtime(ShowtimeCreateRequest request) {
         Movie movie = movieRepository.findById(request.movieId())
                 .orElseThrow(() -> new ResourceNotFoundException("Movie not found: " + request.movieId()));
-        Room room = roomRepository.findByIdAndIsDeletedFalse(request.roomId())
+        Room room = roomRepository.findWithLockByIdAndIsDeletedFalse(request.roomId())
                 .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + request.roomId()));
 
         if (resolveMovieStatus(movie) != MovieStatus.NOW_SHOWING) {
@@ -108,6 +108,9 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         }
 
         LocalDateTime startTime = request.startTime();
+        if (startTime == null || startTime.isBefore(LocalDateTime.now())) {
+            throw new BusinessException("Không thể tạo suất chiếu trong quá khứ");
+        }
         LocalDateTime endTime = calculateEndTime(startTime, movie);
         validateShowtimeWithinMovieDates(startTime, movie);
         validateBasePrice(request.basePrice());
@@ -133,16 +136,15 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         Showtime savedShowtime = showtimeRepository.save(showtime);
 
         List<Seat> seats = seatRepository.findByRoomIdAndIsDeletedFalse(room.getId());
-        for (Seat seat : seats) {
-            BigDecimal price = priceConfigService.calculateSeatPrice(savedShowtime, seat);
-            ShowtimeSeat showtimeSeat = ShowtimeSeat.builder()
-                    .showtime(savedShowtime)
-                    .seat(seat)
-                    .status(ShowtimeSeatStatus.AVAILABLE)
-                    .price(price)
-                    .build();
-            showtimeSeatRepository.save(showtimeSeat);
-        }
+        List<ShowtimeSeat> showtimeSeats = seats.stream()
+                .map(seat -> ShowtimeSeat.builder()
+                        .showtime(savedShowtime)
+                        .seat(seat)
+                        .status(ShowtimeSeatStatus.AVAILABLE)
+                        .price(priceConfigService.calculateSeatPrice(savedShowtime, seat))
+                        .build())
+                .toList();
+        showtimeSeatRepository.saveAll(showtimeSeats);
 
         return mapToResponse(savedShowtime);
     }
@@ -150,13 +152,13 @@ public class ShowtimeServiceImpl implements ShowtimeService {
     @Override
     @Transactional(readOnly = true)
     public List<ShowtimeResponse> getAllShowtimes() {
-        return showtimeRepository.findAll().stream().map(this::mapToResponse).toList();
+        return showtimeRepository.findAllWithDetails().stream().map(this::mapToResponse).toList();
     }
 
     @Override
     @Transactional(readOnly = true)
     public ShowtimeResponse getShowtimeById(Long id) {
-        Showtime showtime = showtimeRepository.findById(id)
+        Showtime showtime = showtimeRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Showtime not found: " + id));
         return mapToResponse(showtime);
     }
@@ -167,6 +169,20 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         Showtime showtime = showtimeRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Showtime not found: " + id));
 
+        boolean hasBookings = bookingRepository.existsByShowtimeId(id);
+        Long targetRoomId = request.roomId() != null ? request.roomId() : showtime.getRoom().getId();
+        Room targetRoom = roomRepository.findWithLockByIdAndIsDeletedFalse(targetRoomId)
+                .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + targetRoomId));
+
+        if (hasBookings) {
+            if (request.roomId() != null && !request.roomId().equals(showtime.getRoom().getId())) {
+                throw new BusinessException("Cannot change room for a showtime that already has bookings");
+            }
+            if (request.movieId() != null && !request.movieId().equals(showtime.getMovie().getId())) {
+                throw new BusinessException("Cannot change movie for a showtime that already has bookings");
+            }
+        }
+
         if (request.movieId() != null) {
             Movie movie = movieRepository.findById(request.movieId())
                     .orElseThrow(() -> new ResourceNotFoundException("Movie not found: " + request.movieId()));
@@ -174,9 +190,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         }
 
         if (request.roomId() != null) {
-            Room room = roomRepository.findByIdAndIsDeletedFalse(request.roomId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + request.roomId()));
-            showtime.setRoom(room);
+            showtime.setRoom(targetRoom);
         }
 
         LocalDateTime startTime = request.startTime() != null ? request.startTime() : showtime.getStartTime();
@@ -253,7 +267,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
     private void refreshAvailableSeatPrices(Showtime showtime) {
         List<ShowtimeSeat> seats = showtimeSeatRepository.findByShowtimeId(showtime.getId());
         for (ShowtimeSeat seat : seats) {
-            if (seat.getStatus() == ShowtimeSeatStatus.AVAILABLE || seat.getStatus() == ShowtimeSeatStatus.HELD) {
+            if (seat.getStatus() == ShowtimeSeatStatus.AVAILABLE) {
                 seat.setPrice(priceConfigService.calculateSeatPrice(showtime, seat.getSeat()));
             }
         }
@@ -288,9 +302,10 @@ public class ShowtimeServiceImpl implements ShowtimeService {
 
     private ShowtimeResponse mapToResponse(Showtime showtime) {
         Room room = showtime.getRoom();
+        Movie movie = showtime.getMovie();
         return new ShowtimeResponse(
                 showtime.getId(),
-                showtime.getMovie() != null ? showtime.getMovie().getId() : null,
+                movie != null ? movie.getId() : null,
                 room != null ? room.getId() : null,
                 room != null ? room.getId() : null,
                 room != null ? room.getName() : null,
@@ -301,7 +316,8 @@ public class ShowtimeServiceImpl implements ShowtimeService {
                 showtime.getEndTime(),
                 showtime.getBasePrice(),
                 resolveShowtimeStatus(showtime),
-                showtime.getCreatedAt()
+                showtime.getCreatedAt(),
+                movie != null ? movie.getTitle() : null
         );
     }
 }

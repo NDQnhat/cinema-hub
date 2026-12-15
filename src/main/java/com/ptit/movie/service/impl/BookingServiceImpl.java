@@ -1,8 +1,10 @@
 package com.ptit.movie.service.impl;
 
+import com.ptit.movie.dto.response.BookingComboItemResponse;
 import com.ptit.movie.dto.response.BookingResponse;
 import com.ptit.movie.dto.response.TicketResponse;
 import com.ptit.movie.entity.Booking;
+import com.ptit.movie.entity.BookingConcession;
 import com.ptit.movie.entity.BookingDetail;
 import com.ptit.movie.entity.Payment;
 import com.ptit.movie.entity.Showtime;
@@ -12,38 +14,58 @@ import com.ptit.movie.entity.User;
 import com.ptit.movie.entity.enums.BookingStatus;
 import com.ptit.movie.entity.enums.PaymentStatus;
 import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
+import com.ptit.movie.entity.enums.ShowtimeStatus;
 import com.ptit.movie.entity.enums.TicketStatus;
 import com.ptit.movie.exception.BusinessException;
+import com.ptit.movie.exception.ForbiddenException;
 import com.ptit.movie.exception.ResourceNotFoundException;
-import com.ptit.movie.repository.BookingRepository;
+import com.ptit.movie.repository.BookingConcessionRepository;
 import com.ptit.movie.repository.BookingDetailRepository;
+import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.PaymentRepository;
 import com.ptit.movie.repository.ShowtimeRepository;
 import com.ptit.movie.repository.ShowtimeSeatRepository;
 import com.ptit.movie.repository.TicketRepository;
 import com.ptit.movie.repository.UserRepository;
 import com.ptit.movie.service.BookingService;
+import com.ptit.movie.service.ComboService;
 import com.ptit.movie.service.EmailService;
 import com.ptit.movie.service.PaymentService;
 import com.ptit.movie.service.PriceConfigService;
+import com.ptit.movie.service.PromotionService;
+import com.ptit.movie.service.SeatEventPublisher;
 import com.ptit.movie.service.SeatService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.UUID;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class BookingServiceImpl implements BookingService {
+
+    private static final int MAX_SEATS_PER_BOOKING = 20;
+    private static final List<BookingStatus> ACTIVE_SEAT_OWNER_STATUSES = List.of(
+            BookingStatus.PENDING,
+            BookingStatus.CONFIRMED,
+            BookingStatus.PAID,
+            BookingStatus.CHECKED_IN
+    );
 
     private final BookingRepository bookingRepository;
     private final BookingDetailRepository bookingDetailRepository;
@@ -56,13 +78,22 @@ public class BookingServiceImpl implements BookingService {
     private final PriceConfigService priceConfigService;
     private final EmailService emailService;
     private final PaymentService paymentService;
+    private final SeatEventPublisher seatEventPublisher;
+    private final PromotionService promotionService;
+    private final ComboService comboService;
+
+    @Autowired(required = false)
+    private BookingConcessionRepository bookingConcessionRepository;
 
     // Tạo đơn đặt vé — hold ghế, snapshot giá, đặt thời hạn thanh toán 10 phút
     @Override
     @Transactional
-    public Object createBooking(Long userId, Long showtimeId, List<Long> seatIds) {
+    public BookingResponse createBooking(Long userId, Long showtimeId, List<Long> seatIds) {
         if (seatIds == null || seatIds.isEmpty()) {
             throw new BusinessException("seatIds must not be empty");
+        }
+        if (seatIds.size() > MAX_SEATS_PER_BOOKING) {
+            throw new BusinessException("Cannot book more than " + MAX_SEATS_PER_BOOKING + " seats per booking");
         }
         if (seatIds.stream().anyMatch(id -> id == null || id <= 0)) {
             throw new BusinessException("Invalid seat id");
@@ -76,7 +107,13 @@ public class BookingServiceImpl implements BookingService {
         Showtime showtime = showtimeRepository.findById(showtimeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Showtime not found: " + showtimeId));
 
-        // hold seats
+        if (showtime.getStatus() != ShowtimeStatus.SCHEDULED) {
+            throw new BusinessException("Cannot book seats for this showtime status: " + showtime.getStatus());
+        }
+        if (showtime.getStartTime() == null || showtime.getStartTime().isBefore(LocalDateTime.now())) {
+            throw new BusinessException("Cannot book seats for a past or ongoing showtime");
+        }
+
         seatService.holdSeats(showtimeId, seatIds, userId);
 
         List<ShowtimeSeat> showtimeSeats = showtimeSeatRepository.findWithLockByShowtimeIdAndSeatIdIn(showtimeId, seatIds);
@@ -98,8 +135,9 @@ public class BookingServiceImpl implements BookingService {
             totalAmount = totalAmount.add(ticketPrice);
         }
 
+        LocalDateTime now = LocalDateTime.now();
         Booking booking = Booking.builder()
-                .bookingCode(UUID.randomUUID().toString().substring(0, 8).toUpperCase())
+                .bookingCode(UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase())
                 .user(user)
                 .showtime(showtime)
                 .subtotalTicket(totalAmount)
@@ -107,8 +145,8 @@ public class BookingServiceImpl implements BookingService {
                 .discountAmount(BigDecimal.ZERO)
                 .finalAmount(totalAmount)
                 .status(BookingStatus.PENDING)
-                .expiresAt(LocalDateTime.now().plusMinutes(10))
-                .createdAt(LocalDateTime.now())
+                .expiresAt(now.plusMinutes(10))
+                .createdAt(now)
                 .build();
 
         booking = bookingRepository.save(booking);
@@ -119,7 +157,7 @@ public class BookingServiceImpl implements BookingService {
                     .booking(booking)
                     .showtimeSeat(ss)
                     .ticketPrice(ss.getPrice())
-                    .createdAt(LocalDateTime.now())
+                    .createdAt(now)
                     .build();
             bookingDetailRepository.save(item);
         }
@@ -127,17 +165,18 @@ public class BookingServiceImpl implements BookingService {
 
         emailService.sendBookingCreatedEmail(booking);
 
-        return booking;
+        return mapToResponse(booking);
     }
 
-    // Xác nhận đơn đặt vé — chuyển trạng thái PENDING sang CONFIRMED
     @Override
     @Transactional
     public void confirmBooking(Long bookingId) {
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
+        Booking booking = findBookingForUpdate(bookingId);
         if (booking.getStatus() != BookingStatus.PENDING) {
             throw new BusinessException("Booking cannot be confirmed");
+        }
+        if (booking.getExpiresAt() != null && !booking.getExpiresAt().isAfter(LocalDateTime.now())) {
+            throw new BusinessException("Booking has expired");
         }
         booking.setStatus(BookingStatus.CONFIRMED);
         bookingRepository.save(booking);
@@ -146,26 +185,26 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional
     public void confirmBooking(Long bookingId, Long userId) {
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
-        if (!booking.getUser().getId().equals(userId)) {
-            throw new BusinessException("You do not own this booking");
+        Booking booking = findBookingForUpdate(bookingId);
+        if (booking.getUser() == null || !booking.getUser().getId().equals(userId)) {
+            throw new ForbiddenException("You do not own this booking");
         }
         if (booking.getStatus() != BookingStatus.PENDING) {
             throw new BusinessException("Booking cannot be confirmed");
+        }
+        if (booking.getExpiresAt() != null && !booking.getExpiresAt().isAfter(LocalDateTime.now())) {
+            throw new BusinessException("Booking has expired");
         }
         booking.setStatus(BookingStatus.CONFIRMED);
         bookingRepository.save(booking);
     }
 
-    // Hủy đơn đặt vé — kiểm tra quyền sở hữu, giải phóng ghế về trạng thái trống
     @Override
     @Transactional
     public void cancelBooking(Long bookingId, Long userId) {
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
-        if (!booking.getUser().getId().equals(userId)) {
-            throw new BusinessException("You do not own this booking");
+        Booking booking = findBookingForUpdate(bookingId);
+        if (booking.getUser() == null || !booking.getUser().getId().equals(userId)) {
+            throw new ForbiddenException("You do not own this booking");
         }
         if (booking.getStatus() == BookingStatus.PAID) {
             cancelPaidBooking(bookingId, userId);
@@ -180,37 +219,38 @@ public class BookingServiceImpl implements BookingService {
         bookingRepository.save(booking);
 
         cancelTicketsForBooking(bookingId);
+        failPendingPaymentsForBooking(bookingId);
         releaseSeatsForBooking(bookingId);
+        promotionService.rollbackPromotion(bookingId);
+        restoreCombosSafely(bookingId);
     }
 
     @Override
     @Transactional
     public void expireBooking(Long bookingId, Long userId) {
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
-        if (!booking.getUser().getId().equals(userId)) {
-            throw new BusinessException("You do not own this booking");
+        Booking booking = findBookingForUpdate(bookingId);
+        if (booking.getUser() == null || !booking.getUser().getId().equals(userId)) {
+            throw new ForbiddenException("You do not own this booking");
         }
         if (booking.getStatus() == BookingStatus.EXPIRED || booking.getStatus() == BookingStatus.CANCELLED) {
             return;
         }
-        if (booking.getStatus() == BookingStatus.PAID) {
+        if (booking.getStatus() == BookingStatus.PAID || booking.getStatus() == BookingStatus.CHECKED_IN) {
             throw new BusinessException("Paid booking cannot be expired");
         }
         if (booking.getExpiresAt() == null || booking.getExpiresAt().isAfter(LocalDateTime.now())) {
             throw new BusinessException("Booking has not expired yet");
         }
-        expirePendingBooking(booking);
+        expireUnpaidBooking(booking);
         bookingRepository.save(booking);
     }
 
     @Override
     @Transactional
     public void cancelPaidBooking(Long bookingId, Long userId) {
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
-        if (!booking.getUser().getId().equals(userId)) {
-            throw new BusinessException("You do not own this booking");
+        Booking booking = findBookingForUpdate(bookingId);
+        if (booking.getUser() == null || !booking.getUser().getId().equals(userId)) {
+            throw new ForbiddenException("You do not own this booking");
         }
         if (booking.getStatus() != BookingStatus.PAID) {
             throw new BusinessException("Only paid bookings can be refunded");
@@ -224,17 +264,27 @@ public class BookingServiceImpl implements BookingService {
         sendRefundEmail(booking);
     }
 
-    // [BACKGROUND JOB] Quét và hủy các đơn PENDING đã quá hạn 10 phút, giải phóng ghế
+    // [BACKGROUND JOB] Quét mỗi 60s các đơn PENDING/CONFIRMED đã quá hạn expiresAt, giải phóng ghế an toàn
     @Override
     @Transactional
-    @Scheduled(fixedRate = 10 * 60 * 1000)
+    @Scheduled(fixedRate = 60 * 1000)
+    @SchedulerLock(name = "cancelExpiredBookings", lockAtMostFor = "50s", lockAtLeastFor = "10s")
     public void cancelExpiredBookings() {
-        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(10);
-        List<Booking> expiredBookings = bookingRepository.findByStatusAndCreatedAtBefore(BookingStatus.PENDING, cutoff);
-        for (Booking booking : expiredBookings) {
-            expirePendingBooking(booking);
+        LocalDateTime now = LocalDateTime.now();
+        List<Booking> expiredCandidates = bookingRepository.findByStatusInAndExpiresAtBefore(
+                List.of(BookingStatus.PENDING, BookingStatus.CONFIRMED), now);
+        for (Booking candidate : expiredCandidates) {
+            Booking locked = bookingRepository.findByIdWithLock(candidate.getId()).orElse(null);
+            if (locked == null) {
+                continue;
+            }
+            if ((locked.getStatus() == BookingStatus.PENDING || locked.getStatus() == BookingStatus.CONFIRMED)
+                    && locked.getExpiresAt() != null
+                    && !locked.getExpiresAt().isAfter(now)) {
+                expireUnpaidBooking(locked);
+                bookingRepository.save(locked);
+            }
         }
-        bookingRepository.saveAll(expiredBookings);
     }
 
     @Override
@@ -243,8 +293,7 @@ public class BookingServiceImpl implements BookingService {
         if (status == null) {
             throw new BusinessException("Status is required");
         }
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
+        Booking booking = findBookingForUpdate(bookingId);
 
         if (booking.getStatus() == status) {
             return;
@@ -264,14 +313,21 @@ public class BookingServiceImpl implements BookingService {
             return;
         }
 
-        if ((status == BookingStatus.CANCELLED || status == BookingStatus.EXPIRED) && booking.getStatus() == BookingStatus.PAID) {
+        if ((status == BookingStatus.CANCELLED || status == BookingStatus.EXPIRED)
+                && (booking.getStatus() == BookingStatus.PAID || booking.getStatus() == BookingStatus.CHECKED_IN)) {
             throw new BusinessException("Paid bookings must be refunded instead of cancelled or expired");
         }
 
         if (status == BookingStatus.CANCELLED || status == BookingStatus.EXPIRED) {
             assertNoUsedOrCheckedInTickets(bookingId);
-            releaseSeatsForBooking(bookingId);
+            booking.setStatus(status);
+            bookingRepository.save(booking);
             cancelTicketsForBooking(bookingId);
+            failPendingPaymentsForBooking(bookingId);
+            releaseSeatsForBooking(bookingId);
+            promotionService.rollbackPromotion(bookingId);
+            restoreCombosSafely(bookingId);
+            return;
         }
 
         booking.setStatus(status);
@@ -281,10 +337,19 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional
     public void deleteBookingByAdmin(Long bookingId) {
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
+        Booking booking = findBookingForUpdate(bookingId);
+        if (booking.getStatus() == BookingStatus.PAID
+                || booking.getStatus() == BookingStatus.CHECKED_IN
+                || booking.getStatus() == BookingStatus.COMPLETED
+                || booking.getStatus() == BookingStatus.REFUNDED) {
+            throw new BusinessException("Cannot hard-delete a paid, checked-in, completed, or refunded booking");
+        }
 
+        booking.setStatus(BookingStatus.CANCELLED);
+        bookingRepository.save(booking);
         releaseSeatsForBooking(bookingId);
+        promotionService.rollbackPromotion(bookingId);
+        restoreCombosSafely(bookingId);
         List<BookingDetail> items = bookingDetailRepository.findByBookingId(bookingId);
         bookingDetailRepository.deleteAll(items);
         bookingRepository.delete(booking);
@@ -293,13 +358,14 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional(readOnly = true)
     public List<BookingResponse> getAllBookings() {
-        return bookingRepository.findAll().stream().map(this::mapToResponse).toList();
+        List<Booking> bookings = bookingRepository.findAllWithDetails();
+        return mapBookingsBatch(bookings);
     }
 
     @Override
     @Transactional(readOnly = true)
     public BookingResponse getBookingById(Long bookingId) {
-        Booking booking = bookingRepository.findById(bookingId)
+        Booking booking = bookingRepository.findByIdWithDetails(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
         return mapToResponse(booking);
     }
@@ -307,41 +373,88 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional(readOnly = true)
     public List<BookingResponse> getBookingsByUserId(Long userId) {
-        return bookingRepository.findByUserIdOrderByCreatedAtDesc(userId)
-                .stream().map(this::mapToResponse).toList();
+        List<Booking> bookings = bookingRepository.findByUserIdWithDetails(userId);
+        return mapBookingsBatch(bookings);
+    }
+
+    private Booking findBookingForUpdate(Long bookingId) {
+        return bookingRepository.findByIdWithLock(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
     }
 
     private void releaseSeatsForBooking(Long bookingId) {
         List<BookingDetail> items = bookingDetailRepository.findByBookingId(bookingId);
-        List<ShowtimeSeat> seats = items.stream().map(BookingDetail::getShowtimeSeat).collect(Collectors.toList());
+        List<Long> showtimeSeatIds = items.stream()
+                .map(BookingDetail::getShowtimeSeat)
+                .filter(s -> s != null && s.getId() != null)
+                .map(ShowtimeSeat::getId)
+                .distinct()
+                .toList();
+        if (showtimeSeatIds.isEmpty()) {
+            return;
+        }
+
+        List<ShowtimeSeat> seats = showtimeSeatRepository.findWithLockByIdInOrderByIdAsc(showtimeSeatIds);
         if (seats.isEmpty()) {
             return;
         }
 
-        for (ShowtimeSeat seat : seats) {
+        List<ShowtimeSeat> seatsToRelease = seats.stream()
+                .filter(seat -> !bookingDetailRepository.existsActiveBookingForSeatExcludingBooking(
+                        seat.getId(), bookingId, ACTIVE_SEAT_OWNER_STATUSES))
+                .toList();
+        if (seatsToRelease.isEmpty()) {
+            return;
+        }
+
+        for (ShowtimeSeat seat : seatsToRelease) {
             seat.setStatus(ShowtimeSeatStatus.AVAILABLE);
             seat.setBookedAt(null);
             seat.setHeldBy(null);
             seat.setHeldUntil(null);
         }
-        showtimeSeatRepository.saveAll(seats);
+        showtimeSeatRepository.saveAll(seatsToRelease);
+
+        if (seatEventPublisher != null) {
+            seatsToRelease.forEach(seat -> {
+                if (seat.getShowtime() != null) {
+                    Long seatEntityId = seat.getSeat() != null ? seat.getSeat().getId() : seat.getId();
+                    seatEventPublisher.publish(seat.getShowtime().getId(), seatEntityId, ShowtimeSeatStatus.AVAILABLE);
+                }
+            });
+        }
     }
 
-    private void expirePendingBooking(Booking booking) {
-        if (booking.getStatus() != BookingStatus.PENDING) {
+    private void expireUnpaidBooking(Booking booking) {
+        if (booking.getStatus() != BookingStatus.PENDING && booking.getStatus() != BookingStatus.CONFIRMED) {
             return;
         }
         assertNoUsedOrCheckedInTickets(booking.getId());
         booking.setStatus(BookingStatus.EXPIRED);
-        releaseSeatsForBooking(booking.getId());
+        bookingRepository.save(booking);
         cancelTicketsForBooking(booking.getId());
         failPendingPaymentsForBooking(booking.getId());
+        releaseSeatsForBooking(booking.getId());
+        promotionService.rollbackPromotion(booking.getId());
+        restoreCombosSafely(booking.getId());
+    }
+
+    private void restoreCombosSafely(Long bookingId) {
+        if (comboService != null) {
+            comboService.restoreConcessionStockForBooking(bookingId);
+        }
     }
 
     private void failPendingPaymentsForBooking(Long bookingId) {
+        if (paymentRepository == null) {
+            return;
+        }
         List<Payment> pendingPayments = paymentRepository.findByBookingId(bookingId).stream()
                 .filter(payment -> payment.getStatus() == PaymentStatus.PENDING)
                 .toList();
+        if (pendingPayments.isEmpty()) {
+            return;
+        }
         for (Payment payment : pendingPayments) {
             payment.setStatus(PaymentStatus.FAILED);
             payment.setUpdatedAt(LocalDateTime.now());
@@ -360,6 +473,9 @@ public class BookingServiceImpl implements BookingService {
     private void cancelTicketsForBooking(Long bookingId) {
         assertNoUsedOrCheckedInTickets(bookingId);
         List<Ticket> tickets = ticketRepository.findByBookingDetailBookingId(bookingId);
+        if (tickets.isEmpty()) {
+            return;
+        }
         for (Ticket ticket : tickets) {
             if (ticket.getStatus() != TicketStatus.USED) {
                 ticket.setStatus(TicketStatus.CANCELLED);
@@ -373,34 +489,88 @@ public class BookingServiceImpl implements BookingService {
         if (user == null || user.getEmail() == null || user.getEmail().isBlank()) {
             return;
         }
-        try {
-            emailService.sendEmail(
-                    user.getEmail(),
-                    "Đã hủy vé và hoàn tiền - " + booking.getBookingCode(),
-                    "Đơn đặt vé " + booking.getBookingCode() + " đã được hủy và ghi nhận hoàn tiền."
-            );
-        } catch (Exception ex) {
-            log.warn("Cannot send refund email for booking {}", booking.getBookingCode(), ex);
+        String toEmail = user.getEmail();
+        String bookingCode = booking.getBookingCode();
+        Runnable task = () -> {
+            try {
+                emailService.sendEmail(
+                        toEmail,
+                        "Đã hủy vé và hoàn tiền - " + bookingCode,
+                        "Đơn đặt vé " + bookingCode + " đã được hủy và ghi nhận hoàn tiền."
+                );
+            } catch (Exception ex) {
+                log.warn("Cannot send refund email for booking {}", bookingCode, ex);
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    task.run();
+                }
+            });
+        } else {
+            task.run();
         }
     }
 
+    private List<BookingResponse> mapBookingsBatch(List<Booking> bookings) {
+        if (bookings.isEmpty()) {
+            return List.of();
+        }
+        List<Long> bookingIds = bookings.stream().map(Booking::getId).toList();
+        Map<Long, List<BookingDetail>> detailsByBooking = bookingDetailRepository
+                .findByBookingIdInWithSeatDetails(bookingIds)
+                .stream()
+                .collect(Collectors.groupingBy(d -> d.getBooking().getId()));
+        Map<Long, List<Ticket>> ticketsByBooking = ticketRepository
+                .findByBookingDetailBookingIdIn(bookingIds)
+                .stream()
+                .collect(Collectors.groupingBy(t -> t.getBookingDetail().getBooking().getId()));
+        Map<Long, List<BookingConcession>> concessionsByBooking = bookingConcessionRepository != null
+                ? bookingConcessionRepository.findByBookingIdInWithConcession(bookingIds)
+                        .stream()
+                        .collect(Collectors.groupingBy(bc -> bc.getBooking().getId()))
+                : Collections.emptyMap();
+
+        return bookings.stream()
+                .map(b -> mapToResponse(
+                        b,
+                        detailsByBooking.getOrDefault(b.getId(), Collections.emptyList()),
+                        ticketsByBooking.getOrDefault(b.getId(), Collections.emptyList()),
+                        concessionsByBooking.getOrDefault(b.getId(), Collections.emptyList())))
+                .toList();
+    }
+
     private BookingResponse mapToResponse(Booking booking) {
+        List<BookingDetail> details = bookingDetailRepository.findByBookingId(booking.getId());
+        List<Ticket> ticketList = ticketRepository.findByBookingDetailBookingId(booking.getId());
+        List<BookingConcession> concessionList = bookingConcessionRepository != null
+                ? bookingConcessionRepository.findByBookingId(booking.getId())
+                : List.of();
+        return mapToResponse(booking, details, ticketList, concessionList);
+    }
+
+    private BookingResponse mapToResponse(
+            Booking booking,
+            List<BookingDetail> details,
+            List<Ticket> ticketList,
+            List<BookingConcession> concessionList) {
         Showtime showtime = booking.getShowtime();
         var room = showtime != null ? showtime.getRoom() : null;
         var cinema = room != null ? room.getCinema() : null;
         var user = booking.getUser();
-        String movieTitle = showtime != null && showtime.getMovie() != null
-                ? showtime.getMovie().getTitle() : "N/A";
-        String moviePoster = showtime != null && showtime.getMovie() != null
-                ? showtime.getMovie().getPosterUrl() : null;
-        
-        List<BookingDetail> details = bookingDetailRepository.findByBookingId(booking.getId());
+        var movie = showtime != null ? showtime.getMovie() : null;
+        Long movieId = movie != null ? movie.getId() : null;
+        String movieTitle = movie != null ? movie.getTitle() : "N/A";
+        String moviePoster = movie != null ? movie.getPosterUrl() : null;
+
         String seatCodes = details.stream()
-                .map(d -> d.getShowtimeSeat() != null && d.getShowtimeSeat().getSeat() != null 
+                .map(d -> d.getShowtimeSeat() != null && d.getShowtimeSeat().getSeat() != null
                         ? d.getShowtimeSeat().getSeat().getRow() + d.getShowtimeSeat().getSeat().getSeatNumber() : "")
                 .filter(c -> !c.isEmpty())
                 .collect(Collectors.joining(", "));
-        
+
         int totalSeats = details.size();
         LocalDateTime refundDeadline = showtime != null && showtime.getStartTime() != null
                 ? showtime.getStartTime().minusHours(12)
@@ -408,17 +578,24 @@ public class BookingServiceImpl implements BookingService {
         boolean refundable = booking.getStatus() == BookingStatus.PAID
                 && refundDeadline != null
                 && LocalDateTime.now().isBefore(refundDeadline)
-                && ticketRepository.findByBookingDetailBookingId(booking.getId()).stream()
+                && ticketList.stream()
                 .noneMatch(ticket -> ticket.getStatus() == TicketStatus.USED || Boolean.TRUE.equals(ticket.getCheckedIn()));
-        List<TicketResponse> tickets = ticketRepository.findByBookingDetailBookingId(booking.getId()).stream()
+        List<TicketResponse> tickets = ticketList.stream()
                 .map(this::mapTicketToResponse)
+                .toList();
+        List<BookingComboItemResponse> combos = concessionList.stream()
+                .map(bc -> new BookingComboItemResponse(
+                        bc.getConcession() != null ? bc.getConcession().getId() : null,
+                        bc.getConcession() != null ? bc.getConcession().getName() : null,
+                        bc.getQuantity(),
+                        bc.getUnitPrice()))
                 .toList();
 
         return new BookingResponse(
                 booking.getId(),
                 booking.getBookingCode(),
-                booking.getUser() != null ? booking.getUser().getId() : null,
-                booking.getShowtime() != null ? booking.getShowtime().getId() : null,
+                user != null ? user.getId() : null,
+                showtime != null ? showtime.getId() : null,
                 booking.getSubtotalTicket(),
                 booking.getSubtotalFood(),
                 booking.getDiscountAmount(),
@@ -426,6 +603,7 @@ public class BookingServiceImpl implements BookingService {
                 booking.getStatus(),
                 booking.getExpiresAt(),
                 booking.getCreatedAt(),
+                movieId,
                 movieTitle,
                 moviePoster,
                 seatCodes,
@@ -439,7 +617,8 @@ public class BookingServiceImpl implements BookingService {
                 showtime != null ? showtime.getStartTime() : null,
                 refundable,
                 refundDeadline,
-                tickets
+                tickets,
+                combos
         );
     }
 

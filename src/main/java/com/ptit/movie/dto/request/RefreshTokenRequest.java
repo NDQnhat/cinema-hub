@@ -1,11 +1,9 @@
 package com.ptit.movie.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
-import jakarta.validation.constraints.NotBlank;
 
+// refreshToken là optional trong body khi dùng HttpOnly Cookie; validation được kiểm tra tại controller
 public record RefreshTokenRequest(
-    @NotBlank(message = "Refresh token is required")
     @JsonAlias("refresh_token")
     String refreshToken
 ) {}
-

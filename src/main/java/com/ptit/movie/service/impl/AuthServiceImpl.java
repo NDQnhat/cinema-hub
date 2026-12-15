@@ -3,6 +3,7 @@ package com.ptit.movie.service.impl;
 import com.ptit.movie.dto.request.LoginRequest;
 import com.ptit.movie.dto.request.RefreshTokenRequest;
 import com.ptit.movie.dto.request.RegisterRequest;
+import com.ptit.movie.dto.request.UpdateProfileRequest;
 import com.ptit.movie.dto.response.LoginResponse;
 import com.ptit.movie.dto.response.UserResponse;
 import com.ptit.movie.entity.RefreshToken;
@@ -17,6 +18,8 @@ import com.ptit.movie.repository.UserRepository;
 import com.ptit.movie.security.jwt.JwtUtil;
 import com.ptit.movie.service.AuthService;
 import lombok.RequiredArgsConstructor;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
@@ -86,7 +89,7 @@ public class AuthServiceImpl implements AuthService {
         User user = userRepository.findByEmail(normalizedEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("Email khong ton tai"));
 
-        if (!user.getIsActive()) {
+        if (!Boolean.TRUE.equals(user.getIsActive())) {
             throw new DisabledException("Tài khoản đã bị vô hiệu hóa");
         }
 
@@ -121,19 +124,19 @@ public class AuthServiceImpl implements AuthService {
     public LoginResponse refreshToken(RefreshTokenRequest request) {
         String token = request.refreshToken();
 
-        if (!jwtUtil.validateToken(token)) {
+        if (!jwtUtil.validateRefreshToken(token)) {
             throw new BusinessException("Invalid refresh token");
         }
 
-        RefreshToken refreshToken = refreshTokenRepository.findByToken(token)
+        RefreshToken refreshToken = refreshTokenRepository.findWithLockByToken(token)
                 .orElseThrow(() -> new ResourceNotFoundException("Refresh token not found"));
 
-        if (refreshToken.getIsRevoked() || refreshToken.getExpiryDate().isBefore(LocalDateTime.now())) {
+        if (Boolean.TRUE.equals(refreshToken.getIsRevoked()) || refreshToken.getExpiryDate().isBefore(LocalDateTime.now())) {
             throw new BusinessException("Refresh token is expired or revoked");
         }
 
         User user = refreshToken.getUser();
-        if (!user.getIsActive()) {
+        if (!Boolean.TRUE.equals(user.getIsActive())) {
             throw new DisabledException("Tài khoản đã bị vô hiệu hóa");
         }
 
@@ -181,6 +184,29 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional
+    public UserResponse updateProfile(Long userId, UpdateProfileRequest request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+
+        user.setFullName(request.fullName().trim());
+        if (request.phone() != null) {
+            String normalizedPhone = normalizePhone(request.phone());
+            if (!normalizedPhone.isEmpty()) {
+                if (userRepository.existsByPhoneAndIdNot(normalizedPhone, userId)) {
+                    throw new ConflictException("Số điện thoại đã được sử dụng");
+                }
+                user.setPhone(normalizedPhone);
+            } else {
+                user.setPhone(null);
+            }
+        }
+
+        User saved = userRepository.save(user);
+        return mapToUserResponse(saved);
+    }
+
+    @Override
+    @Transactional
     public void changePassword(Long userId, String oldPassword, String newPassword) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
@@ -194,6 +220,16 @@ public class AuthServiceImpl implements AuthService {
 
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         userRepository.save(user);
+        refreshTokenRepository.revokeAllByUserId(userId);
+    }
+
+    // Dọn dẹp refresh token hết hạn hoặc đã thu hồi quá 7 ngày
+    @Scheduled(cron = "0 0 3 * * *")
+    @SchedulerLock(name = "purgeExpiredRefreshTokens", lockAtMostFor = "10m", lockAtLeastFor = "1m")
+    @Transactional
+    public void purgeExpiredAndRevokedTokens() {
+        LocalDateTime now = LocalDateTime.now();
+        refreshTokenRepository.deleteExpiredOrOldRevoked(now, now.minusDays(7));
     }
 
     private UserResponse mapToUserResponse(User user) {

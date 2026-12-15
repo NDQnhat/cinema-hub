@@ -14,10 +14,10 @@ import java.util.List;
 @Repository
 public interface ShowtimeRepository extends JpaRepository<Showtime, Long> {
     
-    @Query("SELECT CASE WHEN COUNT(s) > 0 THEN true ELSE false END FROM Showtime s WHERE s.room.id = :roomId AND ((s.startTime < :endTime AND s.endTime > :startTime))")
+    @Query("SELECT CASE WHEN COUNT(s) > 0 THEN true ELSE false END FROM Showtime s WHERE s.room.id = :roomId AND s.status <> com.ptit.movie.entity.enums.ShowtimeStatus.CANCELLED AND ((s.startTime < :endTime AND s.endTime > :startTime))")
     boolean existsByRoomIdAndStartTimeBetweenOrEndTimeBetween(@Param("roomId") Long roomId, @Param("startTime") LocalDateTime startTime, @Param("endTime") LocalDateTime endTime);
 
-    @Query("SELECT CASE WHEN COUNT(s) > 0 THEN true ELSE false END FROM Showtime s WHERE s.room.id = :roomId AND s.id <> :showtimeId AND (s.startTime < :endTime AND s.endTime > :startTime)")
+    @Query("SELECT CASE WHEN COUNT(s) > 0 THEN true ELSE false END FROM Showtime s WHERE s.room.id = :roomId AND s.id <> :showtimeId AND s.status <> com.ptit.movie.entity.enums.ShowtimeStatus.CANCELLED AND (s.startTime < :endTime AND s.endTime > :startTime)")
     boolean existsByRoomIdAndTimeRangeAndIdNot(@Param("roomId") Long roomId, @Param("showtimeId") Long showtimeId, @Param("startTime") LocalDateTime startTime, @Param("endTime") LocalDateTime endTime);
 
     boolean existsByMovieIdAndStatusIn(Long movieId, Collection<ShowtimeStatus> statuses);
@@ -91,6 +91,7 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, Long> {
 
     @Query("""
             SELECT s FROM Showtime s
+            JOIN FETCH s.movie movie
             JOIN FETCH s.room room
             JOIN FETCH room.cinema cinema
             WHERE cinema.id = :cinemaId
@@ -102,4 +103,22 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, Long> {
             @Param("cinemaId") Long cinemaId,
             @Param("startTime") LocalDateTime startTime,
             @Param("endTime") LocalDateTime endTime);
+
+    @Query("""
+            SELECT s FROM Showtime s
+            JOIN FETCH s.movie movie
+            JOIN FETCH s.room room
+            JOIN FETCH room.cinema cinema
+            ORDER BY s.startTime DESC
+            """)
+    List<Showtime> findAllWithDetails();
+
+    @Query("""
+            SELECT s FROM Showtime s
+            JOIN FETCH s.movie movie
+            JOIN FETCH s.room room
+            JOIN FETCH room.cinema cinema
+            WHERE s.id = :id
+            """)
+    java.util.Optional<Showtime> findByIdWithDetails(@Param("id") Long id);
 }

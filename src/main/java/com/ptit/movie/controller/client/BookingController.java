@@ -64,9 +64,7 @@ public class BookingController {
     public ResponseEntity<ApiResponse<BookingResponse>> createBooking(
             @AuthenticationPrincipal CustomUserDetails principal,
             @Valid @RequestBody BookingRequest request) {
-        Object result = bookingService.createBooking(currentUserId(principal), request.showtimeId(), request.seatIds());
-        Booking booking = (Booking) result;
-        BookingResponse response = mapToResponse(booking);
+        BookingResponse response = bookingService.createBooking(currentUserId(principal), request.showtimeId(), request.seatIds());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(response, "Đặt vé thành công"));
     }
@@ -114,9 +112,5 @@ public class BookingController {
     private boolean hasAdminRole(CustomUserDetails principal) {
         return principal.getAuthorities().stream()
                 .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
-    }
-
-    private BookingResponse mapToResponse(Booking booking) {
-        return bookingService.getBookingById(booking.getId());
     }
 }

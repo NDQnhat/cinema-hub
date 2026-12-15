@@ -9,6 +9,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.NotNull;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,6 +29,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class PaymentController {
 
     private final PaymentService paymentService;
+
+    // Feature toggle: chỉ kích hoạt endpoint mock-success khi PAYMENT_MOCK_ENABLED=true
+    @Value("${app.payment.mock-enabled:false}")
+    private boolean mockPaymentEnabled;
 
     // Khởi tạo thanh toán — trả về URL redirect đến cổng thanh toán
     @Operation(summary = "Khởi tạo thanh toán cho đơn đặt vé")
@@ -94,6 +100,11 @@ public class PaymentController {
     public ResponseEntity<ApiResponse<Void>> mockPaymentSuccess(
             @PathVariable Long bookingId,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
+        // Trả 404 ngay nếu tính năng mock bị tắt (môi trường production)
+        if (!mockPaymentEnabled) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiResponse.success(null, "Endpoint not available"));
+        }
         paymentService.mockPaymentSuccess(bookingId, userDetails.getUser().getId());
         return ResponseEntity.ok(ApiResponse.success(null, "Payment marked as SUCCESS"));
     }

@@ -17,9 +17,9 @@ public interface CinemaRepository extends JpaRepository<Cinema, Long> {
     List<Cinema> findByCityIgnoreCaseAndIsActiveTrueAndIsDeletedFalse(String city);
 
     @Query(value = "SELECT c, " +
-            "(6371 * acos(cos(radians(:latitude)) * cos(radians(c.latitude)) * cos(radians(c.longitude) - radians(:longitude)) + sin(radians(:latitude)) * sin(radians(c.latitude)))) AS distance " +
+            "(6371 * acos(LEAST(1.0, GREATEST(-1.0, cos(radians(:latitude)) * cos(radians(c.latitude)) * cos(radians(c.longitude) - radians(:longitude)) + sin(radians(:latitude)) * sin(radians(c.latitude)))))) AS distance " +
             "FROM Cinema c " +
-            "WHERE c.isActive = true AND c.isDeleted = false " +
+            "WHERE c.isActive = true AND c.isDeleted = false AND c.latitude IS NOT NULL AND c.longitude IS NOT NULL " +
             "ORDER BY distance ASC")
     List<Object[]> findNearbyCinemas(@Param("latitude") Double latitude, @Param("longitude") Double longitude);
 

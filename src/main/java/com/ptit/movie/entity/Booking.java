@@ -26,7 +26,9 @@ import lombok.Setter;
         name = "bookings",
         indexes = {
                 @Index(name = "idx_booking_status", columnList = "status"),
-                @Index(name = "idx_booking_expires", columnList = "expires_at")
+                @Index(name = "idx_booking_expires", columnList = "expires_at"),
+                @Index(name = "idx_booking_status_expires", columnList = "status, expires_at"),
+                @Index(name = "idx_booking_user_created", columnList = "user_id, created_at")
         }
 )
 @Getter

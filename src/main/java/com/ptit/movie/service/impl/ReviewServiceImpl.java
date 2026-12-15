@@ -29,18 +29,15 @@ public class ReviewServiceImpl implements ReviewService {
     private final UserRepository userRepository;
     private final MovieRepository movieRepository;
 
-    // Tạo đánh giá phim — chỉ user đã mua vé mới được review, mỗi user chỉ 1 lần/phim
     @Override
     @Transactional
     public Review createReview(Long userId, Long movieId, Integer rating, String content) {
-        // Kiểm tra đã review chưa
         if (reviewRepository.findByUserIdAndMovieId(userId, movieId).isPresent()) {
             throw new ConflictException("Bạn đã đánh giá phim này rồi");
         }
 
-        // FIX N+1: Dùng JPQL query thay vì findAll().stream()
-        boolean hasPurchased = bookingRepository.existsByUserIdAndShowtimeMovieIdAndStatus(
-                userId, movieId, BookingStatus.PAID);
+        boolean hasPurchased = bookingRepository.existsByUserIdAndShowtimeMovieIdAndStatusIn(
+                userId, movieId, List.of(BookingStatus.PAID, BookingStatus.CHECKED_IN, BookingStatus.COMPLETED));
 
         if (!hasPurchased) {
             throw new ForbiddenException("Bạn phải mua vé mới được đánh giá phim");
@@ -75,14 +72,17 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     private ReviewResponse mapToResponse(Review review) {
+        User user = review.getUser();
         return new ReviewResponse(
                 review.getId(),
-                review.getUser().getId(),
+                user != null ? user.getId() : null,
                 review.getMovie().getId(),
                 review.getRating(),
                 review.getComment(),
                 review.getIsSpoiler(),
-                review.getCreatedAt()
+                review.getCreatedAt(),
+                user != null ? user.getFullName() : null,
+                user != null ? user.getAvatarUrl() : null
         );
     }
 }

@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -38,9 +39,7 @@ public class CinemaServiceImpl implements CinemaService {
     // Lấy danh sách tất cả rạp đang hoạt động
     @Override
     public List<CinemaResponse> getAllCinemas() {
-        return cinemaRepository.findByIsDeletedFalse().stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+        return mapCinemaList(cinemaRepository.findByIsDeletedFalse());
     }
 
     // Lấy chi tiết rạp theo ID
@@ -54,23 +53,21 @@ public class CinemaServiceImpl implements CinemaService {
     // Tìm rạp theo thành phố
     @Override
     public List<CinemaResponse> getCinemasByCity(String city) {
-        return cinemaRepository.findByCityIgnoreCaseAndIsActiveTrueAndIsDeletedFalse(city).stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+        return mapCinemaList(cinemaRepository.findByCityIgnoreCaseAndIsActiveTrueAndIsDeletedFalse(city));
     }
 
     // Tìm rạp gần nhất
     @Override
     public List<CinemaResponse> getNearbyCinemas(Double latitude, Double longitude, Double radiusKm) {
         List<Object[]> rows = cinemaRepository.findNearbyCinemas(latitude, longitude);
-        return rows.stream()
+        List<Cinema> filtered = rows.stream()
                 .filter(row -> {
                     Double distance = (Double) row[1];
                     return radiusKm == null || distance <= radiusKm;
                 })
                 .map(row -> (Cinema) row[0])
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+                .toList();
+        return mapCinemaList(filtered);
     }
 
     @Override
@@ -114,7 +111,27 @@ public class CinemaServiceImpl implements CinemaService {
         cinemaRepository.softDeleteById(id, deletedAt);
     }
 
+    private List<CinemaResponse> mapCinemaList(List<Cinema> cinemas) {
+        if (cinemas.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Integer> roomCounts = roomRepository.countActiveRoomsGroupedByCinema().stream()
+                .collect(Collectors.toMap(
+                        row -> ((Number) row[0]).longValue(),
+                        row -> ((Number) row[1]).intValue(),
+                        Integer::sum));
+        return cinemas.stream()
+                .map(cinema -> mapToResponse(cinema, roomCounts.getOrDefault(cinema.getId(), 0)))
+                .toList();
+    }
+
     private CinemaResponse mapToResponse(Cinema cinema) {
+        return mapToResponse(
+                cinema,
+                Math.toIntExact(roomRepository.countByCinemaIdAndIsDeletedFalse(cinema.getId())));
+    }
+
+    private CinemaResponse mapToResponse(Cinema cinema, int totalRooms) {
         return new CinemaResponse(
                 cinema.getId(),
                 cinema.getName(),
@@ -125,7 +142,7 @@ public class CinemaServiceImpl implements CinemaService {
                 cinema.getLatitude(),
                 cinema.getLongitude(),
                 cinema.getIsActive(),
-                Math.toIntExact(roomRepository.countByCinemaIdAndIsDeletedFalse(cinema.getId()))
+                totalRooms
         );
     }
 

@@ -39,7 +39,7 @@ public class MovieController {
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        Pageable pageable = PageRequest.of(page, size);
+        Pageable pageable = safePageRequest(page, size);
         PagedResponse<MovieResponseDTO> response = movieService.getMovies(parseMovieStatus(status), pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
     }
@@ -54,7 +54,7 @@ public class MovieController {
     public ResponseEntity<ApiResponse<PagedResponse<MovieResponseDTO>>> getComingSoonMovies(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        Pageable pageable = PageRequest.of(page, size);
+        Pageable pageable = safePageRequest(page, size);
         PagedResponse<MovieResponseDTO> response = movieService.getComingSoonMovies(pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
     }
@@ -65,7 +65,7 @@ public class MovieController {
             @RequestParam(defaultValue = "asc") @Parameter(description = "Sort order: asc or desc") String order,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        Pageable pageable = PageRequest.of(page, size);
+        Pageable pageable = safePageRequest(page, size);
         PagedResponse<MovieResponseDTO> response = movieService.getMoviesSortedByDuration(order, pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
     }
@@ -76,7 +76,7 @@ public class MovieController {
             @RequestParam MovieType type,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        Pageable pageable = PageRequest.of(page, size);
+        Pageable pageable = safePageRequest(page, size);
         PagedResponse<MovieResponseDTO> response = movieService.getMoviesByType(type, pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
     }
@@ -90,9 +90,15 @@ public class MovieController {
             @RequestParam(required = false) Integer year,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        Pageable pageable = PageRequest.of(page, size);
+        Pageable pageable = safePageRequest(page, size);
         PagedResponse<MovieResponseDTO> response = movieService.searchMovies(keyword, genreId, type, country, year, pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
+    }
+
+    private Pageable safePageRequest(int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 100));
+        return PageRequest.of(safePage, safeSize);
     }
 
     private MovieStatus parseMovieStatus(String rawStatus) {

@@ -1,13 +1,16 @@
 package com.ptit.movie.security.config;
 
+import com.ptit.movie.filter.AuthRateLimitFilter;
+import com.ptit.movie.filter.JwtAuthFilter;
 import com.ptit.movie.security.jwt.JwtAccessDeniedHandler;
 import com.ptit.movie.security.jwt.JwtAuthEntryPoint;
-import com.ptit.movie.filter.JwtAuthFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -18,7 +21,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.http.HttpMethod;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -53,7 +56,6 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        // Cho phép Frontend Vite của bạn truy cập
         configuration.setAllowedOrigins(List.of(
             "http://localhost:5173",
             "http://127.0.0.1:5173",
@@ -64,17 +66,13 @@ public class SecurityConfig {
             "http://localhost:5176",
             "http://127.0.0.1:5176"
         ));
-        // Hoặc nếu muốn cho phép tất cả các method (GET, POST, PUT, DELETE,...)
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        // Cho phép các Headers cần thiết (Authorization, Content-Type,...)
         configuration.setAllowedHeaders(List.of("*"));
-        configuration.setExposedHeaders(List.of("Authorization"));
-        // Cho phép gửi kèm Cookie hoặc Auth Header nếu cần
+        configuration.setExposedHeaders(List.of("Authorization", "Set-Cookie"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(Duration.ofHours(1));
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        // Áp dụng cấu hình này cho tất cả các endpoints (/**)
         source.registerCorsConfiguration("/**", configuration);
         return source;
     }
@@ -88,9 +86,13 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
 
         http
-            // kích hoạt CORS và tự động áp dụng cấu hình từ bean corsConfigurationSource ở trên
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(AbstractHttpConfigurer::disable)
+            .headers(headers -> headers
+                .contentTypeOptions(Customizer.withDefaults())
+                .frameOptions(frame -> frame.deny())
+                .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+            )
             .exceptionHandling(exception -> exception
                 .authenticationEntryPoint(authEntryPoint)
                 .accessDeniedHandler(accessDeniedHandler)
@@ -99,14 +101,18 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 // Public: Authentication
-                .requestMatchers("/auth/login", "/auth/register", "/auth/register-staff", "/auth/refresh", "/auth/logout").permitAll()
-                // Public: Movie browsing, cinema, showtime, seat map, combos
+                .requestMatchers("/auth/login", "/auth/register", "/auth/refresh", "/auth/logout").permitAll()
+                // Staff registration: ADMIN only
+                .requestMatchers("/auth/register-staff").hasRole("ADMIN")
+                // Public: Movie browsing, cinema, showtime, seat map, combos, active promotions
                 .requestMatchers(HttpMethod.GET, "/movies/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/genres/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/cinemas/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/showtimes/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/seats/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/combos/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/reviews/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/promotions/public").permitAll()
                 // Public: Payment webhooks
                 .requestMatchers("/payments/webhook").permitAll()
                 .requestMatchers("/payments/payos/webhook").permitAll()
@@ -122,6 +128,7 @@ public class SecurityConfig {
             );
 
         http.authenticationProvider(authenticationProvider());
+        http.addFilterBefore(new AuthRateLimitFilter(), UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

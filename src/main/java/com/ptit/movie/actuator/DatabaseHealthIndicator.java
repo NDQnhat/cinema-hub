@@ -19,7 +19,7 @@ public class DatabaseHealthIndicator implements HealthIndicator {
     @Override
     public Health health() {
         try (Connection conn = dataSource.getConnection()) {
-            if (conn.isValid(1000)) {
+            if (conn.isValid(2)) {
                 return Health.up().withDetail("database", "MySQL Connection is OK").build();
             } else {
                 return Health.down().withDetail("database", "MySQL Connection is not valid").build();

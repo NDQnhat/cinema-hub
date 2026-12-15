@@ -1,4 +1,4 @@
--- MySQL dump 10.13  Distrib 8.0.44, for Win64 (x86_64)
+﻿-- MySQL dump 10.13  Distrib 8.0.44, for Win64 (x86_64)
 --
 -- Host: localhost    Database: cinema_db
 -- ------------------------------------------------------
@@ -90,6 +90,7 @@ CREATE TABLE `booking_details` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `showtime_seat_id` bigint NOT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_booking_detail_seat` (`booking_id`,`showtime_seat_id`),
   KEY `FKkbcan6ybv86uappnh0qtdmvas` (`booking_id`),
   KEY `FKabxhskom100b7tpkr8msxpb1y` (`showtime_seat_id`),
   CONSTRAINT `FKabxhskom100b7tpkr8msxpb1y` FOREIGN KEY (`showtime_seat_id`) REFERENCES `showtime_seats` (`id`),
@@ -120,6 +121,8 @@ CREATE TABLE `bookings` (
   UNIQUE KEY `UKq97166k18hklq6ls46osbrftx` (`booking_code`),
   KEY `idx_booking_status` (`status`),
   KEY `idx_booking_expires` (`expires_at`),
+  KEY `idx_booking_status_expires` (`status`,`expires_at`),
+  KEY `idx_booking_user_created` (`user_id`,`created_at`),
   KEY `FKc7q4u7vleq90vlvy8c7lmwtyl` (`showtime_id`),
   KEY `FKeyog2oic85xg7hsu2je2lx3s6` (`user_id`),
   CONSTRAINT `FKc7q4u7vleq90vlvy8c7lmwtyl` FOREIGN KEY (`showtime_id`) REFERENCES `showtimes` (`id`),
@@ -136,6 +139,8 @@ DROP TABLE IF EXISTS `cinemas`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `cinemas` (
   `is_active` bit(1) DEFAULT NULL,
+  `is_deleted` bit(1) NOT NULL DEFAULT b'0',
+  `deleted_at` datetime(6) DEFAULT NULL,
   `latitude` decimal(10,8) DEFAULT NULL,
   `longitude` decimal(11,8) DEFAULT NULL,
   `id` bigint NOT NULL AUTO_INCREMENT,
@@ -313,7 +318,7 @@ CREATE TABLE `news_posts` (
   `slug` varchar(255) NOT NULL,
   `summary` text,
   `title` varchar(255) NOT NULL,
-  `category` enum('CELEBRITY','GUIDE','NEWS','REVIEW') DEFAULT NULL,
+  `category` enum('CELEBRITY','EVENT','GUIDE','NEWS','REVIEW') DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `UKarp8gpr2jgqj0im4u6lju45nd` (`slug`),
   KEY `FK6kn0vmxb9clmj7fkue8qmer1m` (`author_id`),
@@ -365,6 +370,7 @@ CREATE TABLE `payments` (
   UNIQUE KEY `UK8inpv30544qjykcwa6ck7pusy` (`transaction_code`),
   KEY `idx_payment_booking` (`booking_id`),
   KEY `idx_payment_status` (`status`),
+  KEY `idx_payment_status_paid_at` (`status`, `paid_at`),
   CONSTRAINT `FKc52o2b1jkxttngufqp3t7jr3h` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -497,10 +503,11 @@ CREATE TABLE `refresh_tokens` (
   `user_id` bigint NOT NULL,
   `ip_address` varchar(45) DEFAULT NULL,
   `device_info` varchar(255) DEFAULT NULL,
-  `token` varchar(255) NOT NULL,
+  `token` varchar(512) NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `UKghpmfn23vmxfu3spu3lfg4r2d` (`token`),
   KEY `FK1lih5y2npsf8u5o3vhdb9y0os` (`user_id`),
+  KEY `idx_refresh_token_expiry_revoked` (`expiry_date`, `is_revoked`),
   CONSTRAINT `FK1lih5y2npsf8u5o3vhdb9y0os` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -668,6 +675,7 @@ CREATE TABLE `showtime_seats` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_showtime_seat` (`showtime_id`,`seat_id`),
   KEY `idx_showtime_seats_status` (`showtime_id`,`status`),
+  KEY `idx_showtime_seats_status_held_until` (`status`,`held_until`),
   KEY `FK89iq58er7mpv0dubsii5o48na` (`seat_id`),
   CONSTRAINT `FK89iq58er7mpv0dubsii5o48na` FOREIGN KEY (`seat_id`) REFERENCES `seats` (`id`),
   CONSTRAINT `FKdcy3vgv0vf44n12fq5vouan3b` FOREIGN KEY (`showtime_id`) REFERENCES `showtimes` (`id`)
@@ -745,6 +753,7 @@ CREATE TABLE `tickets` (
   UNIQUE KEY `UK9biuk6tglvofhmq691odny00l` (`booking_detail_id`),
   UNIQUE KEY `UKcvl4jbu5fln08ltem9rrmtp8w` (`ticket_code`),
   UNIQUE KEY `UKgj8r1hwa1t2lus45djfs4fxg2` (`qr_token`),
+  KEY `idx_ticket_qr_url` (`qr_url`),
   CONSTRAINT `FKon7kd3a2i3pdkgg98s5ps2s38` FOREIGN KEY (`booking_detail_id`) REFERENCES `booking_details` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -763,6 +772,25 @@ CREATE TABLE `user_roles` (
   KEY `FKhfh9dx7w3ubf1co1vdev94g3f` (`user_id`),
   CONSTRAINT `FKh8ciramu9cc9q3qcqiv4ue8a6` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`),
   CONSTRAINT `FKhfh9dx7w3ubf1co1vdev94g3f` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `user_promotions`
+--
+
+DROP TABLE IF EXISTS `user_promotions`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `user_promotions` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint NOT NULL,
+  `promo_code` varchar(50) NOT NULL,
+  `saved_at` datetime(6) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_user_promotions_user` (`user_id`),
+  UNIQUE KEY `uq_user_promo_code` (`user_id`, `promo_code`),
+  CONSTRAINT `fk_user_promotions_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -793,6 +821,22 @@ CREATE TABLE `users` (
   KEY `idx_user_search` (`email`,`phone`,`full_name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+--
+-- Table structure for table `shedlock`
+--
+
+DROP TABLE IF EXISTS `shedlock`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `shedlock` (
+  `name` varchar(64) NOT NULL,
+  `lock_until` timestamp(3) NOT NULL,
+  `locked_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `locked_by` varchar(255) NOT NULL,
+  PRIMARY KEY (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

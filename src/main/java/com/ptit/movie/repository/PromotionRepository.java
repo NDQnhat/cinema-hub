@@ -32,6 +32,25 @@ public interface PromotionRepository extends JpaRepository<Promotion, Long> {
     @Modifying(flushAutomatically = true)
     @Query("""
             UPDATE Promotion p
+            SET p.usedCount = GREATEST(COALESCE(p.usedCount, 0) - 1, 0),
+                p.version = COALESCE(p.version, 0) + 1
+            WHERE p.id = :id
+            """)
+    int decrementUsedCount(@Param("id") Long id);
+
+    @Query("""
+            SELECT p FROM Promotion p
+            WHERE p.isActive = true
+              AND p.startTime <= :now
+              AND p.endTime >= :now
+              AND (p.usageLimit IS NULL OR COALESCE(p.usedCount, 0) < p.usageLimit)
+            ORDER BY p.endTime ASC, p.id DESC
+            """)
+    java.util.List<Promotion> findPublicActivePromotions(@Param("now") java.time.LocalDateTime now);
+
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            UPDATE Promotion p
             SET p.version = COALESCE(p.version, 0),
                 p.usedCount = COALESCE(p.usedCount, 0)
             WHERE p.id = :id

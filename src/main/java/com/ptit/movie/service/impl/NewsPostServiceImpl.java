@@ -31,6 +31,13 @@ public class NewsPostServiceImpl implements NewsPostService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<NewsPostResponse> getPublishedNews() {
+        return newsPostRepository.findByIsPublishedTrueOrderByCreatedAtDesc()
+                .stream().map(this::mapToResponse).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<NewsPostResponse> getByCategory(NewsCategory category) {
         return newsPostRepository.findByCategoryOrderByCreatedAtDesc(category)
                 .stream().map(this::mapToResponse).toList();
@@ -38,8 +45,23 @@ public class NewsPostServiceImpl implements NewsPostService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<NewsPostResponse> getPublishedByCategory(NewsCategory category) {
+        return newsPostRepository.findByCategoryAndIsPublishedTrueOrderByCreatedAtDesc(category)
+                .stream().map(this::mapToResponse).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public NewsPostResponse getNewsById(Long id) {
         NewsPost post = newsPostRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("News post not found: " + id));
+        return mapToResponse(post);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public NewsPostResponse getPublishedNewsById(Long id) {
+        NewsPost post = newsPostRepository.findByIdAndIsPublishedTrue(id)
                 .orElseThrow(() -> new ResourceNotFoundException("News post not found: " + id));
         return mapToResponse(post);
     }

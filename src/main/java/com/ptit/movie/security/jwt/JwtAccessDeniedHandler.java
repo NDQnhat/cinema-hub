@@ -1,7 +1,5 @@
 package com.ptit.movie.security.jwt;
 
-
-import com.ptit.movie.dto.response.ApiResponse;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -12,16 +10,22 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 @Component
 public class JwtAccessDeniedHandler implements AccessDeniedHandler {
     @Override
-    public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException accessDeniedException) 
+    public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException accessDeniedException)
             throws IOException, ServletException {
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setStatus(HttpStatus.FORBIDDEN.value());
 
-        String json = String.format("{\"success\":false,\"message\":\"Forbidden: %s\",\"data\":null}", accessDeniedException.getMessage().replace("\"", "\\\""));
+        String rawMessage = accessDeniedException != null && accessDeniedException.getMessage() != null
+                ? accessDeniedException.getMessage()
+                : "Access denied";
+        String safeMessage = rawMessage.replace("\\", "\\\\").replace("\"", "\\\"");
+        String json = String.format("{\"success\":false,\"message\":\"Forbidden: %s\",\"data\":null}", safeMessage);
         response.getWriter().write(json);
     }
 }

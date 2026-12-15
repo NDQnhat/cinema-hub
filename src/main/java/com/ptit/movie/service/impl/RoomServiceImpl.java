@@ -6,6 +6,7 @@ import com.ptit.movie.dto.response.SoftDeletePreviewResponse;
 import com.ptit.movie.entity.Cinema;
 import com.ptit.movie.entity.Room;
 import com.ptit.movie.entity.enums.TicketStatus;
+import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.exception.SoftDeleteBlockedException;
 import com.ptit.movie.repository.CinemaRepository;
@@ -100,6 +101,16 @@ public class RoomServiceImpl implements RoomService {
             room.setRoomType(request.roomType());
         }
         if (request.capacity() != null) {
+            if (request.capacity() <= 0) {
+                throw new BusinessException("Room capacity must be greater than 0");
+            }
+            if (room.getId() != null) {
+                long existingSeatCount = seatRepository.countByRoomIdAndIsDeletedFalse(room.getId());
+                if (request.capacity() < existingSeatCount) {
+                    throw new BusinessException("Room capacity (" + request.capacity()
+                            + ") cannot be less than existing seat count (" + existingSeatCount + ")");
+                }
+            }
             room.setCapacity(request.capacity());
         }
         if (request.isActive() != null) {

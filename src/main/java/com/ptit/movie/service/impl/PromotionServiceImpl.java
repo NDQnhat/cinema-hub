@@ -1,6 +1,7 @@
 package com.ptit.movie.service.impl;
 
 import com.ptit.movie.dto.request.PromotionRequest;
+import com.ptit.movie.dto.response.PromotionApplyResponse;
 import com.ptit.movie.dto.response.PromotionResponse;
 import com.ptit.movie.entity.Booking;
 import com.ptit.movie.entity.Promotion;
@@ -10,6 +11,7 @@ import com.ptit.movie.entity.enums.BookingStatus;
 import com.ptit.movie.entity.enums.DiscountType;
 import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.exception.ConflictException;
+import com.ptit.movie.exception.ForbiddenException;
 import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.PromotionRepository;
@@ -36,7 +38,6 @@ public class PromotionServiceImpl implements PromotionService {
     private final UserPromotionRepository userPromotionRepository;
     private final UserRepository userRepository;
 
-    // Áp dụng mã giảm giá vào đơn đặt vé — Optimistic Lock chống race condition trên usedCount
     @Override
     @Transactional
     public void applyPromotion(Long bookingId, String code) {
@@ -49,8 +50,14 @@ public class PromotionServiceImpl implements PromotionService {
         applyPromotionInternal(bookingId, userId, code);
     }
 
-    private void applyPromotionInternal(Long bookingId, Long userId, String code) {
-        Booking booking = bookingRepository.findById(bookingId)
+    @Override
+    @Transactional
+    public PromotionApplyResponse applyPromotionWithDetails(Long bookingId, Long userId, String code) {
+        return applyPromotionInternal(bookingId, userId, code);
+    }
+
+    private PromotionApplyResponse applyPromotionInternal(Long bookingId, Long userId, String code) {
+        Booking booking = bookingRepository.findByIdWithLock(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
         if (code == null || code.isBlank()) {
             throw new BusinessException("Promotion code is required");
@@ -60,12 +67,16 @@ public class PromotionServiceImpl implements PromotionService {
                 .orElseThrow(() -> new ResourceNotFoundException("Promotion not found"));
         initializeCountersIfMissing(promotion);
 
-        if (userId != null && !booking.getUser().getId().equals(userId)) {
-            throw new BusinessException("You do not own this booking");
+        if (userId != null && (booking.getUser() == null || !booking.getUser().getId().equals(userId))) {
+            throw new ForbiddenException("You do not own this booking");
         }
 
         if (booking.getStatus() != BookingStatus.PENDING && booking.getStatus() != BookingStatus.CONFIRMED) {
             throw new BusinessException("Promotion can only be applied before payment");
+        }
+
+        if (booking.getExpiresAt() != null && !booking.getExpiresAt().isAfter(LocalDateTime.now())) {
+            throw new BusinessException("Cannot apply promotion to an expired booking");
         }
 
         if (booking.getDiscountAmount() != null && booking.getDiscountAmount().compareTo(BigDecimal.ZERO) > 0) {
@@ -76,7 +87,8 @@ public class PromotionServiceImpl implements PromotionService {
             throw new BusinessException("Promotion has already been applied to this booking");
         }
 
-        if (!Boolean.TRUE.equals(promotion.getIsActive()) || LocalDateTime.now().isBefore(promotion.getStartTime()) || LocalDateTime.now().isAfter(promotion.getEndTime())) {
+        LocalDateTime now = LocalDateTime.now();
+        if (!Boolean.TRUE.equals(promotion.getIsActive()) || now.isBefore(promotion.getStartTime()) || now.isAfter(promotion.getEndTime())) {
             throw new BusinessException("Promotion is not valid");
         }
 
@@ -90,7 +102,7 @@ public class PromotionServiceImpl implements PromotionService {
             throw new BusinessException("Order value does not meet the minimum requirement");
         }
 
-        BigDecimal discount = BigDecimal.ZERO;
+        BigDecimal discount;
         if (promotion.getDiscountType() == DiscountType.PERCENT) {
             discount = booking.getFinalAmount()
                     .multiply(promotion.getDiscountValue())
@@ -124,12 +136,40 @@ public class PromotionServiceImpl implements PromotionService {
                 .usedAt(LocalDateTime.now())
                 .build();
         promotionUsageRepository.save(usage);
+        return new PromotionApplyResponse(discount, booking.getFinalAmount(), "Áp mã giảm giá thành công");
+    }
+
+    @Override
+    @Transactional
+    public void rollbackPromotion(Long bookingId) {
+        if (bookingId == null) {
+            return;
+        }
+        List<PromotionUsage> usages = promotionUsageRepository.findByBookingId(bookingId);
+        if (usages.isEmpty()) {
+            return;
+        }
+        for (PromotionUsage usage : usages) {
+            if (usage.getPromotion() != null) {
+                promotionRepository.decrementUsedCount(usage.getPromotion().getId());
+            }
+        }
+        promotionUsageRepository.deleteAll(usages);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<PromotionResponse> getAllPromotions() {
         return promotionRepository.findAll().stream().map(this::mapToResponse).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PromotionResponse> getPublicPromotions() {
+        return promotionRepository.findPublicActivePromotions(LocalDateTime.now())
+                .stream()
+                .map(this::mapToResponse)
+                .toList();
     }
 
     @Override
@@ -211,8 +251,12 @@ public class PromotionServiceImpl implements PromotionService {
     private void initializeCountersIfMissing(Promotion promotion) {
         if (promotion.getVersion() == null || promotion.getUsedCount() == null) {
             promotionRepository.initializeCountersIfNull(promotion.getId());
-            promotion.setVersion(0L);
-            promotion.setUsedCount(0);
+            if (promotion.getVersion() == null) {
+                promotion.setVersion(0L);
+            }
+            if (promotion.getUsedCount() == null) {
+                promotion.setUsedCount(0);
+            }
         }
     }
 
@@ -273,11 +317,19 @@ public class PromotionServiceImpl implements PromotionService {
     @Transactional
     public void saveUserPromotion(Long userId, String promoCode) {
         com.ptit.movie.entity.User user = userRepository.findById(userId)
-                .orElseThrow(() -> new com.ptit.movie.exception.ResourceNotFoundException("User not found: " + userId));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+
+        String normalizedCode = promoCode == null ? "" : promoCode.trim().toUpperCase();
+        if (normalizedCode.isBlank()) {
+            throw new BusinessException("Promotion code is required");
+        }
+        if (userPromotionRepository.existsByUserIdAndPromoCodeIgnoreCase(userId, normalizedCode)) {
+            return;
+        }
 
         UserPromotion userPromotion = UserPromotion.builder()
                 .user(user)
-                .promoCode(promoCode.trim().toUpperCase())
+                .promoCode(normalizedCode)
                 .savedAt(LocalDateTime.now())
                 .build();
         userPromotionRepository.save(userPromotion);

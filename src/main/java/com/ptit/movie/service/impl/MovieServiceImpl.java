@@ -59,7 +59,7 @@ public class MovieServiceImpl implements MovieService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(value = "movies", key = "'movies::status::' + (#status != null ? #status : 'ALL') + '::page::' + (#pageable != null ? #pageable.pageNumber : 0) + '::size::' + (#pageable != null ? #pageable.pageSize : 10)")
+    @Cacheable(value = "movies", key = "'movies::status::' + (#status != null ? #status : 'ALL') + '::page::' + (#pageable != null ? #pageable.pageNumber : 0) + '::size::' + (#pageable != null ? #pageable.pageSize : 10) + '::sort::' + (#pageable != null ? #pageable.sort.toString() : 'UNSORTED')")
     public PagedResponse<MovieResponseDTO> getMovies(MovieStatus status, Pageable pageable) {
         Pageable safePageable = pageable != null ? pageable : PageRequest.of(0, 10);
         Page<Movie> moviePage = findMoviePageByStatus(status, safePageable);

@@ -45,8 +45,7 @@ public class AdminBookingController extends BaseAdminController {
         if (request.userId() == null) {
             throw new BusinessException("userId is required");
         }
-        Booking booking = (Booking) bookingService.createBooking(request.userId(), request.showtimeId(), request.seatIds());
-        BookingResponse response = bookingService.getBookingById(booking.getId());
+        BookingResponse response = bookingService.createBooking(request.userId(), request.showtimeId(), request.seatIds());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response, "Created successfully"));
     }
 

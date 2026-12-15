@@ -29,7 +29,8 @@ import lombok.Setter;
         name = "payments",
         indexes = {
                 @Index(name = "idx_payment_booking", columnList = "booking_id"),
-                @Index(name = "idx_payment_status", columnList = "status")
+                @Index(name = "idx_payment_status", columnList = "status"),
+                @Index(name = "idx_payment_status_paid_at", columnList = "status, paid_at")
         }
 )
 @Getter
@@ -86,4 +87,3 @@ public class Payment {
         updatedAt = LocalDateTime.now();
     }
 }
-

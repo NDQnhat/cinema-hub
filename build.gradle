@@ -10,7 +10,7 @@ description = 'MovieBackendSerivceRESTFULLAPI'
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(23)
+        languageVersion = JavaLanguageVersion.of(21)
     }
 }
 
@@ -72,6 +72,10 @@ dependencies {
     // QR image decoding for staff check-in uploads
     implementation 'com.google.zxing:core:3.5.3'
     implementation 'com.google.zxing:javase:3.5.3'
+
+    // ──── ShedLock: Distributed scheduler lock via JDBC ────
+    implementation 'net.javacrumbs.shedlock:shedlock-spring:5.16.0'
+    implementation 'net.javacrumbs.shedlock:shedlock-provider-jdbc-template:5.16.0'
 }
 
 tasks.named('test') {

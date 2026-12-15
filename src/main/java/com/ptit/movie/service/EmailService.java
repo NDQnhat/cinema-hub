@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -20,6 +21,7 @@ public class EmailService {
     @Value("${spring.mail.password:}")
     private String mailPassword;
 
+    @Async
     public void sendEmail(String toEmail, String subject, String body) {
         if (!StringUtils.hasText(mailUsername) || !StringUtils.hasText(mailPassword)) {
             log.warn("Skip sending email to {} because MAIL_USER_NAME or MAIL_APP_PASSWORD is not configured", toEmail);

@@ -6,7 +6,7 @@ import com.ptit.movie.entity.enums.BookingStatus;
 import java.util.List;
 
 public interface BookingService {
-    Object createBooking(Long userId, Long showtimeId, java.util.List<Long> seatIds);
+    BookingResponse createBooking(Long userId, Long showtimeId, java.util.List<Long> seatIds);
     void confirmBooking(Long bookingId);
     void confirmBooking(Long bookingId, Long userId);
     void cancelBooking(Long bookingId, Long userId);

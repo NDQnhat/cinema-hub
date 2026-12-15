@@ -29,7 +29,8 @@ import lombok.Setter;
                 @UniqueConstraint(name = "uq_showtime_seat", columnNames = {"showtime_id", "seat_id"})
         },
         indexes = {
-                @Index(name = "idx_showtime_seats_status", columnList = "showtime_id, status")
+                @Index(name = "idx_showtime_seats_status", columnList = "showtime_id, status"),
+                @Index(name = "idx_showtime_seats_status_held_until", columnList = "status, held_until")
         }
 )
 @Getter

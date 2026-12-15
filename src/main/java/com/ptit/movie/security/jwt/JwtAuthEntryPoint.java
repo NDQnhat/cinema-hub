@@ -1,7 +1,5 @@
 package com.ptit.movie.security.jwt;
 
-
-import com.ptit.movie.dto.response.ApiResponse;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -12,16 +10,22 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 @Component
 public class JwtAuthEntryPoint implements AuthenticationEntryPoint {
     @Override
-    public void commence(HttpServletRequest request, HttpServletResponse response, AuthenticationException authException) 
+    public void commence(HttpServletRequest request, HttpServletResponse response, AuthenticationException authException)
             throws IOException, ServletException {
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setStatus(HttpStatus.UNAUTHORIZED.value());
 
-        String json = String.format("{\"success\":false,\"message\":\"Unauthorized: %s\",\"data\":null}", authException.getMessage().replace("\"", "\\\""));
+        String rawMessage = authException != null && authException.getMessage() != null
+                ? authException.getMessage()
+                : "Authentication required";
+        String safeMessage = rawMessage.replace("\\", "\\\\").replace("\"", "\\\"");
+        String json = String.format("{\"success\":false,\"message\":\"Unauthorized: %s\",\"data\":null}", safeMessage);
         response.getWriter().write(json);
     }
 }

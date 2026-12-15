@@ -3,9 +3,11 @@ package com.ptit.movie.exception;
 import com.ptit.movie.dto.response.ErrorResponse;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -102,6 +104,28 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<ErrorResponse> handleConflictException(ConflictException ex) {
         return buildErrorResponse(ex, HttpStatus.CONFLICT);
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ErrorResponse> handleMethodValidationException(HandlerMethodValidationException ex) {
+        List<String> errors = ex.getParameterValidationResults().stream()
+                .flatMap(result -> result.getResolvableErrors().stream())
+                .map(err -> err.getDefaultMessage() != null ? err.getDefaultMessage() : "Invalid parameter")
+                .collect(Collectors.toList());
+        logger.warn("Method parameter validation failed: {}", errors);
+        return new ResponseEntity<>(
+                buildErrorBody("Dữ liệu không hợp lệ", "VALIDATION_ERROR", errors, null),
+                HttpStatus.BAD_REQUEST
+        );
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> handleAccessDeniedException(AccessDeniedException ex) {
+        logger.warn("Access denied: {}", ex.getMessage());
+        return new ResponseEntity<>(
+                buildErrorBody(ex.getMessage() != null ? ex.getMessage() : "Access denied", "ACCESS_DENIED", null, null),
+                HttpStatus.FORBIDDEN
+        );
     }
 
     @ExceptionHandler(ForbiddenException.class)

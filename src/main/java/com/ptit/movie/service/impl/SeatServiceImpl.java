@@ -6,6 +6,7 @@ import java.util.List;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 
 import com.ptit.movie.dto.request.SeatRequest;
 import com.ptit.movie.dto.response.SeatResponse;
@@ -15,12 +16,15 @@ import com.ptit.movie.entity.SeatType;
 import com.ptit.movie.entity.ShowtimeSeat;
 import com.ptit.movie.entity.enums.ShowtimeSeatStatus;
 import com.ptit.movie.exception.BusinessException;
+import com.ptit.movie.exception.ConflictException;
 import com.ptit.movie.exception.ResourceNotFoundException;
 import com.ptit.movie.repository.RoomRepository;
 import com.ptit.movie.repository.SeatRepository;
 import com.ptit.movie.repository.SeatTypeRepository;
+import com.ptit.movie.repository.ShowtimeRepository;
 import com.ptit.movie.repository.ShowtimeSeatRepository;
 import com.ptit.movie.service.SeatService;
+import com.ptit.movie.service.SeatEventPublisher;
 
 import lombok.RequiredArgsConstructor;
 
@@ -32,11 +36,22 @@ public class SeatServiceImpl implements SeatService {
     private final SeatRepository seatRepository;
     private final RoomRepository roomRepository;
     private final SeatTypeRepository seatTypeRepository;
+    private final SeatEventPublisher seatEventPublisher;
+    private final ShowtimeRepository showtimeRepository;
 
-    // Giữ ghế tạm thời (5 phút) — Pessimistic Lock chống race condition
+    // Giữ ghế tạm thời — Pessimistic Lock (ORDER BY id ASC) chống race condition & deadlock
     @Override
     @Transactional
     public void holdSeats(Long showtimeId, List<Long> seatIds, Long userId) {
+        LocalDateTime now = LocalDateTime.now();
+        var showtime = showtimeRepository.findById(showtimeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Showtime not found: " + showtimeId));
+        if (showtime.getStatus() != com.ptit.movie.entity.enums.ShowtimeStatus.SCHEDULED) {
+            throw new BusinessException("Cannot hold seats for this showtime status: " + showtime.getStatus());
+        }
+        if (showtime.getStartTime() == null || showtime.getStartTime().isBefore(now)) {
+            throw new BusinessException("Cannot hold seats for a past or ongoing showtime");
+        }
         List<ShowtimeSeat> seats = showtimeSeatRepository.findWithLockByShowtimeIdAndSeatIdIn(showtimeId, seatIds);
 
         if (seats.size() != seatIds.size()) {
@@ -44,29 +59,49 @@ public class SeatServiceImpl implements SeatService {
         }
 
         for (ShowtimeSeat seat : seats) {
-            if (seat.getStatus() != ShowtimeSeatStatus.AVAILABLE) {
+            boolean isExpiredHold = seat.getStatus() == ShowtimeSeatStatus.HELD
+                    && seat.getHeldUntil() != null
+                    && !seat.getHeldUntil().isAfter(now);
+            if (seat.getStatus() != ShowtimeSeatStatus.AVAILABLE && !isExpiredHold) {
                 throw new BusinessException("Seat " + seat.getSeat().getId() + " is not available.");
             }
             seat.setStatus(ShowtimeSeatStatus.HELD);
             seat.setHeldBy(userId);
-            seat.setHeldUntil(LocalDateTime.now().plusMinutes(5));
+            seat.setHeldUntil(now.plusMinutes(10));
         }
 
         showtimeSeatRepository.saveAll(seats);
+
+        // Push event HELD với Seat.id (đồng nhất với ShowtimeSeatResponse.seat_id)
+        seats.forEach(seat -> {
+            Long seatEntityId = seat.getSeat() != null ? seat.getSeat().getId() : seat.getId();
+            seatEventPublisher.publish(showtimeId, seatEntityId, ShowtimeSeatStatus.HELD);
+        });
     }
 
-    // [BACKGROUND JOB] Giải phóng ghế đã hết thời gian giữ (>5 phút)
+    // [BACKGROUND JOB] Giải phóng ghế đã hết thời gian giữ
     @Override
     @Transactional
     @Scheduled(fixedDelay = 60000)
+    @SchedulerLock(name = "releaseExpiredHeldSeats", lockAtMostFor = "50s", lockAtLeastFor = "10s")
     public void releaseExpiredHeldSeats() {
         List<ShowtimeSeat> expiredSeats = showtimeSeatRepository.findByStatusAndHeldUntilBefore(ShowtimeSeatStatus.HELD, LocalDateTime.now());
+        if (expiredSeats.isEmpty()) {
+            return;
+        }
         for (ShowtimeSeat seat : expiredSeats) {
             seat.setStatus(ShowtimeSeatStatus.AVAILABLE);
             seat.setHeldBy(null);
             seat.setHeldUntil(null);
         }
         showtimeSeatRepository.saveAll(expiredSeats);
+
+        expiredSeats.forEach(seat -> {
+            if (seat.getShowtime() != null) {
+                Long seatEntityId = seat.getSeat() != null ? seat.getSeat().getId() : seat.getId();
+                seatEventPublisher.publish(seat.getShowtime().getId(), seatEntityId, ShowtimeSeatStatus.AVAILABLE);
+            }
+        });
     }
 
     @Override
@@ -97,6 +132,7 @@ public class SeatServiceImpl implements SeatService {
     public SeatResponse createSeat(SeatRequest request) {
         Seat seat = new Seat();
         applyRequest(seat, request);
+        validateSeatUniqueness(seat, null);
         validateRoomCapacity(seat, null);
         return mapToResponse(seatRepository.save(seat));
     }
@@ -108,6 +144,7 @@ public class SeatServiceImpl implements SeatService {
                 .orElseThrow(() -> new ResourceNotFoundException("Seat not found: " + id));
         Long originalRoomId = seat.getRoom() != null ? seat.getRoom().getId() : null;
         applyRequest(seat, request);
+        validateSeatUniqueness(seat, id);
         validateRoomCapacity(seat, originalRoomId);
         return mapToResponse(seatRepository.save(seat));
     }
@@ -115,8 +152,13 @@ public class SeatServiceImpl implements SeatService {
     @Override
     @Transactional
     public void deleteSeat(Long id) {
-        Seat seat = seatRepository.findByIdAndIsDeletedFalse(id)
+        seatRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Seat not found: " + id));
+        boolean hasActiveBookingSeats = showtimeSeatRepository.existsBySeatIdAndStatusIn(
+                id, List.of(ShowtimeSeatStatus.HELD, ShowtimeSeatStatus.BOOKED));
+        if (hasActiveBookingSeats) {
+            throw new BusinessException("Cannot delete seat because it is currently held or booked in a showtime");
+        }
         seatRepository.softDeleteById(id, LocalDateTime.now());
     }
 
@@ -127,9 +169,12 @@ public class SeatServiceImpl implements SeatService {
             seat.setRoom(room);
         }
         if (request.row() != null) {
-            seat.setRow(request.row());
+            seat.setRow(request.row().trim().toUpperCase());
         }
         if (request.seatNumber() != null) {
+            if (request.seatNumber() <= 0) {
+                throw new BusinessException("seatNumber must be greater than 0");
+            }
             seat.setSeatNumber(request.seatNumber());
         }
         if (request.seatType() != null) {
@@ -140,6 +185,22 @@ public class SeatServiceImpl implements SeatService {
         }
         if (request.isActive() != null) {
             seat.setIsActive(request.isActive());
+        } else if (seat.getIsActive() == null) {
+            seat.setIsActive(true);
+        }
+    }
+
+    private void validateSeatUniqueness(Seat seat, Long currentSeatId) {
+        if (seat.getRoom() == null || seat.getRow() == null || seat.getSeatNumber() == null) {
+            return;
+        }
+        boolean exists = currentSeatId == null
+                ? seatRepository.existsByRoomIdAndRowIgnoreCaseAndSeatNumberAndIsDeletedFalse(
+                        seat.getRoom().getId(), seat.getRow(), seat.getSeatNumber())
+                : seatRepository.existsByRoomIdAndRowIgnoreCaseAndSeatNumberAndIsDeletedFalseAndIdNot(
+                        seat.getRoom().getId(), seat.getRow(), seat.getSeatNumber(), currentSeatId);
+        if (exists) {
+            throw new ConflictException("Seat " + seat.getRow() + seat.getSeatNumber() + " already exists in this room");
         }
     }
 
@@ -173,5 +234,4 @@ public class SeatServiceImpl implements SeatService {
     private String normalizeSeatTypeName(String seatType) {
         return "NORMAL".equalsIgnoreCase(seatType) ? "STANDARD" : seatType;
     }
-
 }

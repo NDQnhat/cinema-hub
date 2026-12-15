@@ -9,4 +9,5 @@ import java.util.List;
 @Repository
 public interface UserPromotionRepository extends JpaRepository<UserPromotion, Long> {
     List<UserPromotion> findByUserIdOrderBySavedAtDesc(Long userId);
+    boolean existsByUserIdAndPromoCodeIgnoreCase(Long userId, String promoCode);
 }

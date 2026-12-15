@@ -23,6 +23,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @RestController
 @PreAuthorize("hasRole('ADMIN')")
@@ -35,8 +37,13 @@ public class AdminActorController extends BaseAdminController {
     @GetMapping("/actors")
     @Transactional(readOnly = true)
     public ResponseEntity<ApiResponse<List<PersonResponse>>> getAllActors() {
+        Map<Long, Long> movieCountByActor = actorRepository.countMovieAssignmentsGroupedByActor().stream()
+                .collect(Collectors.toMap(
+                        row -> ((Number) row[0]).longValue(),
+                        row -> ((Number) row[1]).longValue(),
+                        Long::sum));
         List<PersonResponse> actors = actorRepository.findAll().stream()
-                .map(this::mapToResponse)
+                .map(actor -> mapToResponse(actor, movieCountByActor.getOrDefault(actor.getId(), 0L)))
                 .toList();
         return ResponseEntity.ok(ApiResponse.success(actors, "Success"));
     }
@@ -90,13 +97,17 @@ public class AdminActorController extends BaseAdminController {
     }
 
     private PersonResponse mapToResponse(Actor actor) {
+        return mapToResponse(actor, actorRepository.countMovieAssignments(actor.getId()));
+    }
+
+    private PersonResponse mapToResponse(Actor actor, long movieCount) {
         return new PersonResponse(
                 actor.getId(),
                 actor.getFullName(),
                 actor.getFullName(),
                 actor.getAvatarUrl(),
                 actor.getBio(),
-                actorRepository.countMovieAssignments(actor.getId())
+                movieCount
         );
     }
 

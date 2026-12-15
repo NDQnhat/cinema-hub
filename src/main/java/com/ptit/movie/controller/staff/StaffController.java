@@ -31,9 +31,8 @@ public class StaffController {
     @PreAuthorize("hasRole('STAFF') or hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<TicketResponse>> checkInTicket(
             @AuthenticationPrincipal CustomUserDetails principal,
-            @RequestParam @NotBlank String qrCode,
-            @RequestParam(required = false) Long staffId) {
-        Long effectiveStaffId = staffId != null ? staffId : principal.getUser().getId();
+            @RequestParam @NotBlank String qrCode) {
+        Long effectiveStaffId = principal.getUser().getId();
         TicketResponse response = staffService.checkInTicket(qrCode, effectiveStaffId);
         return ResponseEntity.ok(ApiResponse.success(response, "Check-in successfully"));
     }
@@ -43,9 +42,8 @@ public class StaffController {
     @PreAuthorize("hasRole('STAFF') or hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<TicketResponse>> checkInTicketImage(
             @AuthenticationPrincipal CustomUserDetails principal,
-            @RequestParam("qrImage") MultipartFile qrImage,
-            @RequestParam(required = false) Long staffId) {
-        Long effectiveStaffId = staffId != null ? staffId : principal.getUser().getId();
+            @RequestParam("qrImage") MultipartFile qrImage) {
+        Long effectiveStaffId = principal.getUser().getId();
         TicketResponse response = staffService.checkInTicketImage(qrImage, effectiveStaffId);
         return ResponseEntity.ok(ApiResponse.success(response, "Check-in successfully"));
     }

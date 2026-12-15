@@ -35,7 +35,7 @@ public class AdminMovieController extends BaseAdminController {
             @RequestParam(name = "status", required = false) String status,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size) {
-        Pageable pageable = PageRequest.of(page, size);
+        Pageable pageable = safePageRequest(page, size);
         PagedResponse<MovieResponseDTO> response = movieService.getMovies(parseMovieStatus(status), pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
     }
@@ -50,7 +50,7 @@ public class AdminMovieController extends BaseAdminController {
     public ResponseEntity<ApiResponse<PagedResponse<MovieResponseDTO>>> getNowPlayingMovies(
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size) {
-        Pageable pageable = PageRequest.of(page, size);
+        Pageable pageable = safePageRequest(page, size);
         PagedResponse<MovieResponseDTO> response = movieService.getMovies(MovieStatus.NOW_SHOWING, pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
     }
@@ -59,7 +59,7 @@ public class AdminMovieController extends BaseAdminController {
     public ResponseEntity<ApiResponse<PagedResponse<MovieResponseDTO>>> getUpcomingMovies(
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size) {
-        Pageable pageable = PageRequest.of(page, size);
+        Pageable pageable = safePageRequest(page, size);
         PagedResponse<MovieResponseDTO> response = movieService.getMovies(MovieStatus.COMING_SOON, pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
     }
@@ -73,7 +73,7 @@ public class AdminMovieController extends BaseAdminController {
             @RequestParam(name = "year", required = false) Integer year,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size) {
-        Pageable pageable = PageRequest.of(page, size);
+        Pageable pageable = safePageRequest(page, size);
         PagedResponse<MovieResponseDTO> response = movieService.searchMovies(keyword, genreId, type, country, year, pageable);
         return ResponseEntity.ok(ApiResponse.success(response, "Success"));
     }
@@ -96,6 +96,12 @@ public class AdminMovieController extends BaseAdminController {
     public ResponseEntity<ApiResponse<Void>> deleteMovie(@PathVariable Long id) {
         movieService.deleteMovie(id);
         return ResponseEntity.ok(ApiResponse.success(null, "Deleted successfully"));
+    }
+
+    private Pageable safePageRequest(int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 100));
+        return PageRequest.of(safePage, safeSize);
     }
 
     private MovieStatus parseMovieStatus(String rawStatus) {

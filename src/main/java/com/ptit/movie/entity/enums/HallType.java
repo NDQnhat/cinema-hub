@@ -21,8 +21,9 @@ public enum HallType {
         if (dbValue == null) {
             return null;
         }
+        String normalized = dbValue.trim();
         for (HallType type : values()) {
-            if (type.dbValue.equalsIgnoreCase(dbValue)) {
+            if (type.dbValue.equalsIgnoreCase(normalized) || type.name().equalsIgnoreCase(normalized)) {
                 return type;
             }
         }

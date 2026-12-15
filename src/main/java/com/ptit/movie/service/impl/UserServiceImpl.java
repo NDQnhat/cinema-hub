@@ -4,7 +4,10 @@ import com.ptit.movie.dto.request.UserRequest;
 import com.ptit.movie.dto.response.UserResponse;
 import com.ptit.movie.entity.Role;
 import com.ptit.movie.entity.User;
+import com.ptit.movie.exception.BusinessException;
+import com.ptit.movie.exception.ConflictException;
 import com.ptit.movie.exception.ResourceNotFoundException;
+import com.ptit.movie.repository.RefreshTokenRepository;
 import com.ptit.movie.repository.RoleRepository;
 import com.ptit.movie.repository.UserRepository;
 import com.ptit.movie.service.UserService;
@@ -22,12 +25,13 @@ public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Override
     @Transactional(readOnly = true)
     public List<UserResponse> getAllUsers() {
-        return userRepository.findAll().stream().map(this::mapToResponse).toList();
+        return userRepository.findAllWithRoles().stream().map(this::mapToResponse).toList();
     }
 
     @Override
@@ -42,10 +46,18 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public UserResponse createUser(UserRequest request) {
         if (request.password() == null || request.password().isBlank()) {
-            throw new RuntimeException("Password is required");
+            throw new BusinessException("Password is required");
         }
-        if (request.email() != null && userRepository.existsByEmail(request.email())) {
-            throw new RuntimeException("Email is already taken");
+        String normalizedEmail = request.email() != null ? request.email().trim().toLowerCase() : null;
+        if (normalizedEmail == null || normalizedEmail.isBlank()) {
+            throw new BusinessException("Email is required");
+        }
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            throw new ConflictException("Email is already taken");
+        }
+        String normalizedPhone = request.phone() != null ? request.phone().replaceAll("\\s+", "") : null;
+        if (normalizedPhone != null && !normalizedPhone.isBlank() && userRepository.existsByPhone(normalizedPhone)) {
+            throw new ConflictException("Phone number is already taken");
         }
 
         Role userRole = roleRepository.findBySlug("ROLE_USER")
@@ -56,6 +68,10 @@ public class UserServiceImpl implements UserService {
 
         User user = new User();
         applyRequest(user, request, true);
+        user.setEmail(normalizedEmail);
+        if (normalizedPhone != null && !normalizedPhone.isBlank()) {
+            user.setPhone(normalizedPhone);
+        }
         user.setRoles(Collections.singleton(userRole));
         user.setIsActive(request.isActive() != null ? request.isActive() : true);
         return mapToResponse(userRepository.save(user));
@@ -67,13 +83,22 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
 
-        if (request.email() != null && !request.email().equalsIgnoreCase(user.getEmail())
-                && userRepository.existsByEmail(request.email())) {
-            throw new RuntimeException("Email is already taken");
+        String normalizedEmail = request.email() != null ? request.email().trim().toLowerCase() : null;
+        if (normalizedEmail != null && !normalizedEmail.equalsIgnoreCase(user.getEmail())
+                && userRepository.existsByEmail(normalizedEmail)) {
+            throw new ConflictException("Email is already taken");
         }
 
+        boolean wasActive = Boolean.TRUE.equals(user.getIsActive());
         applyRequest(user, request, false);
-        return mapToResponse(userRepository.save(user));
+        if (normalizedEmail != null) {
+            user.setEmail(normalizedEmail);
+        }
+        User saved = userRepository.save(user);
+        if (wasActive && !Boolean.TRUE.equals(saved.getIsActive())) {
+            refreshTokenRepository.revokeAllByUserId(id);
+        }
+        return mapToResponse(saved);
     }
 
     @Override
@@ -81,6 +106,7 @@ public class UserServiceImpl implements UserService {
     public void deleteUser(Long id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+        refreshTokenRepository.revokeAllByUserId(id);
         userRepository.delete(user);
     }
 
@@ -90,6 +116,7 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
         user.setIsActive(false);
+        refreshTokenRepository.revokeAllByUserId(id);
         return mapToResponse(userRepository.save(user));
     }
 
@@ -104,10 +131,10 @@ public class UserServiceImpl implements UserService {
 
     private void applyRequest(User user, UserRequest request, boolean isCreate) {
         if (request.email() != null) {
-            user.setEmail(request.email());
+            user.setEmail(request.email().trim().toLowerCase());
         }
         if (request.phone() != null) {
-            user.setPhone(request.phone());
+            user.setPhone(request.phone().replaceAll("\\s+", ""));
         }
         if (request.fullName() != null) {
             user.setFullName(request.fullName());
@@ -127,7 +154,7 @@ public class UserServiceImpl implements UserService {
         if (request.password() != null && !request.password().isBlank()) {
             user.setPasswordHash(passwordEncoder.encode(request.password()));
         } else if (isCreate) {
-            user.setPasswordHash(passwordEncoder.encode(request.password()));
+            throw new BusinessException("Password is required");
         }
     }
 
@@ -140,7 +167,7 @@ public class UserServiceImpl implements UserService {
                 user.getAvatarUrl(),
                 user.getDateOfBirth(),
                 user.getGender(),
-                user.getRoles().isEmpty() ? null : user.getRoles().iterator().next().getId(),
+                user.getRoles() == null || user.getRoles().isEmpty() ? null : user.getRoles().iterator().next().getId(),
                 user.getIsActive(),
                 user.getEmailVerifiedAt(),
                 user.getLastLoginAt(),
@@ -149,4 +176,3 @@ public class UserServiceImpl implements UserService {
         );
     }
 }
-

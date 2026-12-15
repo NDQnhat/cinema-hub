@@ -15,10 +15,16 @@ import java.util.List;
 
 @Repository
 public interface ShowtimeSeatRepository extends JpaRepository<ShowtimeSeat, Long> {
-    
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT s FROM ShowtimeSeat s WHERE s.showtime.id = :showtimeId AND s.seat.id IN :seatIds")
+    @Query("SELECT s FROM ShowtimeSeat s WHERE s.showtime.id = :showtimeId AND s.seat.id IN :seatIds ORDER BY s.id ASC")
     List<ShowtimeSeat> findWithLockByShowtimeIdAndSeatIdIn(@Param("showtimeId") Long showtimeId, @Param("seatIds") List<Long> seatIds);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM ShowtimeSeat s WHERE s.id IN :ids ORDER BY s.id ASC")
+    List<ShowtimeSeat> findWithLockByIdInOrderByIdAsc(@Param("ids") Collection<Long> ids);
+
+    boolean existsBySeatIdAndStatusIn(Long seatId, Collection<ShowtimeSeatStatus> statuses);
 
     List<ShowtimeSeat> findByStatusAndHeldUntilBefore(ShowtimeSeatStatus status, LocalDateTime heldUntil);
 

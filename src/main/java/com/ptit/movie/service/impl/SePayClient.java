@@ -51,7 +51,14 @@ public class SePayClient {
     @Value("${app.sepay.api-url:https://sandbox.sepay.vn/userapi/transactions/list}")
     private String apiUrl;
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate = createRestTemplate();
+
+    private static RestTemplate createRestTemplate() {
+        org.springframework.http.client.SimpleClientHttpRequestFactory factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(java.time.Duration.ofSeconds(5));
+        factory.setReadTimeout(java.time.Duration.ofSeconds(15));
+        return new RestTemplate(factory);
+    }
 
     public String buildTransferContent(String orderCode) {
         return "MOV" + orderCode;
