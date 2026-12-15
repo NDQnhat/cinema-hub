@@ -1,16 +1,20 @@
 package com.ptit.movie.controller.client;
 
 import com.ptit.movie.dto.request.BookingRequest;
+import com.ptit.movie.dto.request.RefundSubmitRequest;
 import com.ptit.movie.dto.response.ApiResponse;
 import com.ptit.movie.dto.response.BookingResponse;
-import com.ptit.movie.entity.Booking;
+import com.ptit.movie.dto.response.RefundRequestResponse;
 import com.ptit.movie.entity.enums.BookingStatus;
+import com.ptit.movie.exception.BusinessException;
 import com.ptit.movie.security.config.CustomUserDetails;
 import com.ptit.movie.service.BookingService;
+import com.ptit.movie.service.RefundService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -28,6 +32,9 @@ import java.util.Objects;
 public class BookingController {
 
     private final BookingService bookingService;
+
+    @Autowired(required = false)
+    private RefundService refundService;
 
     @Operation(summary = "Danh sach booking cua user dang dang nhap")
     @GetMapping("/my")
@@ -103,6 +110,36 @@ public class BookingController {
             @PathVariable Long id) {
         bookingService.expireBooking(id, currentUserId(principal));
         return ResponseEntity.ok(ApiResponse.success(null, "Don dat ve da het han"));
+    }
+
+    @Operation(summary = "Gửi yêu cầu hoàn tiền cho đơn vé đã thanh toán (chờ Admin duyệt)")
+    @PostMapping("/{id}/refund-request")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<ApiResponse<RefundRequestResponse>> submitRefundRequest(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            @PathVariable Long id,
+            @Valid @RequestBody RefundSubmitRequest request) {
+        if (refundService == null) {
+            throw new BusinessException("Dịch vụ hoàn tiền chưa sẵn sàng");
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
+                refundService.submitRefundRequest(id, currentUserId(principal), request.reason()),
+                "Đã gửi yêu cầu hoàn tiền, vui lòng chờ Admin xét duyệt"
+        ));
+    }
+
+    @Operation(summary = "Xem trạng thái yêu cầu hoàn tiền mới nhất của đơn đặt vé")
+    @GetMapping("/{id}/refund-request")
+    @PreAuthorize("hasRole('USER') or hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<RefundRequestResponse>> getRefundRequestStatus(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            @PathVariable Long id) {
+        if (refundService == null) {
+            return ResponseEntity.ok(ApiResponse.success(null, "Success"));
+        }
+        RefundRequestResponse resp = refundService.getLatestRefundRequestForBooking(
+                id, currentUserId(principal), hasAdminRole(principal));
+        return ResponseEntity.ok(ApiResponse.success(resp, "Success"));
     }
 
     private Long currentUserId(CustomUserDetails principal) {

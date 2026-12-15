@@ -221,8 +221,7 @@ public class BookingServiceImpl implements BookingService {
             throw new ForbiddenException("You do not own this booking");
         }
         if (booking.getStatus() == BookingStatus.PAID) {
-            cancelPaidBooking(bookingId, userId);
-            return;
+            throw new BusinessException("Đơn đặt vé đã thanh toán cần gửi yêu cầu hoàn tiền qua /bookings/" + bookingId + "/refund-request để Quản trị viên xét duyệt");
         }
         if (booking.getStatus() != BookingStatus.PENDING && booking.getStatus() != BookingStatus.CONFIRMED) {
             throw new BusinessException("Booking cannot be cancelled");
