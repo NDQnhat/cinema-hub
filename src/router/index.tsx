@@ -33,6 +33,7 @@ const BookingDetailPage = lazy(() => import('../pages/user/BookingDetailPage'));
 const MyPromotionsPage = lazy(() => import('../pages/user/MyPromotionsPage'));
 const CreateReviewPage = lazy(() => import('../pages/user/CreateReviewPage'));
 const ProfilePage = lazy(() => import('../pages/user/ProfilePage'));
+const NotificationsPage = lazy(() => import('../pages/user/NotificationsPage'));
 
 const wrap = (el: React.ReactNode) => (
   <Suspense fallback={<PageLoading />}>{el}</Suspense>
@@ -75,6 +76,10 @@ const router = createBrowserRouter([
       {
         path: 'profile',
         element: <ProtectedRoute>{wrap(<ProfilePage />)}</ProtectedRoute>,
+      },
+      {
+        path: 'notifications',
+        element: <ProtectedRoute>{wrap(<NotificationsPage />)}</ProtectedRoute>,
       },
     ],
   },

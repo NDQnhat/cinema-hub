@@ -23,7 +23,9 @@ import {
 import useAuthStore from '../stores/authStore';
 import useUIStore from '../stores/uiStore';
 import Toast from '../components/common/Toast';
+import NotificationBell from '../components/common/NotificationBell';
 import authService from '../services/authService';
+import useNotificationStore from '../stores/notificationStore';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Trang chủ', icon: Home },
@@ -43,6 +45,7 @@ const Header: React.FC = () => {
   const handleLogout = async () => {
     // refreshToken được gửi tự động qua HttpOnly Cookie — không cần lấy từ localStorage
     await authService.logout();
+    useNotificationStore.getState().reset();
     clearAuth();
     showSuccess('Đăng xuất thành công');
     navigate('/');
@@ -95,41 +98,44 @@ const Header: React.FC = () => {
                 </Link>
               </>
             ) : (
-              <div className="relative">
-                <button
-                  onClick={() => setUserMenuOpen(!userMenuOpen)}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-white/10 transition-all duration-200"
-                >
-                  <div className="w-8 h-8 rounded-full bg-primary-600 flex items-center justify-center text-xs font-bold text-white shadow-lg shadow-primary-950/20">
-                    {user?.fullName?.charAt(0).toUpperCase() || 'U'}
-                  </div>
-                  <span className="text-sm text-white hidden sm:block max-w-[120px] truncate">{user?.fullName}</span>
-                  <ChevronDown size={16} className="text-dark-400" aria-hidden="true" />
-                </button>
-                {userMenuOpen && (
-                  <>
-                    <div className="fixed inset-0 z-10" onClick={() => setUserMenuOpen(false)} />
-                    <div className="absolute right-0 top-full mt-2 w-52 bg-dark-900/95 border border-white/10 rounded-2xl shadow-2xl shadow-black/30 z-20 overflow-hidden backdrop-blur-md">
-                      <Link to="/profile" onClick={() => setUserMenuOpen(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm text-dark-200 hover:bg-white/5 hover:text-white transition-colors">
-                        <User size={16} aria-hidden="true" />
-                        Tài khoản
-                      </Link>
-                      <Link to="/my-bookings" onClick={() => setUserMenuOpen(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm text-dark-200 hover:bg-white/5 hover:text-white transition-colors">
-                        <Ticket size={16} aria-hidden="true" />
-                        Vé của tôi
-                      </Link>
-                      <Link to="/my-promotions" onClick={() => setUserMenuOpen(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm text-dark-200 hover:bg-white/5 hover:text-white transition-colors">
-                        <Gift size={16} aria-hidden="true" />
-                        Voucher của tôi
-                      </Link>
-                      <hr className="border-dark-700 my-1" />
-                      <button onClick={handleLogout} className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-red-400 hover:bg-red-900/20 transition-colors">
-                        <LogOut size={16} aria-hidden="true" />
-                        Đăng xuất
-                      </button>
+              <div className="flex items-center gap-1.5">
+                <NotificationBell />
+                <div className="relative">
+                  <button
+                    onClick={() => setUserMenuOpen(!userMenuOpen)}
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-white/10 transition-all duration-200"
+                  >
+                    <div className="w-8 h-8 rounded-full bg-primary-600 flex items-center justify-center text-xs font-bold text-white shadow-lg shadow-primary-950/20">
+                      {user?.fullName?.charAt(0).toUpperCase() || 'U'}
                     </div>
-                  </>
-                )}
+                    <span className="text-sm text-white hidden sm:block max-w-[120px] truncate">{user?.fullName}</span>
+                    <ChevronDown size={16} className="text-dark-400" aria-hidden="true" />
+                  </button>
+                  {userMenuOpen && (
+                    <>
+                      <div className="fixed inset-0 z-10" onClick={() => setUserMenuOpen(false)} />
+                      <div className="absolute right-0 top-full mt-2 w-52 bg-dark-900/95 border border-white/10 rounded-2xl shadow-2xl shadow-black/30 z-20 overflow-hidden backdrop-blur-md">
+                        <Link to="/profile" onClick={() => setUserMenuOpen(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm text-dark-200 hover:bg-white/5 hover:text-white transition-colors">
+                          <User size={16} aria-hidden="true" />
+                          Tài khoản
+                        </Link>
+                        <Link to="/my-bookings" onClick={() => setUserMenuOpen(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm text-dark-200 hover:bg-white/5 hover:text-white transition-colors">
+                          <Ticket size={16} aria-hidden="true" />
+                          Vé của tôi
+                        </Link>
+                        <Link to="/my-promotions" onClick={() => setUserMenuOpen(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm text-dark-200 hover:bg-white/5 hover:text-white transition-colors">
+                          <Gift size={16} aria-hidden="true" />
+                          Voucher của tôi
+                        </Link>
+                        <hr className="border-dark-700 my-1" />
+                        <button onClick={handleLogout} className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-red-400 hover:bg-red-900/20 transition-colors">
+                          <LogOut size={16} aria-hidden="true" />
+                          Đăng xuất
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
             )}
 
