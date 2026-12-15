@@ -11,6 +11,7 @@ import {
     QrCode,
     Ticket,
     RotateCcw,
+    Crown,
 } from 'lucide-react';
 import { ConfigProvider } from 'antd';
 import { useAuth } from '../contexts/AuthContext';
@@ -36,6 +37,7 @@ const ActorsPage = lazy(() => import('./pages/PeoplePage').then((m) => ({ defaul
 const DirectorsPage = lazy(() => import('./pages/PeoplePage').then((m) => ({ default: m.DirectorsPage })));
 const CombosPage = lazy(() => import('./pages/CombosPage'));
 const RefundsPage = lazy(() => import('./pages/RefundsPage'));
+const LoyaltyPage = lazy(() => import('./pages/LoyaltyPage'));
 const StaffCheckInPage = lazy(() => import('./pages/staff/StaffCheckInPage'));
 const StaffPosPage = lazy(() => import('./pages/staff/StaffPosPage'));
 const StaffBookingsPage = lazy(() => import('./pages/staff/StaffBookingsPage'));
@@ -127,7 +129,8 @@ const AdminDashboard = ({ mode }: { mode?: 'admin' | 'staff' }) => {
                 { id: 'bookings', label: 'Đặt vé', icon: <CreditCard size={18} />, path: '/admin/bookings' },
                 { id: 'payments', label: 'Thanh toán', icon: <CreditCard size={18} />, path: '/admin/payments' },
                 { id: 'refunds', label: 'Hoàn tiền', icon: <RotateCcw size={18} />, path: '/admin/refunds' },
-                { id: 'users', label: 'Người dùng', icon: <Users size={18} />, path: '/admin/users' }
+                { id: 'users', label: 'Người dùng', icon: <Users size={18} />, path: '/admin/users' },
+                { id: 'loyalty', label: 'Hội viên & Điểm', icon: <Crown size={18} />, path: '/admin/loyalty' }
             ]
         },
         {
@@ -187,6 +190,7 @@ const AdminDashboard = ({ mode }: { mode?: 'admin' | 'staff' }) => {
             case 'bookings': return <BookingPage />;
             case 'payments': return <PaymentPage />;
             case 'refunds': return <RefundsPage />;
+            case 'loyalty': return <LoyaltyPage />;
             case 'revenue': return <RevenuePage />;
             case 'showtimes': return <ShowtimesPage />;
             case 'prices': return <PricesPage />;
