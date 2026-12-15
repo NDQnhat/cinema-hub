@@ -14,4 +14,6 @@ public interface NewsPostRepository extends JpaRepository<NewsPost, Long> {
     List<NewsPost> findByIsPublishedTrueOrderByCreatedAtDesc();
     List<NewsPost> findByCategoryAndIsPublishedTrueOrderByCreatedAtDesc(NewsCategory category);
     Optional<NewsPost> findByIdAndIsPublishedTrue(Long id);
+    boolean existsBySlug(String slug);
+    boolean existsBySlugAndIdNot(String slug, Long id);
 }

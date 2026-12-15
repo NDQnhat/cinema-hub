@@ -147,4 +147,33 @@ public class NewsPostServiceTest {
         assertDoesNotThrow(() -> newsPostService.deleteNews(1L));
         verify(newsPostRepository, times(1)).delete(newsPost);
     }
+
+    @Test
+    void createNews_normalizesVietnameseSlugAndDisambiguatesDuplicates() {
+        NewsPostRequest req = new NewsPostRequest(
+                "Liên Hoan Phim Mùa Hè 2026 — Đặc Biệt!",
+                null,
+                null,
+                "Tóm tắt",
+                "Nội dung",
+                NewsCategory.EVENT,
+                1L,
+                null,
+                true
+        );
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(author));
+        when(newsPostRepository.existsBySlug("lien-hoan-phim-mua-he-2026-dac-biet")).thenReturn(true);
+        when(newsPostRepository.existsBySlug("lien-hoan-phim-mua-he-2026-dac-biet-2")).thenReturn(false);
+        when(newsPostRepository.save(any(NewsPost.class))).thenAnswer(inv -> {
+            NewsPost p = inv.getArgument(0);
+            p.setId(5L);
+            return p;
+        });
+
+        NewsPostResponse resp = newsPostService.createNews(req);
+        assertEquals("lien-hoan-phim-mua-he-2026-dac-biet-2", resp.slug());
+        assertTrue(resp.isPublished());
+        assertEquals(0, resp.viewCount());
+    }
 }

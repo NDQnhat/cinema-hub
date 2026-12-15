@@ -13,12 +13,17 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
 public class NewsPostServiceImpl implements NewsPostService {
+
+    private static final Pattern COMBINING_DIACRITICS = Pattern.compile("\\p{M}+");
 
     private final NewsPostRepository newsPostRepository;
     private final UserRepository userRepository;
@@ -70,8 +75,14 @@ public class NewsPostServiceImpl implements NewsPostService {
     @Transactional
     public NewsPostResponse createNews(NewsPostRequest request) {
         NewsPost post = new NewsPost();
-        applyRequest(post, request);
+        applyRequest(post, request, null);
         post.setCreatedAt(LocalDateTime.now());
+        if (post.getIsPublished() == null) {
+            post.setIsPublished(Boolean.TRUE);
+        }
+        if (post.getViewCount() == null) {
+            post.setViewCount(0);
+        }
         return mapToResponse(newsPostRepository.save(post));
     }
 
@@ -80,7 +91,7 @@ public class NewsPostServiceImpl implements NewsPostService {
     public NewsPostResponse updateNews(Long id, NewsPostRequest request) {
         NewsPost post = newsPostRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("News post not found: " + id));
-        applyRequest(post, request);
+        applyRequest(post, request, id);
         return mapToResponse(newsPostRepository.save(post));
     }
 
@@ -92,12 +103,15 @@ public class NewsPostServiceImpl implements NewsPostService {
         newsPostRepository.delete(post);
     }
 
-    private void applyRequest(NewsPost post, NewsPostRequest request) {
+    private void applyRequest(NewsPost post, NewsPostRequest request, Long existingId) {
         if (request.title() != null) {
-            post.setTitle(request.title());
+            post.setTitle(request.title().trim());
         }
-        if (request.slug() != null) {
-            post.setSlug(request.slug());
+        String rawSlug = request.slug() != null && !request.slug().isBlank()
+                ? request.slug()
+                : (post.getSlug() == null ? request.title() : null);
+        if (rawSlug != null) {
+            post.setSlug(ensureUniqueSlug(slugifyVietnamese(rawSlug), existingId));
         }
         if (request.thumbnailUrl() != null) {
             post.setThumbnailUrl(request.thumbnailUrl());
@@ -124,6 +138,32 @@ public class NewsPostServiceImpl implements NewsPostService {
         }
     }
 
+    String slugifyVietnamese(String input) {
+        if (input == null || input.isBlank()) {
+            return "post-" + System.currentTimeMillis();
+        }
+        String replaced = input.trim().replace('đ', 'd').replace('Đ', 'D');
+        String normalized = Normalizer.normalize(replaced, Normalizer.Form.NFD);
+        String withoutDiacritics = COMBINING_DIACRITICS.matcher(normalized).replaceAll("");
+        String slug = withoutDiacritics
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", "-")
+                .replaceAll("^-+|-+$", "");
+        return slug.isBlank() ? "post-" + System.currentTimeMillis() : slug;
+    }
+
+    private String ensureUniqueSlug(String baseSlug, Long existingId) {
+        String candidate = baseSlug;
+        int suffix = 2;
+        while (existingId == null
+                ? newsPostRepository.existsBySlug(candidate)
+                : newsPostRepository.existsBySlugAndIdNot(candidate, existingId)) {
+            candidate = baseSlug + "-" + suffix;
+            suffix++;
+        }
+        return candidate;
+    }
+
     private NewsPostResponse mapToResponse(NewsPost post) {
         return new NewsPostResponse(
                 post.getId(),
@@ -140,4 +180,3 @@ public class NewsPostServiceImpl implements NewsPostService {
         );
     }
 }
-
