@@ -1,4 +1,4 @@
-﻿-- MySQL dump 10.13  Distrib 8.0.44, for Win64 (x86_64)
+-- MySQL dump 10.13  Distrib 8.0.44, for Win64 (x86_64)
 --
 -- Host: localhost    Database: cinema_db
 -- ------------------------------------------------------
@@ -107,6 +107,8 @@ DROP TABLE IF EXISTS `bookings`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `bookings` (
   `discount_amount` decimal(10,0) DEFAULT NULL,
+  `points_used` int NOT NULL DEFAULT '0',
+  `points_discount` decimal(10,0) NOT NULL DEFAULT '0',
   `final_amount` decimal(10,0) NOT NULL,
   `subtotal_food` decimal(10,0) DEFAULT NULL,
   `subtotal_ticket` decimal(10,0) NOT NULL,
@@ -215,7 +217,9 @@ DROP TABLE IF EXISTS `loyalty_points`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `loyalty_points` (
   `current_points` int NOT NULL,
-  `total_earned` int NOT NULL,
+  	otal_earned int NOT NULL,
+  `total_spend` decimal(14,0) NOT NULL DEFAULT '0',
+  `total_tickets` int NOT NULL DEFAULT '0',
   `updated_at` datetime(6) DEFAULT NULL,
   `user_id` bigint NOT NULL,
   `tier` enum('BRONZE','GOLD','PLATINUM','SILVER') DEFAULT NULL,
@@ -227,6 +231,28 @@ CREATE TABLE `loyalty_points` (
 --
 -- Table structure for table `movie_actors`
 --
+
+DROP TABLE IF EXISTS `loyalty_configs`;
+CREATE TABLE `loyalty_configs` (
+  `id` bigint NOT NULL DEFAULT 1,
+  `vnd_per_point` decimal(10,0) NOT NULL DEFAULT 10000,
+  `point_redeem_value_vnd` decimal(10,0) NOT NULL DEFAULT 1000,
+  `max_redeem_percent` int NOT NULL DEFAULT 50,
+  `silver_min_points` int NOT NULL DEFAULT 500,
+  `silver_min_spend` decimal(14,0) NOT NULL DEFAULT 2000000,
+  `silver_min_tickets` int NOT NULL DEFAULT 5,
+  `silver_multiplier` decimal(4,2) NOT NULL DEFAULT 1.10,
+  `gold_min_points` int NOT NULL DEFAULT 2000,
+  `gold_min_spend` decimal(14,0) NOT NULL DEFAULT 5000000,
+  `gold_min_tickets` int NOT NULL DEFAULT 15,
+  `gold_multiplier` decimal(4,2) NOT NULL DEFAULT 1.25,
+  `platinum_min_points` int NOT NULL DEFAULT 5000,
+  `platinum_min_spend` decimal(14,0) NOT NULL DEFAULT 10000000,
+  `platinum_min_tickets` int NOT NULL DEFAULT 30,
+  `platinum_multiplier` decimal(4,2) NOT NULL DEFAULT 1.50,
+  `updated_at` datetime(6) DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 DROP TABLE IF EXISTS `movie_actors`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;

@@ -33,6 +33,7 @@ import com.ptit.movie.repository.TicketRepository;
 import com.ptit.movie.service.ComboService;
 import com.ptit.movie.service.EmailService;
 import com.ptit.movie.service.EmailTemplateService;
+import com.ptit.movie.service.MembershipService;
 import com.ptit.movie.service.NotificationService;
 import com.ptit.movie.service.PaymentService;
 import com.ptit.movie.service.PromotionService;
@@ -93,6 +94,9 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Autowired(required = false)
     private NotificationService notificationService;
+
+    @Autowired(required = false)
+    private MembershipService membershipService;
 
     @Value("${app.payment.webhook-secret:}")
     private String webhookSecret;
@@ -737,6 +741,9 @@ public class PaymentServiceImpl implements PaymentService {
         booking.setStatus(BookingStatus.PAID);
         createTicketsIfMissing(booking);
         bookingRepository.save(booking);
+        if (membershipService != null) {
+            membershipService.earnPointsForBooking(booking);
+        }
         sendPaymentSuccessEmail(booking);
         notifyBookingEvent(
                 booking,
@@ -757,6 +764,9 @@ public class PaymentServiceImpl implements PaymentService {
         releaseSeatsSafely(booking);
         cancelTickets(booking);
         rollbackPromotionAndCombos(booking.getId());
+        if (membershipService != null) {
+            membershipService.refundSpentPointsForUnpaidBooking(booking.getId());
+        }
         notifyBookingEvent(
                 booking,
                 "Thanh toán thất bại #" + booking.getBookingCode(),
@@ -771,6 +781,9 @@ public class PaymentServiceImpl implements PaymentService {
         releaseSeatsSafely(booking);
         cancelTickets(booking);
         rollbackPromotionAndCombos(booking.getId());
+        if (membershipService != null) {
+            membershipService.reversePointsForBooking(booking);
+        }
         notifyBookingEvent(
                 booking,
                 "Hoàn tiền thành công #" + booking.getBookingCode(),

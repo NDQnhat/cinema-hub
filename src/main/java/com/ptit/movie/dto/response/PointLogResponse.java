@@ -5,12 +5,11 @@ import java.time.LocalDateTime;
 
 public record PointLogResponse(
         Long id,
-        Long userId,
         Long bookingId,
+        String bookingCode,
         Integer changeAmount,
         PointActionType actionType,
         String reason,
         LocalDateTime createdAt
 ) {
 }
-

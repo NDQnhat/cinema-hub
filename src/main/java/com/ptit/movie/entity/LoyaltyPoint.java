@@ -11,6 +11,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -37,15 +38,25 @@ public class LoyaltyPoint {
     private User user;
 
     @Column(name = "current_points", nullable = false)
-    private Integer currentPoints;
+    @Builder.Default
+    private Integer currentPoints = 0;
 
     @Column(name = "total_earned", nullable = false)
-    private Integer totalEarned;
+    @Builder.Default
+    private Integer totalEarned = 0;
+
+    @Column(name = "total_spend", nullable = false, precision = 14, scale = 0)
+    @Builder.Default
+    private BigDecimal totalSpend = BigDecimal.ZERO;
+
+    @Column(name = "total_tickets", nullable = false)
+    @Builder.Default
+    private Integer totalTickets = 0;
 
     @Enumerated(EnumType.STRING)
-    private LoyaltyTier tier;
+    @Builder.Default
+    private LoyaltyTier tier = LoyaltyTier.BRONZE;
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 }
-

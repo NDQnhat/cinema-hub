@@ -32,6 +32,7 @@ import com.ptit.movie.service.BookingService;
 import com.ptit.movie.service.ComboService;
 import com.ptit.movie.service.EmailService;
 import com.ptit.movie.service.EmailTemplateService;
+import com.ptit.movie.service.MembershipService;
 import com.ptit.movie.service.NotificationService;
 import com.ptit.movie.service.PaymentService;
 import com.ptit.movie.service.PriceConfigService;
@@ -93,6 +94,9 @@ public class BookingServiceImpl implements BookingService {
 
     @Autowired(required = false)
     private NotificationService notificationService;
+
+    @Autowired(required = false)
+    private MembershipService membershipService;
 
     // Tạo đơn đặt vé — hold ghế, snapshot giá, đặt thời hạn thanh toán 10 phút
     @Override
@@ -236,6 +240,7 @@ public class BookingServiceImpl implements BookingService {
         releaseSeatsForBooking(bookingId);
         promotionService.rollbackPromotion(bookingId);
         restoreCombosSafely(bookingId);
+        refundPointsSafely(bookingId);
         notifyBookingLifecycle(
                 booking,
                 "Hủy đơn đặt vé #" + booking.getBookingCode(),
@@ -345,6 +350,7 @@ public class BookingServiceImpl implements BookingService {
             releaseSeatsForBooking(bookingId);
             promotionService.rollbackPromotion(bookingId);
             restoreCombosSafely(bookingId);
+            refundPointsSafely(bookingId);
             return;
         }
 
@@ -455,6 +461,7 @@ public class BookingServiceImpl implements BookingService {
         releaseSeatsForBooking(booking.getId());
         promotionService.rollbackPromotion(booking.getId());
         restoreCombosSafely(booking.getId());
+        refundPointsSafely(booking.getId());
         notifyBookingLifecycle(
                 booking,
                 "Đơn đặt vé #" + booking.getBookingCode() + " đã hết hạn",
@@ -478,6 +485,12 @@ public class BookingServiceImpl implements BookingService {
     private void restoreCombosSafely(Long bookingId) {
         if (comboService != null) {
             comboService.restoreConcessionStockForBooking(bookingId);
+        }
+    }
+
+    private void refundPointsSafely(Long bookingId) {
+        if (membershipService != null) {
+            membershipService.refundSpentPointsForUnpaidBooking(bookingId);
         }
     }
 
@@ -664,7 +677,9 @@ public class BookingServiceImpl implements BookingService {
                 refundable,
                 refundDeadline,
                 tickets,
-                combos
+                combos,
+                booking.getPointsUsed() != null ? booking.getPointsUsed() : 0,
+                booking.getPointsDiscount() != null ? booking.getPointsDiscount() : BigDecimal.ZERO
         );
     }
 

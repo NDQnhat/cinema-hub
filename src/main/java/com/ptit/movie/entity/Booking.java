@@ -62,6 +62,14 @@ public class Booking {
     @Column(name = "discount_amount", precision = 10, scale = 0)
     private BigDecimal discountAmount;
 
+    @Column(name = "points_used", nullable = false)
+    @Builder.Default
+    private Integer pointsUsed = 0;
+
+    @Column(name = "points_discount", nullable = false, precision = 10, scale = 0)
+    @Builder.Default
+    private BigDecimal pointsDiscount = BigDecimal.ZERO;
+
     @Column(name = "final_amount", nullable = false, precision = 10, scale = 0)
     private BigDecimal finalAmount;
 
