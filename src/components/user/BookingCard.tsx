@@ -100,7 +100,7 @@ const BookingCard: React.FC<BookingCardProps> = ({ booking, onCancel }) => {
         )}
         {canCancel && onCancel && (
           <Button variant="secondary" size="sm" className="flex-1 text-xs text-dark-200 hover:text-white" leftIcon={<XCircle size={14} aria-hidden="true" />} onClick={() => onCancel(booking.id)}>
-            {booking.status === 'PAID' ? 'Hoàn tiền' : 'Hủy vé'}
+            {booking.status === 'PAID' ? 'Yêu cầu hoàn tiền' : 'Hủy vé'}
           </Button>
         )}
       </div>

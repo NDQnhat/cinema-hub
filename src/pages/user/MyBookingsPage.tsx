@@ -24,7 +24,8 @@ const MyBookingsPage: React.FC = () => {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('');
-  const [cancelId, setCancelId] = useState<number | null>(null);
+  const [cancelBookingTarget, setCancelBookingTarget] = useState<Booking | null>(null);
+  const [refundReason, setRefundReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
 
   const load = async (status: string) => {
@@ -39,14 +40,25 @@ const MyBookingsPage: React.FC = () => {
   useEffect(() => { load(activeTab); }, [activeTab]);
 
   const handleCancel = async () => {
-    if (!cancelId) return;
+    if (!cancelBookingTarget) return;
+    if (cancelBookingTarget.status === 'PAID' && !refundReason.trim()) {
+      showError('Vui lòng nhập lý do yêu cầu hoàn tiền');
+      return;
+    }
     setCancelling(true);
     try {
-      await bookingService.cancelBooking(cancelId);
-      showSuccess('Đã hủy vé thành công');
+      if (cancelBookingTarget.status === 'PAID') {
+        await bookingService.submitRefundRequest(cancelBookingTarget.id, refundReason.trim());
+        showSuccess('Đã gửi yêu cầu hoàn tiền. Quản trị viên sẽ xét duyệt sớm nhất!');
+      } else {
+        await bookingService.cancelBooking(cancelBookingTarget.id);
+        showSuccess('Đã hủy vé thành công');
+      }
+      setRefundReason('');
+      setCancelBookingTarget(null);
       load(activeTab);
     } catch (err) { showError(extractError(err)); }
-    finally { setCancelling(false); setCancelId(null); }
+    finally { setCancelling(false); }
   };
 
   return (
@@ -67,13 +79,48 @@ const MyBookingsPage: React.FC = () => {
         <EmptyState title="Chưa có vé nào" description="Bạn chưa đặt vé nào. Hãy đặt vé ngay!" action={<Button variant="primary" onClick={() => navigate('/movies')}>Xem phim ngay</Button>} />
       ) : (
         <div className="space-y-4">
-          {bookings.map((b) => <BookingCard key={b.id} booking={b} onCancel={(id) => setCancelId(id)} />)}
+          {bookings.map((b) => (
+            <BookingCard
+              key={b.id}
+              booking={b}
+              onCancel={() => {
+                setRefundReason('');
+                setCancelBookingTarget(b);
+              }}
+            />
+          ))}
         </div>
       )}
 
-      <Modal isOpen={cancelId !== null} onClose={() => setCancelId(null)} title="Xác nhận hủy vé"
-        footer={<div className="flex gap-3"><Button variant="secondary" fullWidth onClick={() => setCancelId(null)}>Không</Button><Button variant="danger" fullWidth onClick={handleCancel} loading={cancelling}>Có, hủy vé</Button></div>}>
-        <p className="text-dark-300">Bạn có chắc muốn hủy vé này không? Hành động này không thể hoàn tác.</p>
+      <Modal
+        isOpen={cancelBookingTarget !== null}
+        onClose={() => !cancelling && setCancelBookingTarget(null)}
+        title={cancelBookingTarget?.status === 'PAID' ? 'Gửi yêu cầu hoàn tiền' : 'Xác nhận hủy vé'}
+        footer={
+          <div className="flex gap-3">
+            <Button variant="secondary" fullWidth onClick={() => setCancelBookingTarget(null)} disabled={cancelling}>Không</Button>
+            <Button variant="danger" fullWidth onClick={handleCancel} loading={cancelling}>
+              {cancelBookingTarget?.status === 'PAID' ? 'Gửi yêu cầu' : 'Có, hủy vé'}
+            </Button>
+          </div>
+        }
+      >
+        {cancelBookingTarget?.status === 'PAID' ? (
+          <div className="space-y-3">
+            <p className="text-dark-300 text-sm">
+              Đơn đã thanh toán cần được Quản trị viên xét duyệt trước khi hoàn tiền (chỉ áp dụng trước giờ chiếu ít nhất 12 giờ).
+            </p>
+            <textarea
+              rows={3}
+              value={refundReason}
+              onChange={(e) => setRefundReason(e.target.value)}
+              placeholder="Nhập lý do bạn muốn hoàn tiền..."
+              className="w-full rounded-xl border border-dark-700 bg-dark-900 px-3 py-2 text-sm text-white placeholder-dark-500 focus:border-primary-500 focus:outline-none"
+            />
+          </div>
+        ) : (
+          <p className="text-dark-300">Bạn có chắc muốn hủy vé này không? Hành động này không thể hoàn tác.</p>
+        )}
       </Modal>
     </div>
   );

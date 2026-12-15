@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CreditCard, MessageSquare, Printer, XCircle } from 'lucide-react';
-import bookingService from '../../services/bookingService';
+import bookingService, { type RefundRequestItem } from '../../services/bookingService';
 import useUIStore from '../../stores/uiStore';
 import type { Booking } from '../../types';
 import TicketQRCode from '../../components/user/TicketQRCode';
@@ -20,13 +20,20 @@ const BookingDetailPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [cancelModal, setCancelModal] = useState(false);
+  const [refundReason, setRefundReason] = useState('');
+  const [refundReq, setRefundReq] = useState<RefundRequestItem | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
   const loadBooking = async () => {
     if (!id) return;
     setLoading(true);
     try {
-      setBooking(await bookingService.getBookingById(Number(id)));
+      const [b, r] = await Promise.all([
+        bookingService.getBookingById(Number(id)),
+        bookingService.getRefundRequest(Number(id)).catch(() => null),
+      ]);
+      setBooking(b);
+      setRefundReq(r);
       setError('');
     } catch {
       setError('Không thể tải thông tin vé');
@@ -39,10 +46,20 @@ const BookingDetailPage: React.FC = () => {
 
   const handleCancel = async () => {
     if (!booking) return;
+    if (booking.status === 'PAID' && !refundReason.trim()) {
+      showError('Vui lòng nhập lý do yêu cầu hoàn tiền');
+      return;
+    }
     setCancelling(true);
     try {
-      await bookingService.cancelBooking(booking.id);
-      showSuccess(booking.status === 'PAID' ? 'Đã gửi yêu cầu hoàn tiền' : 'Đã hủy vé thành công');
+      if (booking.status === 'PAID') {
+        await bookingService.submitRefundRequest(booking.id, refundReason.trim());
+        showSuccess('Đã gửi yêu cầu hoàn tiền. Quản trị viên sẽ xét duyệt sớm nhất!');
+      } else {
+        await bookingService.cancelBooking(booking.id);
+        showSuccess('Đã hủy vé thành công');
+      }
+      setRefundReason('');
       setCancelModal(false);
       await loadBooking();
     } catch (err) {
@@ -68,9 +85,10 @@ const BookingDetailPage: React.FC = () => {
   const tickets = booking.tickets?.length ? booking.tickets : [];
   const hasIssuedTickets = booking.status === 'PAID' || booking.status === 'CHECKED_IN' || booking.status === 'COMPLETED';
   const showTickets = hasIssuedTickets && tickets.length > 0;
+  const hasPendingOrApprovedRefund = refundReq && (refundReq.status === 'PENDING' || refundReq.status === 'APPROVED');
   const canCancel = booking.status === 'PENDING'
     || booking.status === 'CONFIRMED'
-    || (booking.status === 'PAID' && booking.refundable);
+    || (booking.status === 'PAID' && booking.refundable && !hasPendingOrApprovedRefund);
 
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8">
@@ -139,6 +157,29 @@ const BookingDetailPage: React.FC = () => {
             </div>
           )}
 
+          {refundReq && (
+            <div className={`rounded-xl border p-4 text-sm ${
+              refundReq.status === 'APPROVED'
+                ? 'border-emerald-500/40 bg-emerald-950/20 text-emerald-200'
+                : refundReq.status === 'REJECTED'
+                  ? 'border-red-500/40 bg-red-950/20 text-red-200'
+                  : 'border-amber-500/40 bg-amber-950/20 text-amber-200'
+            }`}>
+              <p className="font-semibold">
+                Trạng thái yêu cầu hoàn tiền:{' '}
+                {refundReq.status === 'PENDING'
+                  ? 'Đang chờ Admin duyệt'
+                  : refundReq.status === 'APPROVED'
+                    ? 'Đã duyệt hoàn tiền'
+                    : 'Bị từ chối'}
+              </p>
+              <p className="text-xs opacity-90 mt-1">Lý do bạn gửi: {refundReq.reason}</p>
+              {refundReq.adminNote && (
+                <p className="text-xs opacity-90 mt-1">Phản hồi Admin: {refundReq.adminNote}</p>
+              )}
+            </div>
+          )}
+
           <div className="flex gap-3 pt-2 flex-wrap sm:flex-nowrap">
             {hasIssuedTickets && (
               <Button variant="secondary" fullWidth leftIcon={<Printer size={16} aria-hidden="true" />} onClick={() => printBookingTicket(booking)}>In PDF</Button>
@@ -160,15 +201,26 @@ const BookingDetailPage: React.FC = () => {
 
       <Modal
         isOpen={cancelModal}
-        onClose={() => setCancelModal(false)}
-        title={booking.status === 'PAID' ? 'Xác nhận hoàn tiền' : 'Xác nhận hủy vé'}
-        footer={<div className="flex gap-3"><Button variant="secondary" fullWidth onClick={() => setCancelModal(false)}>Không</Button><Button variant="danger" fullWidth onClick={handleCancel} loading={cancelling}>Đồng ý</Button></div>}
+        onClose={() => !cancelling && setCancelModal(false)}
+        title={booking.status === 'PAID' ? 'Gửi yêu cầu hoàn tiền' : 'Xác nhận hủy vé'}
+        footer={<div className="flex gap-3"><Button variant="secondary" fullWidth onClick={() => setCancelModal(false)} disabled={cancelling}>Không</Button><Button variant="danger" fullWidth onClick={handleCancel} loading={cancelling}>Đồng ý</Button></div>}
       >
-        <p className="text-dark-300">
-          {booking.status === 'PAID'
-            ? 'Vé đã thanh toán sẽ được hủy và ghi nhận hoàn tiền nếu còn trước suất chiếu tối thiểu 12 giờ.'
-            : 'Bạn có chắc muốn hủy vé này không?'}
-        </p>
+        {booking.status === 'PAID' ? (
+          <div className="space-y-3">
+            <p className="text-dark-300 text-sm">
+              Vé đã thanh toán cần được Quản trị viên xét duyệt trước khi hoàn tiền (áp dụng trước giờ chiếu tối thiểu 12 giờ).
+            </p>
+            <textarea
+              rows={3}
+              value={refundReason}
+              onChange={(e) => setRefundReason(e.target.value)}
+              placeholder="Nhập lý do yêu cầu hoàn tiền..."
+              className="w-full rounded-xl border border-dark-700 bg-dark-900 px-3 py-2 text-sm text-white placeholder-dark-500 focus:border-primary-500 focus:outline-none"
+            />
+          </div>
+        ) : (
+          <p className="text-dark-300">Bạn có chắc muốn hủy vé này không?</p>
+        )}
       </Modal>
     </div>
   );
