@@ -1,9 +1,8 @@
 -- ShedLock table: lưu trạng thái distributed lock cho @Scheduled jobs
--- Chạy một lần khi khởi tạo DB (hoặc thêm vào db_insert.sql nếu SQL_INIT_MODE=always)
-CREATE TABLE IF NOT EXISTS shedlock (
-    name       VARCHAR(64)  NOT NULL,
-    lock_until TIMESTAMP(3) NOT NULL,
-    locked_at  TIMESTAMP(3) NOT NULL,
-    locked_by  VARCHAR(255) NOT NULL,
-    PRIMARY KEY (name)
-);
+CREATE TABLE IF NOT EXISTS `shedlock` (
+    `name`       varchar(64)  NOT NULL,
+    `lock_until` timestamp(3) NOT NULL,
+    `locked_at`  timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `locked_by`  varchar(255) NOT NULL,
+    PRIMARY KEY (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

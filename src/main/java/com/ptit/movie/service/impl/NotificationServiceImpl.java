@@ -134,10 +134,15 @@ public class NotificationServiceImpl implements NotificationService {
         notificationRepository.delete(notification);
     }
 
-    @Override
-    @Transactional
     @Scheduled(fixedDelay = 300_000)
     @SchedulerLock(name = "sendUpcomingShowtimeReminders", lockAtMostFor = "240s", lockAtLeastFor = "30s")
+    @Transactional
+    public void runUpcomingShowtimeRemindersJob() {
+        sendUpcomingShowtimeReminders();
+    }
+
+    @Override
+    @Transactional
     public int sendUpcomingShowtimeReminders() {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime windowEnd = now.plusHours(2);

@@ -15,6 +15,7 @@ import com.ptit.movie.exception.ForbiddenException;
 import com.ptit.movie.repository.BookingRepository;
 import com.ptit.movie.repository.NotificationRepository;
 import com.ptit.movie.repository.UserRepository;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,6 +23,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageRequest;
 
+import java.lang.reflect.Method;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -143,5 +145,32 @@ class NotificationServiceTest {
         assertEquals(88L, resp.id());
         assertNotNull(resp.metadata());
         assertTrue(resp.metadata().contains("999"));
+    }
+
+    @Test
+    void runUpcomingShowtimeRemindersJob_executesRemindersAndShedLockMethodsReturnNonPrimitive() {
+        when(bookingRepository.findPaidBookingsWithShowtimeBetween(any(), any(), eq(List.of(BookingStatus.PAID))))
+                .thenReturn(List.of());
+        assertDoesNotThrow(() -> notificationService.runUpcomingShowtimeRemindersJob());
+
+        List<Class<?>> scheduledClasses = List.of(
+                NotificationServiceImpl.class,
+                BookingServiceImpl.class,
+                SeatServiceImpl.class,
+                AuthServiceImpl.class,
+                OtpServiceImpl.class
+        );
+        for (Class<?> clazz : scheduledClasses) {
+            for (Method method : clazz.getDeclaredMethods()) {
+                if (method.isAnnotationPresent(SchedulerLock.class)) {
+                    Class<?> returnType = method.getReturnType();
+                    assertFalse(
+                            returnType.isPrimitive() && returnType != void.class,
+                            () -> clazz.getSimpleName() + "." + method.getName()
+                                    + " must not return primitive type " + returnType.getName()
+                    );
+                }
+            }
+        }
     }
 }

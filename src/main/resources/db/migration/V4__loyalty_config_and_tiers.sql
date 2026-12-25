@@ -33,10 +33,67 @@ INSERT IGNORE INTO `loyalty_configs` (
   NOW(6)
 );
 
-ALTER TABLE `loyalty_points`
-  ADD COLUMN IF NOT EXISTS `total_spend` decimal(14,0) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS `total_tickets` int NOT NULL DEFAULT 0;
+-- Add loyalty_points & bookings columns idempotently (MySQL 8.0 compatible)
+SET @has_lp_total_spend = (
+    SELECT COUNT(*)
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'loyalty_points'
+      AND COLUMN_NAME = 'total_spend'
+);
+SET @sql_lp_total_spend = IF(
+    @has_lp_total_spend = 0,
+    'ALTER TABLE `loyalty_points` ADD COLUMN `total_spend` decimal(14,0) NOT NULL DEFAULT 0',
+    'SELECT 1'
+);
+PREPARE stmt_lp_total_spend FROM @sql_lp_total_spend;
+EXECUTE stmt_lp_total_spend;
+DEALLOCATE PREPARE stmt_lp_total_spend;
 
-ALTER TABLE `bookings`
-  ADD COLUMN IF NOT EXISTS `points_used` int NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS `points_discount` decimal(10,0) NOT NULL DEFAULT 0;
+SET @has_lp_total_tickets = (
+    SELECT COUNT(*)
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'loyalty_points'
+      AND COLUMN_NAME = 'total_tickets'
+);
+SET @sql_lp_total_tickets = IF(
+    @has_lp_total_tickets = 0,
+    'ALTER TABLE `loyalty_points` ADD COLUMN `total_tickets` int NOT NULL DEFAULT 0',
+    'SELECT 1'
+);
+PREPARE stmt_lp_total_tickets FROM @sql_lp_total_tickets;
+EXECUTE stmt_lp_total_tickets;
+DEALLOCATE PREPARE stmt_lp_total_tickets;
+
+SET @has_bk_points_used = (
+    SELECT COUNT(*)
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'bookings'
+      AND COLUMN_NAME = 'points_used'
+);
+SET @sql_bk_points_used = IF(
+    @has_bk_points_used = 0,
+    'ALTER TABLE `bookings` ADD COLUMN `points_used` int NOT NULL DEFAULT 0',
+    'SELECT 1'
+);
+PREPARE stmt_bk_points_used FROM @sql_bk_points_used;
+EXECUTE stmt_bk_points_used;
+DEALLOCATE PREPARE stmt_bk_points_used;
+
+SET @has_bk_points_discount = (
+    SELECT COUNT(*)
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'bookings'
+      AND COLUMN_NAME = 'points_discount'
+);
+SET @sql_bk_points_discount = IF(
+    @has_bk_points_discount = 0,
+    'ALTER TABLE `bookings` ADD COLUMN `points_discount` decimal(10,0) NOT NULL DEFAULT 0',
+    'SELECT 1'
+);
+PREPARE stmt_bk_points_discount FROM @sql_bk_points_discount;
+EXECUTE stmt_bk_points_discount;
+DEALLOCATE PREPARE stmt_bk_points_discount;

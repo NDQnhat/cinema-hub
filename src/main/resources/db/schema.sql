@@ -1,4 +1,4 @@
--- MySQL dump 10.13  Distrib 8.0.44, for Win64 (x86_64)
+﻿-- MySQL dump 10.13  Distrib 8.0.44, for Win64 (x86_64)
 --
 -- Host: localhost    Database: cinema_db
 -- ------------------------------------------------------
@@ -217,7 +217,7 @@ DROP TABLE IF EXISTS `loyalty_points`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `loyalty_points` (
   `current_points` int NOT NULL,
-  	otal_earned int NOT NULL,
+  `total_earned` int NOT NULL,
   `total_spend` decimal(14,0) NOT NULL DEFAULT '0',
   `total_tickets` int NOT NULL DEFAULT '0',
   `updated_at` datetime(6) DEFAULT NULL,
@@ -831,9 +831,9 @@ CREATE TABLE `users` (
   `date_of_birth` date DEFAULT NULL,
   `is_active` bit(1) NOT NULL,
   `created_at` datetime(6) DEFAULT NULL,
-  email_verified_at datetime(6) DEFAULT NULL,
-  uth_provider varchar(20) DEFAULT 'LOCAL',
-  provider_id varchar(255) DEFAULT NULL,
+  `email_verified_at` datetime(6) DEFAULT NULL,
+  `auth_provider` varchar(20) DEFAULT 'LOCAL',
+  `provider_id` varchar(255) DEFAULT NULL,
   `id` bigint NOT NULL AUTO_INCREMENT,
   `last_login_at` datetime(6) DEFAULT NULL,
   `updated_at` datetime(6) DEFAULT NULL,
