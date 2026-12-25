@@ -1,0 +1,807 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button, Modal, message } from "antd";
+import {
+  AlertTriangle,
+  Banknote,
+  Coffee,
+  Download,
+  Monitor,
+  Printer,
+  QrCode,
+  RefreshCw,
+  ShoppingBag,
+  Ticket,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import {
+  StaffApis,
+  type StaffBookingItem,
+  type StaffComboOption,
+  type StaffCustomer,
+  type StaffSeatItem,
+  type StaffShowtimeOption,
+} from "../../apis/cores/staff.apis";
+import { validateNoSingleSeatGap } from "../../../utils/seatGapRule";
+import { downloadBookingTicketPdf, printBookingTicket } from "../../../utils/ticketPdf";
+
+const BASE_API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080/api/v1";
+
+const todayIso = () => {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
+export default function StaffPosPage() {
+  const [cinemas, setCinemas] = useState<Array<{ id: number; name: string }>>([]);
+  const [selectedCinemaId, setSelectedCinemaId] = useState<number>(0);
+  const [selectedDate, setSelectedDate] = useState<string>(todayIso());
+  const [showtimes, setShowtimes] = useState<StaffShowtimeOption[]>([]);
+  const [selectedShowtimeId, setSelectedShowtimeId] = useState<number>(0);
+  const [loadingShowtimes, setLoadingShowtimes] = useState(false);
+
+  const [seats, setSeats] = useState<StaffSeatItem[]>([]);
+  const [loadingSeats, setLoadingSeats] = useState(false);
+  const [selectedSeatIds, setSelectedSeatIds] = useState<number[]>([]);
+
+  const [combos, setCombos] = useState<StaffComboOption[]>([]);
+  const [comboQty, setComboQty] = useState<Record<number, number>>({});
+
+  const [customerMode, setCustomerMode] = useState<"WALK_IN" | "MEMBER">("WALK_IN");
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [customers, setCustomers] = useState<StaffCustomer[]>([]);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
+  const [quickCustOpen, setQuickCustOpen] = useState(false);
+  const [quickCustForm, setQuickCustForm] = useState({ fullName: "", email: "", phone: "" });
+  const [quickCustSaving, setQuickCustSaving] = useState(false);
+
+  const [paymentMethod, setPaymentMethod] = useState<"CASH" | "SEPAY">("CASH");
+  const [submitting, setSubmitting] = useState(false);
+  const [completedBooking, setCompletedBooking] = useState<StaffBookingItem | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+
+  const eventSourceRef = useRef<EventSource | null>(null);
+
+  const loadInitialCatalog = useCallback(async () => {
+    try {
+      const [cinemaList, comboList] = await Promise.all([
+        StaffApis.getCinemas(),
+        StaffApis.getCombos(),
+      ]);
+      setCinemas(cinemaList);
+      setCombos(comboList.filter((c) => c.isActive));
+      if (cinemaList.length > 0) {
+        setSelectedCinemaId(cinemaList[0].id);
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || "Không thể tải danh sách rạp / combo");
+    }
+  }, []);
+
+  useEffect(() => {
+    loadInitialCatalog();
+  }, [loadInitialCatalog]);
+
+  const loadShowtimes = useCallback(async () => {
+    if (!selectedCinemaId || !selectedDate) return;
+    setLoadingShowtimes(true);
+    setSelectedShowtimeId(0);
+    setSeats([]);
+    setSelectedSeatIds([]);
+    try {
+      const cinemaObj = cinemas.find((c) => c.id === selectedCinemaId);
+      const list = await StaffApis.getShowtimesByCinemaAndDate(
+        selectedCinemaId,
+        selectedDate,
+        cinemaObj?.name || ""
+      );
+      setShowtimes(list);
+      if (list.length > 0) {
+        setSelectedShowtimeId(list[0].id);
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || "Không thể tải suất chiếu");
+    } finally {
+      setLoadingShowtimes(false);
+    }
+  }, [selectedCinemaId, selectedDate, cinemas]);
+
+  useEffect(() => {
+    loadShowtimes();
+  }, [loadShowtimes]);
+
+  const loadSeats = useCallback(async (stId: number) => {
+    if (!stId) return;
+    setLoadingSeats(true);
+    try {
+      const data = await StaffApis.getSeatsByShowtime(stId);
+      setSeats(data);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || "Không thể tải sơ đồ ghế");
+    } finally {
+      setLoadingSeats(false);
+    }
+  }, []);
+
+  // Load seats + SSE real-time subscription
+  useEffect(() => {
+    if (!selectedShowtimeId) return;
+    setSelectedSeatIds([]);
+    loadSeats(selectedShowtimeId);
+
+    if (eventSourceRef.current) {
+      eventSourceRef.current.close();
+      eventSourceRef.current = null;
+    }
+
+    const es = new EventSource(
+      `${BASE_API_URL}/seats/showtime/${selectedShowtimeId}/stream`,
+      { withCredentials: true }
+    );
+    eventSourceRef.current = es;
+
+    es.addEventListener("seat-update", (evt: MessageEvent) => {
+      try {
+        const update = JSON.parse(evt.data) as {
+          seat_id?: number;
+          seatId?: number;
+          status?: StaffSeatItem["status"];
+        };
+        const targetId = update.seat_id ?? update.seatId;
+        if (!targetId || !update.status) return;
+        const nextStatus = String(update.status).toUpperCase() as StaffSeatItem["status"];
+
+        setSeats((prev) =>
+          prev.map((s) => (s.id === targetId ? { ...s, status: nextStatus } : s))
+        );
+
+        if (nextStatus !== "AVAILABLE") {
+          setSelectedSeatIds((prev) => {
+            if (!prev.includes(targetId)) return prev;
+            message.warning("Một ghế bạn đang chọn vừa được khách/quầy khác giữ hoặc đặt");
+            return prev.filter((id) => id !== targetId);
+          });
+        }
+      } catch {
+        // ignore malformed SSE chunk
+      }
+    });
+
+    return () => {
+      es.close();
+      eventSourceRef.current = null;
+    };
+  }, [selectedShowtimeId, loadSeats]);
+
+  const handleSearchCustomers = async () => {
+    try {
+      const list = await StaffApis.searchCustomers(customerSearch);
+      setCustomers(list);
+      if (list.length > 0 && !selectedCustomerId) {
+        setSelectedCustomerId(list[0].id);
+      }
+    } catch {
+      message.error("Không thể tìm khách hàng");
+    }
+  };
+
+  useEffect(() => {
+    if (customerMode === "MEMBER" && customers.length === 0) {
+      handleSearchCustomers();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customerMode]);
+
+  const groupedRows = useMemo(() => {
+    const map = new Map<string, StaffSeatItem[]>();
+    for (const s of seats) {
+      const key = s.row || "?";
+      const arr = map.get(key) || [];
+      arr.push(s);
+      map.set(key, arr);
+    }
+    for (const [, arr] of map) {
+      arr.sort((a, b) => a.column - b.column);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [seats]);
+
+  const selectedSeats = useMemo(
+    () => seats.filter((s) => selectedSeatIds.includes(s.id)),
+    [seats, selectedSeatIds]
+  );
+
+  const gapValidation = useMemo(
+    () => validateNoSingleSeatGap(seats, selectedSeats),
+    [seats, selectedSeats]
+  );
+
+  const ticketTotal = useMemo(
+    () => selectedSeats.reduce((sum, s) => sum + Number(s.price || 0), 0),
+    [selectedSeats]
+  );
+
+  const comboTotal = useMemo(
+    () =>
+      combos.reduce((sum, c) => {
+        const q = comboQty[c.id] || 0;
+        return sum + q * c.price;
+      }, 0),
+    [combos, comboQty]
+  );
+
+  const grandTotal = ticketTotal + comboTotal;
+
+  const toggleSeat = (seat: StaffSeatItem) => {
+    if (seat.status !== "AVAILABLE") return;
+    setSelectedSeatIds((prev) =>
+      prev.includes(seat.id) ? prev.filter((id) => id !== seat.id) : [...prev, seat.id]
+    );
+  };
+
+  const updateComboQty = (combo: StaffComboOption, delta: number) => {
+    setComboQty((prev) => {
+      const current = prev[combo.id] || 0;
+      const next = Math.max(0, Math.min(combo.stock, current + delta));
+      return { ...prev, [combo.id]: next };
+    });
+  };
+
+  const handleQuickCreateCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickCustForm.fullName.trim() || !quickCustForm.email.trim()) {
+      message.warning("Vui lòng nhập họ tên và email");
+      return;
+    }
+    setQuickCustSaving(true);
+    try {
+      const created = await StaffApis.createCustomer(quickCustForm);
+      message.success(`Đã tạo khách hàng ${created.fullName}`);
+      setCustomers((prev) => [created, ...prev]);
+      setSelectedCustomerId(created.id);
+      setCustomerMode("MEMBER");
+      setQuickCustOpen(false);
+      setQuickCustForm({ fullName: "", email: "", phone: "" });
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || "Tạo khách hàng thất bại");
+    } finally {
+      setQuickCustSaving(false);
+    }
+  };
+
+  const handleCheckout = async () => {
+    if (!selectedShowtimeId) {
+      message.warning("Vui lòng chọn suất chiếu");
+      return;
+    }
+    if (selectedSeatIds.length === 0) {
+      message.warning("Vui lòng chọn ít nhất 1 ghế");
+      return;
+    }
+    if (!gapValidation.valid) {
+      message.warning(gapValidation.message || "Không được để trống 1 ghế lẻ");
+      return;
+    }
+    if (customerMode === "MEMBER" && !selectedCustomerId) {
+      message.warning("Vui lòng chọn khách hàng thành viên hoặc chuyển sang Khách vãng lai");
+      return;
+    }
+
+    setSubmitting(true);
+    let createdBookingId: number | null = null;
+    try {
+      const created = await StaffApis.createBooking({
+        userId: customerMode === "MEMBER" ? selectedCustomerId : null,
+        showtimeId: selectedShowtimeId,
+        seatIds: selectedSeatIds,
+      });
+      createdBookingId = created.id;
+
+      // Add selected combos to booking
+      for (const combo of combos) {
+        const qty = comboQty[combo.id] || 0;
+        if (qty > 0) {
+          await StaffApis.addComboToBooking(created.id, combo.id, qty);
+        }
+      }
+
+      const refreshedBeforePay = await StaffApis.getBookingById(created.id);
+      await StaffApis.recordCounterPayment({
+        bookingId: created.id,
+        amount: refreshedBeforePay.finalAmount || grandTotal,
+        provider: paymentMethod,
+      });
+
+      const finalized = await StaffApis.getBookingById(created.id);
+      setCompletedBooking(finalized);
+      message.success(`Xuất vé thành công #${finalized.bookingCode}`);
+
+      setSelectedSeatIds([]);
+      setComboQty({});
+      await Promise.all([loadSeats(selectedShowtimeId), loadInitialCatalog()]);
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const errMsg = err?.response?.data?.message || "Đặt vé tại quầy thất bại";
+      if (status === 409 || /not available|hết hàng|ghế/i.test(errMsg)) {
+        message.error(`Xung đột giữ ghế / tồn kho: ${errMsg}. Sơ đồ đã được làm mới.`);
+        await loadSeats(selectedShowtimeId);
+      } else {
+        message.error(errMsg);
+      }
+      if (createdBookingId) {
+        await loadSeats(selectedShowtimeId);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!completedBooking) return;
+    setPdfBusy(true);
+    try {
+      await downloadBookingTicketPdf(completedBooking);
+      message.success("Đã tải xuống vé PDF");
+    } catch {
+      message.error("Xuất vé PDF thất bại");
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
+  const handlePrint = async () => {
+    if (!completedBooking) return;
+    setPdfBusy(true);
+    try {
+      await printBookingTicket(completedBooking);
+    } catch (err: any) {
+      message.error(err?.message || "Không thể mở hộp thoại in");
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-white flex items-center gap-2.5">
+            <Ticket className="text-red-500" size={26} />
+            Bán vé tại quầy (POS Realtime)
+          </h1>
+          <p className="text-sm text-gray-400 mt-1">
+            Chọn suất chiếu, giữ ghế đồng bộ realtime SSE, bán kèm combo và xuất vé PDF trực tiếp.
+          </p>
+        </div>
+        {selectedShowtimeId > 0 && (
+          <Button
+            icon={<RefreshCw size={14} />}
+            onClick={() => loadSeats(selectedShowtimeId)}
+            loading={loadingSeats}
+          >
+            Đồng bộ sơ đồ ghế
+          </Button>
+        )}
+      </div>
+
+      {/* Showtime Picker */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 rounded-xl border border-dark-100 bg-[#13161c] p-4">
+        <div>
+          <label className="block text-xs font-semibold uppercase text-gray-400 mb-1.5">Rạp chiếu</label>
+          <select
+            value={selectedCinemaId}
+            onChange={(e) => setSelectedCinemaId(Number(e.target.value))}
+            className="w-full rounded-lg border border-dark-100 bg-[#0f1115] px-3 py-2 text-sm text-white focus:border-red-500 focus:outline-none"
+          >
+            {cinemas.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold uppercase text-gray-400 mb-1.5">Ngày chiếu</label>
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => setSelectedDate(e.target.value)}
+            className="w-full rounded-lg border border-dark-100 bg-[#0f1115] px-3 py-2 text-sm text-white focus:border-red-500 focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold uppercase text-gray-400 mb-1.5">
+            Suất chiếu {loadingShowtimes ? "(đang tải...)" : ""}
+          </label>
+          <select
+            value={selectedShowtimeId}
+            onChange={(e) => setSelectedShowtimeId(Number(e.target.value))}
+            className="w-full rounded-lg border border-dark-100 bg-[#0f1115] px-3 py-2 text-sm text-white focus:border-red-500 focus:outline-none"
+          >
+            {showtimes.length === 0 ? (
+              <option value={0}>Không có suất chiếu trong ngày</option>
+            ) : (
+              showtimes.map((st) => {
+                const time = st.startTime
+                  ? new Date(st.startTime).toLocaleTimeString("vi-VN", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })
+                  : "--:--";
+                return (
+                  <option key={st.id} value={st.id}>
+                    {time} • {st.movieTitle} ({st.roomName})
+                  </option>
+                );
+              })
+            )}
+          </select>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        {/* Left: Seat Map + Combos */}
+        <div className="xl:col-span-2 space-y-6">
+          <div className="rounded-xl border border-dark-100 bg-[#13161c] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                <Monitor size={17} className="text-red-400" />
+                <span>Sơ đồ ghế phòng chiếu</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded bg-[#1f2430] border border-gray-600" /> Trống
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded bg-red-600" /> Đang chọn
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded bg-amber-600/60" /> Đang giữ
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded bg-slate-700" /> Đã bán
+                </span>
+              </div>
+            </div>
+
+            <div className="mx-auto mb-5 max-w-md rounded-full bg-gradient-to-r from-transparent via-red-500/40 to-transparent py-1 text-center text-[11px] uppercase tracking-[0.3em] text-gray-300">
+              MÀN HÌNH
+            </div>
+
+            {loadingSeats ? (
+              <div className="py-12 text-center text-sm text-gray-400">Đang tải sơ đồ ghế...</div>
+            ) : groupedRows.length === 0 ? (
+              <div className="py-12 text-center text-sm text-gray-500">
+                Chọn suất chiếu có sẵn để hiển thị sơ đồ ghế.
+              </div>
+            ) : (
+              <div className="space-y-2 overflow-x-auto pb-2">
+                {groupedRows.map(([row, rowSeats]) => (
+                  <div key={row} className="flex items-center justify-center gap-1.5 min-w-max">
+                    <span className="w-6 text-xs font-bold text-gray-500 text-right pr-1">{row}</span>
+                    {rowSeats.map((seat) => {
+                      const isSelected = selectedSeatIds.includes(seat.id);
+                      const isBooked = seat.status === "BOOKED" || seat.status === "MAINTENANCE";
+                      const isHeld = seat.status === "HELD";
+                      const isVip = seat.seatType === "VIP";
+                      const isCouple = seat.seatType === "COUPLE";
+
+                      let btnCls =
+                        "bg-[#1a1f2b] border-dark-100 text-gray-200 hover:border-red-400 cursor-pointer";
+                      if (isVip && seat.status === "AVAILABLE") {
+                        btnCls =
+                          "bg-[#251f18] border-amber-500/40 text-amber-200 hover:border-amber-400 cursor-pointer";
+                      }
+                      if (isSelected) {
+                        btnCls = "bg-red-600 border-red-400 text-white shadow shadow-red-600/30 cursor-pointer";
+                      } else if (isHeld) {
+                        btnCls = "bg-amber-900/40 border-amber-600/40 text-amber-400/60 cursor-not-allowed";
+                      } else if (isBooked) {
+                        btnCls = "bg-slate-800/80 border-slate-700 text-slate-500 cursor-not-allowed";
+                      }
+
+                      return (
+                        <button
+                          key={seat.id}
+                          type="button"
+                          disabled={seat.status !== "AVAILABLE"}
+                          onClick={() => toggleSeat(seat)}
+                          title={`${seat.seatNumber} • ${seat.seatType} • ${seat.price.toLocaleString("vi-VN")}đ`}
+                          className={`h-8 ${isCouple ? "w-14" : "w-9"} rounded-md border text-[11px] font-semibold transition ${btnCls}`}
+                        >
+                          {seat.seatNumber}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Combo Add-ons */}
+          <div className="rounded-xl border border-dark-100 bg-[#13161c] p-5">
+            <h2 className="text-sm font-semibold text-white flex items-center gap-2 mb-4">
+              <Coffee size={17} className="text-red-400" />
+              Bắp nước bán kèm (Tùy chọn)
+            </h2>
+            {combos.length === 0 ? (
+              <p className="text-xs text-gray-500">Không có combo khả dụng.</p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {combos.map((combo) => {
+                  const q = comboQty[combo.id] || 0;
+                  return (
+                    <div
+                      key={combo.id}
+                      className="flex items-center justify-between rounded-lg border border-dark-100 bg-[#0f1115] px-3 py-2.5"
+                    >
+                      <div className="min-w-0 pr-2">
+                        <p className="text-xs font-semibold text-white truncate">{combo.name}</p>
+                        <p className="text-[11px] text-gray-400">
+                          {combo.price.toLocaleString("vi-VN")}đ • Còn {combo.stock}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => updateComboQty(combo, -1)}
+                          disabled={q === 0}
+                          className="h-6 w-6 rounded border border-dark-100 text-xs text-gray-300 disabled:opacity-40"
+                        >
+                          -
+                        </button>
+                        <span className="w-6 text-center text-xs font-bold text-white tabular-nums">
+                          {q}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => updateComboQty(combo, 1)}
+                          disabled={q >= combo.stock}
+                          className="h-6 w-6 rounded border border-dark-100 text-xs text-gray-300 disabled:opacity-40"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right: Customer & Payment Summary */}
+        <div className="rounded-xl border border-dark-100 bg-[#13161c] p-5 space-y-5 h-fit">
+          <div>
+            <h2 className="text-sm font-semibold text-white flex items-center gap-2 mb-3">
+              <Users size={16} className="text-red-400" />
+              Thông tin khách hàng
+            </h2>
+            <div className="grid grid-cols-2 gap-2 mb-3">
+              <button
+                type="button"
+                onClick={() => setCustomerMode("WALK_IN")}
+                className={`rounded-lg border py-2 text-xs font-semibold transition ${
+                  customerMode === "WALK_IN"
+                    ? "border-red-500 bg-red-600/20 text-white"
+                    : "border-dark-100 bg-[#0f1115] text-gray-400"
+                }`}
+              >
+                Khách vãng lai
+              </button>
+              <button
+                type="button"
+                onClick={() => setCustomerMode("MEMBER")}
+                className={`rounded-lg border py-2 text-xs font-semibold transition ${
+                  customerMode === "MEMBER"
+                    ? "border-red-500 bg-red-600/20 text-white"
+                    : "border-dark-100 bg-[#0f1115] text-gray-400"
+                }`}
+              >
+                Khách thành viên
+              </button>
+            </div>
+
+            {customerMode === "MEMBER" && (
+              <div className="space-y-2">
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={customerSearch}
+                    onChange={(e) => setCustomerSearch(e.target.value)}
+                    placeholder="Tên, email hoặc SĐT..."
+                    className="flex-1 rounded-lg border border-dark-100 bg-[#0f1115] px-2.5 py-1.5 text-xs text-white focus:border-red-500 focus:outline-none"
+                  />
+                  <Button size="small" onClick={handleSearchCustomers}>
+                    Tìm
+                  </Button>
+                  <Button
+                    size="small"
+                    icon={<UserPlus size={13} />}
+                    onClick={() => setQuickCustOpen(true)}
+                  />
+                </div>
+                <select
+                  value={selectedCustomerId ?? ""}
+                  onChange={(e) => setSelectedCustomerId(Number(e.target.value))}
+                  className="w-full rounded-lg border border-dark-100 bg-[#0f1115] px-2.5 py-2 text-xs text-white focus:border-red-500 focus:outline-none"
+                >
+                  <option value="">-- Chọn khách hàng --</option>
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.fullName} ({c.phone || c.email})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          <div className="border-t border-dark-100 pt-4 space-y-2 text-sm">
+            <div className="flex justify-between text-gray-400">
+              <span>Ghế đã chọn ({selectedSeats.length})</span>
+              <span className="text-white font-semibold">
+                {selectedSeats.map((s) => s.seatNumber).join(", ") || "--"}
+              </span>
+            </div>
+            <div className="flex justify-between text-gray-400">
+              <span>Tiền vé</span>
+              <span className="text-white tabular-nums">{ticketTotal.toLocaleString("vi-VN")}đ</span>
+            </div>
+            <div className="flex justify-between text-gray-400">
+              <span>Bắp &amp; Nước</span>
+              <span className="text-white tabular-nums">{comboTotal.toLocaleString("vi-VN")}đ</span>
+            </div>
+            <div className="flex justify-between border-t border-dark-100 pt-2 text-base font-bold text-white">
+              <span>Tổng thanh toán</span>
+              <span className="text-red-400 tabular-nums">{grandTotal.toLocaleString("vi-VN")}đ</span>
+            </div>
+          </div>
+
+          {!gapValidation.valid && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 flex items-start gap-2 text-xs text-amber-200">
+              <AlertTriangle size={15} className="text-amber-400 shrink-0 mt-0.5" />
+              <span>{gapValidation.message}</span>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-semibold uppercase text-gray-400 mb-2">
+              Phương thức thu tiền
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("CASH")}
+                className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-semibold transition ${
+                  paymentMethod === "CASH"
+                    ? "border-red-500 bg-red-600/20 text-white"
+                    : "border-dark-100 bg-[#0f1115] text-gray-400"
+                }`}
+              >
+                <Banknote size={14} /> Tiền mặt
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("SEPAY")}
+                className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-semibold transition ${
+                  paymentMethod === "SEPAY"
+                    ? "border-red-500 bg-red-600/20 text-white"
+                    : "border-dark-100 bg-[#0f1115] text-gray-400"
+                }`}
+              >
+                <QrCode size={14} /> Chuyển khoản
+              </button>
+            </div>
+          </div>
+
+          <Button
+            type="primary"
+            danger
+            block
+            size="large"
+            loading={submitting}
+            disabled={selectedSeatIds.length === 0 || !gapValidation.valid}
+            onClick={handleCheckout}
+            icon={<ShoppingBag size={16} />}
+          >
+            {submitting ? "Đang xuất vé..." : "Thu tiền & Xuất vé"}
+          </Button>
+        </div>
+      </div>
+
+      {/* Quick Create Customer Modal */}
+      <Modal
+        open={quickCustOpen}
+        onCancel={() => !quickCustSaving && setQuickCustOpen(false)}
+        footer={null}
+        title="Tạo nhanh khách hàng"
+        destroyOnClose
+      >
+        <form onSubmit={handleQuickCreateCustomer} className="space-y-3 mt-3">
+          <input
+            type="text"
+            required
+            placeholder="Họ và tên *"
+            value={quickCustForm.fullName}
+            onChange={(e) => setQuickCustForm({ ...quickCustForm, fullName: e.target.value })}
+            className="w-full rounded-lg border border-dark-100 bg-[#0f1115] px-3 py-2 text-sm text-white"
+          />
+          <input
+            type="email"
+            required
+            placeholder="Email *"
+            value={quickCustForm.email}
+            onChange={(e) => setQuickCustForm({ ...quickCustForm, email: e.target.value })}
+            className="w-full rounded-lg border border-dark-100 bg-[#0f1115] px-3 py-2 text-sm text-white"
+          />
+          <input
+            type="tel"
+            placeholder="Số điện thoại"
+            value={quickCustForm.phone}
+            onChange={(e) => setQuickCustForm({ ...quickCustForm, phone: e.target.value })}
+            className="w-full rounded-lg border border-dark-100 bg-[#0f1115] px-3 py-2 text-sm text-white"
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button onClick={() => setQuickCustOpen(false)}>Hủy</Button>
+            <Button type="primary" danger htmlType="submit" loading={quickCustSaving}>
+              Tạo &amp; Chọn
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Ticket Issued Receipt Modal */}
+      <Modal
+        open={Boolean(completedBooking)}
+        onCancel={() => setCompletedBooking(null)}
+        footer={null}
+        title="Xuất vé thành công"
+        destroyOnClose
+      >
+        {completedBooking && (
+          <div className="space-y-4 mt-3 text-sm">
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-4 space-y-1.5">
+              <p className="font-bold text-emerald-300 text-base">
+                Mã đơn: #{completedBooking.bookingCode}
+              </p>
+              <p className="text-white font-semibold">{completedBooking.movieTitle}</p>
+              <p className="text-gray-300">
+                {completedBooking.cinemaName} • {completedBooking.roomName}
+              </p>
+              <p className="text-gray-300">
+                Ghế: <span className="font-bold text-white">{completedBooking.seatCodes}</span>
+              </p>
+              <p className="text-white font-bold pt-1">
+                Tổng thu: {completedBooking.finalAmount.toLocaleString("vi-VN")}đ
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2 justify-end">
+              <Button
+                icon={<Download size={15} />}
+                loading={pdfBusy}
+                onClick={handleDownloadPdf}
+              >
+                Tải Vé PDF
+              </Button>
+              <Button
+                type="primary"
+                danger
+                icon={<Printer size={15} />}
+                loading={pdfBusy}
+                onClick={handlePrint}
+              >
+                In Vé Tại Quầy
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}

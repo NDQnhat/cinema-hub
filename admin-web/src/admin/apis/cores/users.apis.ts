@@ -1,0 +1,91 @@
+import { axiosClient } from "./axios-client";
+
+const adaptUser = (item: any) => {
+  if (!item) return null;
+  const fullName = item.fullName || item.full_name || "";
+  const isActive = item.isActive ?? item.is_active ?? true;
+  const roleId = item.roleId ?? item.role_id;
+  const normalizedRole =
+    typeof item.role === "string" && item.role.trim()
+      ? item.role.toUpperCase()
+      : roleId === 1
+        ? "ADMIN"
+        : roleId === 2
+          ? "STAFF"
+          : "USER";
+  return {
+    ...item,
+    id: String(item.id),
+    firstName: fullName,
+    lastName: "",
+    fullName,
+    avatarUrl: item.avatarUrl || item.avatar_url || "",
+    dateOfBirth: item.dateOfBirth || item.date_of_birth || "",
+    role: normalizedRole,
+    roleId,
+    isActive,
+    isBanned: item.isBanned ?? item.is_banned ?? !isActive,
+    lastLoginAt: item.lastLoginAt || item.last_login_at || "",
+    createdAt: item.createdAt || item.created_at || "",
+    updatedAt: item.updatedAt || item.updated_at || "",
+  };
+};
+
+export const UserApis = {
+  getAll: async () => {
+    const res = await axiosClient.get("/admin/users");
+    const list = res.data?.data || [];
+    return list.map(adaptUser);
+  },
+  getUserById: async (uid: string | number) => {
+    const res = await axiosClient.get(`/admin/users/${uid}`);
+    return adaptUser(res.data?.data);
+  },
+  banUser: async (uid: string | number) => {
+    const res = await axiosClient.put(`/admin/users/${uid}/ban`);
+    return adaptUser(res.data?.data);
+  },
+  unbanUser: async (uid: string | number) => {
+    const res = await axiosClient.put(`/admin/users/${uid}/unban`);
+    return adaptUser(res.data?.data);
+  },
+  deleteUser: async (uid: string | number) => {
+    const res = await axiosClient.delete(`/admin/users/${uid}`);
+    return res.data?.data;
+  },
+  create: async (data: any) => {
+    const payload: Record<string, any> = {
+      email: data.email,
+      phone: data.phone,
+      full_name: data.fullName || `${data.firstName || ""} ${data.lastName || ""}`.trim(),
+      avatar_url: data.avatarUrl || undefined,
+      date_of_birth: data.dateOfBirth || undefined,
+      gender: data.gender || "MALE",
+      role_id: data.role === "ADMIN" ? 1 : 3,
+      is_active: data.isActive !== false,
+    };
+    if (data.password && String(data.password).trim() !== "") {
+      payload.password = data.password;
+    }
+    const res = await axiosClient.post("/admin/users", payload);
+    return adaptUser(res.data?.data);
+  },
+  update: async (uid: string | number, data: any) => {
+    const payload: Record<string, any> = {
+      email: data.email,
+      phone: data.phone,
+      full_name: data.fullName || `${data.firstName || ""} ${data.lastName || ""}`.trim(),
+      avatar_url: data.avatarUrl || undefined,
+      date_of_birth: data.dateOfBirth || undefined,
+      gender: data.gender || "MALE",
+      role_id: data.role === "ADMIN" ? 1 : 3,
+      is_active: data.isActive !== false,
+    };
+    // Chỉ gửi password khi admin chủ động nhập mật khẩu mới
+    if (data.password && String(data.password).trim() !== "") {
+      payload.password = data.password;
+    }
+    const res = await axiosClient.put(`/admin/users/${uid}`, payload);
+    return adaptUser(res.data?.data);
+  },
+};

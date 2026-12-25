@@ -1,0 +1,33 @@
+DANH SÁCH CÁC API THIẾU HOẶC BẤT TƯƠNG THÍCH VỚI FRONTEND
+======================================================
+
+Dưới đây là chi tiết các API còn thiếu hoặc có sự sai lệch (mismatch) giữa thiết kế giao diện frontend hiện tại và các endpoint được định nghĩa trong `admin_endpoint.md`:
+
+1. API Cấu hình Giá vé Đầy đủ (Ticket Price Config API)
+-------------------------------------------------------
+* Hiện trạng:
+  - Trang quản trị giá vé (`PricesPage.tsx`) đang quản lý toàn bộ cơ cấu giá vé thực tế dựa trên các thuộc tính: `seatType` (STANDARD | VIP | SWEETBOX), `movieType` (2D | 3D), `dayType` (WEEKDAY | WEEKEND | HOLIDAY), khung giờ cụ thể (`startTime` - `endTime`), và `price` (số tiền cụ thể của vé, ví dụ: 75,000 VND).
+  - Tuy nhiên, endpoint `/admin/price-tickets` trong backend chỉ quản lý *số tiền phụ thu* (surchargeAmount) của từng cấu hình kết hợp giữa `dayType`, `timeSlot` (MORNING, AFTERNOON, EVENING, LATE_NIGHT), `seatTypeId`, và `hallType` (STANDARD, VIP, SWEETBOX).
+* Mismatch:
+  - Không có trường `movieType` (2D/3D), `startTime` và `endTime` cụ thể trong database.
+  - Thiếu API quản lý Giá vé gốc (Base Price) để từ đó cộng thêm các khoản phụ thu surchargeAmount thành giá vé cuối cùng.
+* Yêu cầu bổ sung API:
+  - Một API quản lý giá vé gốc (Base Price) hoặc thay đổi schema của `/admin/price-tickets` để bao quát được toàn bộ trường dữ liệu của vé (bao gồm cả giá gốc, loại phim 2D/3D và khung giờ cụ thể).
+
+2. UI & Cấu hình Ghế ngồi cho phòng chiếu (Seats Layout Page)
+------------------------------------------------------------
+* Hiện trạng:
+  - Menu sidebar của Dashboard có liên kết "Ghế ngồi" (path: `/admin/seats`), tuy nhiên phần routing trong `Dashboard.tsx` chưa định nghĩa component hiển thị, dẫn tới việc click vào sẽ chuyển hướng đến `DevelopingPage`.
+  - Backend đã cung cấp đầy đủ API tại `/admin/screen-seats` để quản lý ghế.
+* Yêu cầu bổ sung:
+  - Cần phát triển thêm một trang quản trị sơ đồ ghế `SeatsPage.tsx` hoặc bổ sung một trình cấu hình trực quan (Seat Layout Configurator) bên trong trang quản lý phòng chiếu (`ScreensSeatsPage.tsx`) để quản trị viên có thể thiết lập hàng ghế, số ghế, loại ghế (VIP/NORMAL) thông qua các API `/admin/screen-seats`.
+
+3. API Proxy Tìm kiếm TMDB (TMDB Search Proxy API)
+---------------------------------------------------
+* Hiện trạng:
+  - Trang quản lý lịch chiếu (`ShowtimesPage.tsx`) đang thực hiện lệnh gọi HTTP trực tiếp đến API của TMDB (The Movie Database) từ client bằng khóa API `import.meta.env.VITE_TMDB_API_KEY`.
+* Vấn đề bảo mật:
+  - Việc lưu trữ và gọi TMDB API key từ frontend có rủi ro cao làm lộ API Key ra môi trường production.
+* Yêu cầu bổ sung API:
+  - Cần xây dựng một API proxy trên backend, ví dụ: `GET /admin/movies/search-tmdb?query=...`
+  - Backend sẽ chịu trách nhiệm gọi TMDB API bằng API Key được bảo mật phía server và trả kết quả về cho frontend.

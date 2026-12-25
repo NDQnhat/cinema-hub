@@ -1,0 +1,1 @@
+export type MovieStatus = "COMING_SOON" | "NOW_SHOWING" | "ENDED";
