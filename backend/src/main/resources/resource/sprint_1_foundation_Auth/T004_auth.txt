@@ -1,0 +1,29 @@
+[SKILL: Spring Boot Backend]
+Stack: Spring Boot, Spring Security, JWT, Spring Data JPA, Hibernate, MySQL, Lombok, DTO, Validation.
+Rules:
+- Controller chỉ nhận request, validate, gọi service, trả response.
+- Service chứa business logic, quản lý transaction.
+- Repository chỉ truy cập DB.
+- Không expose Entity trực tiếp — dùng DTO Request/Response.
+- Response luôn chuẩn hóa: {success, message, data, timestamp}.
+- Không hardcode secret key.
+- Dùng BCrypt hashing, JWT stateless.
+- Tránh N+1 query, EAGER vô tội vạ.
+- Anti-pattern: business logic trong Controller, return Entity trực tiếp.
+
+TASK T-004: Auth API Endpoints
+Endpoints:
+POST /api/v1/auth/register
+POST /api/v1/auth/login
+POST /api/v1/auth/refresh
+POST /api/v1/auth/logout
+
+Yêu cầu:
+1. RegisterRequest DTO: @Email, @NotBlank, @Size(min=8) password.
+2. LoginResponse: accessToken, refreshToken, user info (không có passwordHash).
+3. Service: hash password bằng BCrypt trước khi lưu.
+4. Refresh: validate refreshToken, issue accessToken mới, rotate refreshToken.
+5. Logout: revoke refreshToken trong DB.
+6. Không cho đăng nhập tài khoản isActive=false.
+
+Output: 4 endpoints hoạt động + integration test.

@@ -1,0 +1,57 @@
+[SKILL: Spring Boot Backend]
+
+Stack: Spring Boot, Spring Security, JWT, Spring Data JPA, Hibernate, MySQL, Lombok, DTO, Validation.
+
+Rules:
+
+- Controller chỉ nhận request, validate, gọi service, trả response.
+
+- Service chứa business logic, quản lý transaction.
+
+- Repository chỉ truy cập DB.
+
+- Không expose Entity trực tiếp — dùng DTO Request/Response.
+
+- Response luôn chuẩn hóa: {success, message, data, timestamp}.
+
+- Không hardcode secret key.
+
+- Dùng BCrypt hashing, JWT stateless.
+
+- Tránh N+1 query, EAGER vô tội vạ.
+
+- Anti-pattern: business logic trong Controller, return Entity trực tiếp.
+
+
+
+TASK T-017: Admin Analytics APIs
+
+Endpoints (ROLE_ADMIN hoặc ROLE_SUPER_ADMIN):
+
+GET /api/v1/admin/analytics/revenue?from=2026-01-01&to=2026-05-15
+
+GET /api/v1/admin/analytics/tickets?period=WEEKLY
+
+GET /api/v1/admin/analytics/top-movies?limit=10
+
+GET /api/v1/admin/users/stats
+
+
+
+Yêu cầu:
+
+1. Revenue: tổng doanh thu theo khoảng thời gian, group by ngày.
+
+2. Tickets: số vé bán theo phim, theo rạp, theo ngày.
+
+3. Top movies: xếp hạng phim theo doanh thu / số vé.
+
+4. User stats: tổng users, new users theo tháng, users theo rank.
+
+5. Dùng @Query với JPQL aggregation, KHÔNG dùng N+1.
+
+6. Kết quả phức tạp → Custom DTO projection (interface-based hoặc class-based).
+
+
+
+Output: Repository queries + Service + endpoints + projection DTOs.

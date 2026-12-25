@@ -1,0 +1,23 @@
+[SKILL: Spring Boot Backend]
+Stack: Spring Boot, Spring Security, JWT, Spring Data JPA, Hibernate, MySQL, Lombok, DTO, Validation.
+Rules:
+- Controller chỉ nhận request, validate, gọi service, trả response.
+- Service chứa business logic, quản lý transaction.
+- Repository chỉ truy cập DB.
+- Không expose Entity trực tiếp — dùng DTO Request/Response.
+- Response luôn chuẩn hóa: {success, message, data, timestamp}.
+- Không hardcode secret key.
+- Dùng BCrypt hashing, JWT stateless.
+- Tránh N+1 query, EAGER vô tội vạ.
+- Anti-pattern: business logic trong Controller, return Entity trực tiếp.
+
+TASK T-003: JWT Authentication
+Yêu cầu:
+1. JwtUtil: generateAccessToken (15 phút), generateRefreshToken (7 ngày), validateToken, extractUsername.
+2. JwtAuthFilter extends OncePerRequestFilter: đọc header Authorization, validate, set SecurityContext.
+3. SecurityFilterChain: stateless session, permit /auth/**, chặn còn lại.
+4. AuthenticationEntryPoint: trả 401 JSON theo chuẩn ApiResponse.
+5. AccessDeniedHandler: trả 403 JSON.
+6. Không hardcode secret — đọc từ application.yml.
+
+Output: Working JWT filter chain + unit test cho JwtUtil.

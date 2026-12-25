@@ -1,0 +1,38 @@
+BÁO CÁO KẾT QUẢ PHÁT TRIỂN: SPRINT 1 - FOUNDATION & AUTHENTICATION
+===========================================================================
+
+1. T-001: Project Setup & Foundation
+---------------------------------------------------------------------------
+- Cấu trúc Package: Đã thiết lập hoàn chỉnh các package chuẩn: config, security.jwt, controller, service.impl, repository, entity, dto.request, dto.response, mapper, exception, util.
+- Ứng dụng đã được cấu hình với MySQL thông qua application.properties. Đã cấu hình thêm các tham số tối ưu JPA và Jackson (SNAKE_CASE).
+- Generic Response: Đã tạo ApiResponse<T> dùng chung cho toàn bộ các API trả về, đảm bảo format thống nhất {success, message, data, timestamp}.
+- Global Exception Handler: Xử lý tập trung các lỗi RuntimeException, MethodArgumentNotValidException, AccessDeniedException và Exception chung để trả về mã lỗi chuẩn.
+- CORS: Đã cấu hình CorsConfig cho phép kết nối từ mọi Origin trong giai đoạn phát triển.
+
+2. T-002: Entity Design - Auth Module
+---------------------------------------------------------------------------
+- Entity User & Role: Đã thiết lập với quan hệ ManyToMany (FetchType.LAZY) và bảng trung gian user_roles.
+- Entity RefreshToken: Đã tạo với các trường token, deviceInfo, ipAddress, expiryDate, isRevoked. Liên kết ManyToOne với User.
+- JPA Auditing: Kích hoạt @EnableJpaAuditing thông qua JpaConfig. Cập nhật các Entity thêm @CreatedDate, @LastModifiedDate và @EntityListeners(AuditingEntityListener.class) để tự động quản lý thời gian tạo/cập nhật.
+
+3. T-003: JWT Authentication
+---------------------------------------------------------------------------
+- JwtUtil: Được xây dựng để tạo Access Token (15 phút) và Refresh Token (7 ngày). Sử dụng thuật toán HS256 với secret key được cung cấp từ cấu hình. Có khả năng parse JWT an toàn.
+- JwtAuthFilter: Tự động trích xuất token từ Authorization header, xác thực token hợp lệ và nạp UserDetails (thông qua CustomUserDetailsService) vào SecurityContextHolder.
+- Security Filter Chain: Cấu hình tắt CSRF, áp dụng Stateless session. Mở công khai các API thuộc /api/v1/auth/**, còn lại bắt buộc xác thực.
+- Exception Handling (Security): Bắt và trả JSON lỗi thay vì template HTML mặc định (JwtAuthEntryPoint xử lý 401 Unauthorized, JwtAccessDeniedHandler xử lý 403 Forbidden).
+
+4. T-004: Auth API Endpoints
+---------------------------------------------------------------------------
+- Controller (AuthController): Cung cấp 4 API chính là /register, /login, /refresh, /logout.
+- DTO Mapping: Tái cấu trúc các Request DTO (RegisterRequest, LoginRequest, RefreshTokenRequest) thành cấu trúc Java Record để đảm bảo Immutable DTO, giảm thiểu boilerplate code.
+- Validation: Đã áp dụng Bean Validation (@NotBlank, @Email, @Size) cho các đầu vào request.
+- Service Logic (AuthServiceImpl):
+  + Đăng ký: Hash password bằng BCrypt, cấp mặc định Role USER.
+  + Đăng nhập: Trả về Access & Refresh Token, cập nhật lastLoginAt. Không trả về passwordHash. Chặn các tài khoản isActive = false.
+  + Refresh: Validate RefreshToken có hợp lệ, chưa hết hạn, và chưa bị thu hồi (revoke) không. Áp dụng cơ chế Rotate Token (thu hồi token cũ và sinh cặp token mới) để tăng tính bảo mật.
+  + Logout: Vô hiệu hóa (revoke) token hiện hành trong DB.
+
+MỘT SỐ BEST PRACTICES VÀ ANTI-PATTERNS ĐÃ ÁP DỤNG:
+- Best practices: Standardized Responses, Token Rotation, Java Records for DTOs, Stateless Authentication.
+- Anti-patterns tránh được: Hardcode exception trong Controller, Expose Entity (chỉ expose Response DTO), Xử lý Transaction ở Controller (toàn bộ dời về Service).

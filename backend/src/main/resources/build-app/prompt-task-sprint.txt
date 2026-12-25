@@ -1,0 +1,124 @@
+PROMPT-TASK-SPRINT: ANDROID JAVA/GROOVY APP FOR MOVIE BOOKING
+
+GOAL
+Build an Android app (Java, Gradle Groovy) that fully supports the backend features (exclude admin). If an Android project already has some features, verify them, test them, and implement missing features. UI must be acceptable and visually pleasing (clean spacing, consistent typography, intuitive navigation).
+
+SCOPE (INCLUDED MODULES)
+- Auth: register, login, refresh token, logout
+- Movies: list, detail, coming soon, search
+- Cinemas: list, detail, by city
+- Showtimes: by movie, by cinema
+- Seats: seat map by showtime
+- Booking: create, confirm, cancel
+- Payment: initiate payment, webhook test flow (client-side trigger simulation only)
+- Reviews: create review
+- Combos: list, add to booking
+- Promotions: apply voucher
+- Staff: check-in ticket (staff role)
+- System: health check / swagger link (optional in debug screen)
+
+NON-FUNCTIONAL REQUIREMENTS
+- Language: Java (Android), build scripts in Groovy (Gradle)
+- Architecture: MVVM (ViewModel + Repository), clean separation of UI / data / domain
+- Networking: Retrofit + OkHttp + Gson/Jackson; JWT support; refresh-token flow
+- Offline: basic caching for movie list and cinema list (Room or simple disk cache)
+- UX: loading indicators, empty states, error messages, retry actions
+- UI: modern, consistent, good spacing; light theme; icons and typography consistent
+
+DATA & ENVIRONMENT
+- Base URL: http://localhost:8080/api/v1 (configurable)
+- Use snake_case JSON (per backend config)
+- Default accounts for testing (seeded):
+  - admin@cineplex.vn / 12345678 (admin not required for app)
+  - staff.cgv@cineplex.vn / 12345678 (for staff check-in)
+  - create a user via register for normal flow
+
+SPRINT DELIVERABLES
+1) Project Setup
+- Gradle Groovy build with minSdk/targetSdk, product flavors for dev/prod
+- Dependency list in build.gradle (app)
+- Networking stack and base URL config
+- JWT storage (EncryptedSharedPreferences)
+- Global error handler (401 -> refresh token -> retry)
+
+2) Auth & Profile
+- Register screen
+- Login screen
+- Logout
+- Token refresh flow
+- Profile screen (minimal: name, email, phone, avatar placeholder)
+
+3) Movies Module
+- Home: list now showing
+- Tabs: now showing / coming soon
+- Movie detail screen with trailer link, duration, genres, cast
+- Search screen with filters
+
+4) Cinemas & Showtimes
+- Cinemas list + city filter
+- Cinema detail
+- Showtimes by movie and by cinema
+- Date picker for showtime queries
+
+5) Booking Flow
+- Select showtime
+- Seat map view (grid)
+- Hold seats + create booking
+- Confirm booking
+- Cancel booking
+
+6) Payment Flow
+- Initiate payment (display returned VNPay URL)
+- Provide button to simulate webhook callback request (dev only)
+
+7) Reviews, Combos, Promotions
+- Create review for a movie (requires paid booking)
+- List combos, add to booking
+- Apply voucher to booking
+
+8) Staff Check-in
+- Staff login (role-based)
+- QR input (manual) -> check-in endpoint
+
+9) QA & Testing
+- API integration tests for key flows
+- UI tests for login, movie list, booking, payment initiate
+- Manual test checklist
+
+BACKLOG TASKS (ORDER)
+- T001: Create Android project skeleton, set up Gradle Groovy, dependencies
+- T002: Networking layer + token interceptor + refresh flow
+- T003: Auth screens (register/login/logout), validation
+- T004: Home movie list + detail + search
+- T005: Cinemas list + city filter + detail
+- T006: Showtimes (by movie, by cinema) + date picker
+- T007: Seats screen + booking create/confirm/cancel
+- T008: Payment initiate + dev webhook trigger
+- T009: Reviews + combos + promotions
+- T010: Staff check-in flow
+- T011: UX polish (loading, empty, errors, animations)
+- T012: QA + test reports
+
+ACCEPTANCE CRITERIA (MINIMUM)
+- All included modules have working UI screens and API integration
+- No crash on common flows (login, list movies, booking)
+- Token refresh works silently when access token expired
+- Booking flow shows correct state transitions (PENDING -> CONFIRMED -> PAID/CANCELLED)
+- UI is consistent, readable, and visually acceptable
+
+TEST PLAN
+- Unit: Repository and ViewModel tests for auth + movies + booking
+- Integration: login -> list movies -> detail -> showtimes -> seat map -> booking
+- Negative: invalid login, expired token, invalid voucher, no seat available
+- Staff: check-in invalid token -> error; valid token -> success
+
+OUTPUTS REQUIRED
+- Sprint report: completed tasks + remaining + known issues
+- Screenshots of main screens
+- Test log summary with pass/fail
+
+NOTES
+- If existing Android project already implements any module, verify with tests and record results.
+- Implement missing features and update sprint report accordingly.
+- UI must be clean and pleasant; follow material design basics.
+

@@ -1,0 +1,978 @@
+================================================================================
+  MOVIE BOOKING SYSTEM - RESTFUL API DOCUMENTATION
+  Base URL: http://localhost:8080/api/v1
+  Swagger UI: http://localhost:8080/api/v1/swagger-ui.html
+  OpenAPI Spec: http://localhost:8080/api/v1/v3/api-docs
+================================================================================
+
+Authentication: Bearer JWT Token (Authorization: Bearer <token>)
+- Access Token expiry: 15 phut
+- Refresh Token expiry: 7 ngay
+- Tat ca endpoint (tru public) yeu cau header Authorization: Bearer <token>
+
+Response wrapper (cho moi response):
+  ApiResponse<T> {
+    success: boolean,
+    message: string,
+    data: T,
+    timestamp: datetime    // ISO-8601
+  }
+
+  ErrorResponse (khi co loi):
+  {
+    success: false,
+    message: string,
+    errors: string[],       // danh sach loi validate
+    errorId: string,         // ma tracking loi
+    timestamp: datetime
+  }
+
+Pagination wrapper:
+  PagedResponse<T> {
+    content: T[],            // danh sach phan tu
+    pageNo: int,             // trang hien tai (0-index)
+    pageSize: int,           // so luong phan tu/trang
+    totalElements: long,     // tong so phan tu
+    totalPages: int,         // tong so trang
+    last: boolean            // co phai trang cuoi khong
+  }
+
+================================================================================
+  ENUM VALUES
+================================================================================
+
+MovieStatus: NOW_SHOWING | COMING_SOON | STOP_SHOWING
+ShowtimeStatus: SCHEDULED | ONGOING | FINISHED | CANCELLED
+ShowtimeSeatStatus: AVAILABLE | BOOKED | HOLD | UNAVAILABLE
+BookingStatus: PENDING | CONFIRMED | CANCELLED | COMPLETED
+PaymentStatus: PENDING | SUCCESS | FAILED | REFUNDED
+PaymentProvider: VNPAY | MOMO | CASH
+DiscountType: PERCENTAGE | FIXED_AMOUNT
+Gender: MALE | FEMALE | OTHER
+HallType: STANDARD | VIP | IMAX | 4DX
+HallStatus: ACTIVE | MAINTENANCE | CLOSED
+ConcessionCategory: COMBO | DRINK | POPCORN | SNACK
+NewsCategory: NEWS | PROMOTION | EVENT | REVIEW
+NotificationType: BOOKING_CONFIRM | PAYMENT_SUCCESS | PROMOTION | SYSTEM
+LoyaltyTier: BRONZE | SILVER | GOLD | PLATINUM
+PointActionType: EARN | SPEND | EXPIRE | ADJUST
+ScanAction: ENTRY | EXIT
+PriceDayType: WEEKDAY | WEEKEND | HOLIDAY
+TimeSlot: MORNING | AFTERNOON | EVENING
+AgeRating: P | K | T13 | T16 | T18
+
+================================================================================
+  ROLE-BASED ACCESS
+================================================================================
+
+  Endpoint                 | Public | USER | STAFF | ADMIN
+  -----------------------------------------------------------------
+  /auth/**                 |  YES   |  --  |  --   |  --
+  GET /movies/**           |  YES   |  --  |  --   |  --
+  GET /cinemas/**          |  YES   |  --  |  --   |  --
+  GET /showtimes/**        |  YES   |  --  |  --   |  --
+  GET /seats/**            |  YES   |  --  |  --   |  --
+  GET /combos/**           |  YES   |  --  |  --   |  --
+  POST /payments/webhook   |  YES   |  --  |  --   |  --
+  /bookings/**             |   --   | YES  |  --   |  YES
+  /reviews/**              |   --   | YES  |  --   |  --
+  /promotions/**           |   --   | YES  |  --   |  --
+  /staff/**                |   --   |  --  |  YES  |  YES
+  /admin/**                |   --   |  --  |  --   |  YES
+  POST/PUT/DELETE /movies/admin/** | -- | -- | -- | YES
+  POST /showtimes          |   --   |  --  |  --   |  YES
+
+================================================================================
+  API ENDPOINTS - CHI TIET
+================================================================================
+
+
+============================ 1. AUTH =========================================
+Base: /auth
+
+[1.1] POST /auth/register
+  Description: Dang ky tai khoan moi
+  Auth: Public
+  Request Body:
+    {
+      "fullName": "string" (required),
+      "email": "string" (required, valid email),
+      "password": "string" (required, min 8 ky tu),
+      "phone": "string" (optional)
+    }
+  Response: 201 ApiResponse<Void>
+  Error: 400 - validation error
+
+[1.2] POST /auth/login
+  Description: Dang nhap, nhan JWT access + refresh token
+  Auth: Public
+  Request Body:
+    {
+      "email": "string" (required, valid email),
+      "password": "string" (required)
+    }
+  Response: 200 ApiResponse<LoginResponse>
+  LoginResponse {
+    access_token: string,     // JWT, expiry 15p
+    refresh_token: string,    // JWT, expiry 7d
+    user: UserResponse
+  }
+
+[1.3] POST /auth/refresh
+  Description: Lam moi access token khi het han (Token Rotation)
+  Auth: Public
+  Request Body:
+    {
+      "refresh_token": "string" (required)
+    }
+  Response: 200 ApiResponse<LoginResponse>
+  (tra ve cap access+refresh token moi)
+
+[1.4] POST /auth/logout
+  Description: Dang xuat, thu hoi refresh token
+  Auth: Public
+  Request Body:
+    {
+      "refresh_token": "string" (required)
+    }
+  Response: 200 ApiResponse<Void>
+
+
+============================ 2. MOVIE ========================================
+Base: /movies
+
+[2.1] GET /movies
+  Description: Lay danh sach phim (phan trang)
+  Auth: Public
+  Query Params:
+    status: MovieStatus (optional)   // NOW_SHOWING | COMING_SOON | STOP_SHOWING
+    page: int (default=0)
+    size: int (default=10)
+  Response: 200 ApiResponse<PagedResponse<MovieResponseDTO>>
+
+[2.2] GET /movies/{id}
+  Description: Chi tiet phim theo ID
+  Auth: Public
+  Path Params:
+    id: Long
+  Response: 200 ApiResponse<MovieResponseDTO>
+
+[2.3] GET /movies/coming-soon
+  Description: Danh sach phim sap chieu (phan trang)
+  Auth: Public
+  Query Params:
+    page: int (default=0)
+    size: int (default=10)
+  Response: 200 ApiResponse<PagedResponse<MovieResponseDTO>>
+
+[2.4] GET /movies/search
+  Description: Tim kiem phim nang cao
+  Auth: Public
+  Query Params:
+    keyword: string (optional)
+    genreId: int (optional)
+    country: string (optional)
+    year: int (optional)
+    page: int (default=0)
+    size: int (default=10)
+  Response: 200 ApiResponse<PagedResponse<MovieResponseDTO>>
+  MovieResponseDTO {
+    id: Long,
+    title: string,
+    description: string,
+    duration_minutes: int,
+    release_date: date,
+    age_limit: int,
+    poster_url: string,
+    trailer_url: string,
+    status: MovieStatus,
+    country: string,
+    director_name: string,
+    genre_names: string[],
+    actor_names: string[]
+  }
+
+[2.5] POST /movies/admin  (REQUIRE ROLE_ADMIN)
+  Description: Tao phim moi
+  Auth: Bearer JWT (ADMIN)
+  Request Body (MovieCreateRequest):
+    {
+      "title": "string" (required),
+      "description": "string",
+      "duration_minutes": int (min=1),
+      "release_date": "date" (future),
+      "age_limit": int,
+      "poster_url": "string",
+      "trailer_url": "string",
+      "status": MovieStatus,
+      "country": "string",
+      "director_id": Long,
+      "genre_ids": int[],
+      "actor_ids": Long[]
+    }
+  Response: 201 ApiResponse<MovieResponseDTO>
+
+[2.6] PUT /movies/admin/{id}  (REQUIRE ROLE_ADMIN)
+  Description: Cap nhat phim
+  Auth: Bearer JWT (ADMIN)
+  Path Params: id: Long
+  Request Body: MovieCreateRequest
+  Response: 200 ApiResponse<MovieResponseDTO>
+
+[2.7] DELETE /movies/admin/{id}  (REQUIRE ROLE_ADMIN)
+  Description: Xoa phim
+  Auth: Bearer JWT (ADMIN)
+  Path Params: id: Long
+  Response: 200 ApiResponse<Void>
+
+
+============================ 3. CINEMA =======================================
+Base: /cinemas
+
+[3.1] GET /cinemas
+  Description: Danh sach rap chieu phim (dang hoat dong)
+  Auth: Public
+  Response: 200 ApiResponse<CinemaResponse[]>
+  CinemaResponse {
+    id: Long,
+    name: string,
+    address: string,
+    city: string,
+    phone: string,
+    parking_info: string,
+    latitude: decimal,
+    longitude: decimal,
+    is_active: boolean,
+    room_count: int
+  }
+
+[3.2] GET /cinemas/{id}
+  Description: Chi tiet rap theo ID
+  Auth: Public
+  Path Params: id: Long
+  Response: 200 ApiResponse<CinemaResponse>
+
+[3.3] GET /cinemas/city/{city}
+  Description: Tim rap theo thanh pho
+  Auth: Public
+  Path Params: city: string
+  Response: 200 ApiResponse<CinemaResponse[]>
+
+
+============================ 4. SHOWTIME =====================================
+Base: /showtimes
+
+[4.1] GET /showtimes/by-movie
+  Description: Lich chieu theo phim va ngay
+  Auth: Public
+  Query Params:
+    movieId: Long (required)
+    date: LocalDate (required, format: yyyy-MM-dd)
+  Response: 200 ApiResponse<List<Object>>
+  (tra ve structure chua showtime + phong + rap + so do ghe)
+
+[4.2] GET /showtimes/by-cinema
+  Description: Lich chieu theo rap va ngay
+  Auth: Public
+  Query Params:
+    cinemaId: Long (required)
+    date: LocalDate (required, format: yyyy-MM-dd)
+  Response: 200 ApiResponse<List<Object>>
+
+[4.3] POST /showtimes  (REQUIRE ROLE_ADMIN)
+  Description: Tao suat chieu moi
+  Auth: Bearer JWT (ADMIN)
+  Request Body (ShowtimeCreateRequest):
+    {
+      "movie_id": Long (required),
+      "room_id": Long (required),
+      "start_time": datetime (required, ISO-8601),
+      "base_price": decimal (required, > 0)
+    }
+  Response: 201 ApiResponse<Object>
+
+  ShowtimeResponse {
+    id: Long,
+    movie_id: Long,
+    hall_id: Long,
+    start_time: datetime,
+    end_time: datetime,
+    base_price: decimal,
+    status: ShowtimeStatus,
+    created_at: datetime
+  }
+
+
+============================ 5. SEAT =========================================
+Base: /seats
+
+[5.1] GET /seats/showtime/{showtimeId}
+  Description: So do ghe theo suat chieu (trang thai realtime)
+  Auth: Public
+  Path Params: showtimeId: Long
+  Response: 200 ApiResponse<ShowtimeSeatResponse[]>
+  ShowtimeSeatResponse {
+    id: Long,
+    showtime_id: Long,
+    seat_id: Long,
+    status: ShowtimeSeatStatus,   // AVAILABLE | BOOKED | HOLD | UNAVAILABLE
+    price: decimal,
+    booked_at: datetime | null
+  }
+
+
+============================ 6. BOOKING ======================================
+Base: /bookings (REQUIRE ROLE_USER)
+
+[6.1] POST /bookings  (REQUIRE ROLE_USER)
+  Description: Tao don dat ve moi (chon suat chieu + ghe)
+  Auth: Bearer JWT (USER)
+  Request Body (BookingRequest):
+    {
+      "user_id": Long (required),
+      "showtime_id": Long (required),
+      "seat_ids": Long[] (required, not empty)
+    }
+  Response: 201 ApiResponse<BookingResponse>
+  BookingResponse {
+    id: Long,
+    booking_code: string,
+    user_id: Long,
+    showtime_id: Long,
+    subtotal_ticket: decimal,
+    subtotal_food: decimal,
+    discount_amount: decimal,
+    final_amount: decimal,
+    status: BookingStatus,
+    expires_at: datetime,
+    created_at: datetime
+  }
+
+[6.2] PUT /bookings/{id}/confirm  (REQUIRE ROLE_USER or ADMIN)
+  Description: Xac nhan don dat ve
+  Auth: Bearer JWT (USER/ADMIN)
+  Path Params: id: Long
+  Response: 200 ApiResponse<Void>
+
+[6.3] PUT /bookings/{id}/cancel  (REQUIRE ROLE_USER)
+  Description: Huy don dat ve, giai phong ghe
+  Auth: Bearer JWT (USER)
+  Path Params: id: Long
+  Query Params: userId: Long (required)
+  Response: 200 ApiResponse<Void>
+
+
+============================ 7. PAYMENT ======================================
+Base: /payments
+
+[7.1] POST /payments/initiate  (REQUIRE ROLE_USER)
+  Description: Khoi tao thanh toan, tra ve URL redirect den cong thanh toan
+  Auth: Bearer JWT (USER)
+  Query Params: bookingId: Long (required)
+  Response: 200 ApiResponse<string>  (URL thanh toan)
+
+[7.2] POST /payments/webhook  (PUBLIC)
+  Description: Webhook callback tu VNPay (nhan ket qua thanh toan)
+  Auth: Public
+  Request Body: Map<String, String> (payload tu VNPay)
+  Response: 200 ApiResponse<Void>
+
+  PaymentResponse {
+    id: Long,
+    booking_id: Long,
+    provider: PaymentProvider,    // VNPAY | MOMO | CASH
+    transaction_code: string,
+    amount: decimal,
+    status: PaymentStatus,
+    paid_at: datetime,
+    raw_response: string,
+    created_at: datetime
+  }
+
+
+============================ 8. REVIEW =======================================
+Base: /reviews (REQUIRE ROLE_USER)
+
+[8.1] POST /reviews  (REQUIRE ROLE_USER)
+  Description: Danh gia phim (chi user da mua ve moi duoc review)
+  Auth: Bearer JWT (USER)
+  Request Body (ReviewRequest):
+    {
+      "user_id": Long (required),
+      "movie_id": Long (required),
+      "rating": int (required, 1-5),
+      "comment": "string" (required, not blank),
+      "is_spoiler": boolean
+    }
+  Response: 201 ApiResponse<ReviewResponse>
+  ReviewResponse {
+    id: Long,
+    user_id: Long,
+    movie_id: Long,
+    rating: int,
+    comment: string,
+    is_spoiler: boolean,
+    created_at: datetime
+  }
+
+
+============================ 9. COMBO ========================================
+Base: /combos
+
+[9.1] GET /combos
+  Description: Danh sach combo bap nuoc dang hoat dong
+  Auth: Public
+  Response: 200 ApiResponse<ConcessionResponse[]>
+  ConcessionResponse {
+    id: Long,
+    name: string,
+    description: string,
+    price: decimal,
+    image_url: string,
+    category: ConcessionCategory,   // COMBO | DRINK | POPCORN | SNACK
+    is_active: boolean
+  }
+
+[9.2] POST /combos/add-to-booking  (REQUIRE ROLE_USER)
+  Description: Them combo bap nuoc vao don dat ve
+  Auth: Bearer JWT (USER)
+  Query Params:
+    bookingId: Long (required)
+    concessionId: Long (required)
+    quantity: int (required, min=1)
+  Response: 200 ApiResponse<Void>
+
+
+============================ 10. PROMOTION ===================================
+Base: /promotions (REQUIRE ROLE_USER)
+
+[10.1] POST /promotions/apply  (REQUIRE ROLE_USER)
+  Description: Ap ma giam gia / voucher vao booking
+  Auth: Bearer JWT (USER)
+  Query Params:
+    bookingId: Long (required)
+    code: string (required, not blank)
+  Response: 200 ApiResponse<Void>
+
+  PromotionResponse {
+    id: Long,
+    code: string,
+    description: string,
+    discount_type: DiscountType,      // PERCENTAGE | FIXED_AMOUNT
+    discount_value: decimal,
+    min_order_value: decimal,
+    max_discount: decimal,
+    usage_limit: int,
+    used_count: int,
+    start_time: datetime,
+    end_time: datetime,
+    is_active: boolean,
+    created_at: datetime
+  }
+
+
+============================ 11. STAFF =======================================
+Base: /staff (REQUIRE ROLE_STAFF or ADMIN)
+
+[11.1] POST /staff/checkin  (REQUIRE ROLE_STAFF or ADMIN)
+  Description: Quet QR check-in ve (nhan vien quet ve khach hang)
+  Auth: Bearer JWT (STAFF/ADMIN)
+  Query Params:
+    qrCode: string (required, not blank)
+    staffId: Long (required)
+  Response: 200 ApiResponse<Void>
+
+  TicketResponse {
+    id: Long,
+    booking_detail_id: Long,
+    ticket_code: string,
+    qr_token: string,
+    status: TicketStatus,
+    checked_in: boolean,
+    checked_in_at: datetime,
+    created_at: datetime
+  }
+
+
+============================ 12. ADMIN ANALYTICS =============================
+Base: /admin (REQUIRE ROLE_ADMIN)
+
+[12.1] GET /admin/analytics/revenue
+  Description: Thong ke doanh thu theo khoang thoi gian
+  Auth: Bearer JWT (ADMIN)
+  Query Params:
+    from: LocalDate (required, yyyy-MM-dd)
+    to: LocalDate (required, yyyy-MM-dd)
+  Response: 200 ApiResponse<List<Map<String, Object>>>
+
+[12.2] GET /admin/analytics/tickets
+  Description: Thong ke ve ban theo chu ky
+  Auth: Bearer JWT (ADMIN)
+  Query Params:
+    period: string (default=WEEKLY)   // WEEKLY | MONTHLY | YEARLY
+  Response: 200 ApiResponse<List<Map<String, Object>>>
+
+[12.3] GET /admin/analytics/top-movies
+  Description: Top phim co doanh thu cao nhat
+  Auth: Bearer JWT (ADMIN)
+  Query Params:
+    limit: int (default=10)
+  Response: 200 ApiResponse<List<Map<String, Object>>>
+
+[12.4] GET /admin/analytics/users
+  Description: Thong ke nguoi dung he thong
+  Auth: Bearer JWT (ADMIN)
+  Response: 200 ApiResponse<Map<String, Object>>
+
+
+================================================================================
+  SCHEMA - TAT CA RESPONSE DTO
+================================================================================
+
+UserResponse {
+    id: Long,
+    email: string,
+    phone: string,
+    full_name: string,
+    avatar_url: string,
+    date_of_birth: date,
+    gender: Gender,            // MALE | FEMALE | OTHER
+    role_id: int,
+    is_active: boolean,
+    email_verified_at: datetime,
+    last_login_at: datetime,
+    created_at: datetime,
+    updated_at: datetime
+}
+
+MovieResponse (chi tiet day du - khong qua MovieMapper)
+  Record MovieResponse {
+    id: Long,
+    title: string,
+    original_title: string,
+    slug: string,
+    description: string,
+    duration_minutes: int,
+    language: string,
+    subtitle: string,
+    director: string,
+    cast: string,
+    country: string,
+    age_rating: AgeRating,        // P | K | T13 | T16 | T18
+    poster_url: string,
+    banner_url: string,
+    trailer_url: string,
+    release_date: date,
+    end_date: date,
+    status: MovieStatus,
+    imdb_rating: decimal,
+    is_3d: boolean,
+    created_at: datetime,
+    updated_at: datetime
+}
+
+CinemaBranchResponse {
+    id: Long,
+    cinema_id: Long,
+    name: string,
+    slug: string,
+    address: string,
+    city: string,
+    district: string,
+    latitude: decimal,
+    longitude: decimal,
+    phone: string,
+    is_active: boolean,
+    created_at: datetime
+}
+
+HallResponse {
+    id: Long,
+    branch_id: Long,
+    name: string,
+    hall_type: HallType,          // STANDARD | VIP | IMAX | 4DX
+    total_seats: int,
+    status: HallStatus             // ACTIVE | MAINTENANCE | CLOSED
+}
+
+SeatResponse {
+    id: Long,
+    hall_id: Long,
+    seat_row: string,
+    seat_number: int,
+    seat_code: string,
+    seat_type_id: Long,
+    is_active: boolean
+}
+
+SeatTypeResponse {
+    id: Long,
+    name: string,
+    extra_price: decimal
+}
+
+BookingDetailResponse {
+    id: Long,
+    booking_id: Long,
+    showtime_seat_id: Long,
+    ticket_price: decimal,
+    created_at: datetime
+}
+
+BookingConcessionResponse {
+    id: Long,
+    booking_id: Long,
+    concession_id: Long,
+    quantity: int,
+    unit_price: decimal
+}
+
+GenreResponse {
+    id: int,
+    name: string,
+    slug: string
+}
+
+AuditLogResponse {
+    id: Long,
+    user_id: Long,
+    action: string,
+    entity_name: string,
+    entity_id: Long,
+    old_data: string,
+    new_data: string,
+    ip_address: string,
+    created_at: datetime
+}
+
+NotificationResponse {
+    id: Long,
+    user_id: Long,
+    title: string,
+    message: string,
+    type: NotificationType,       // BOOKING_CONFIRM | PAYMENT_SUCCESS | PROMOTION | SYSTEM
+    metadata: string,
+    is_read: boolean,
+    created_at: datetime
+}
+
+LoyaltyPointResponse {
+    user_id: Long,
+    current_points: int,
+    total_earned: int,
+    tier: LoyaltyTier,            // BRONZE | SILVER | GOLD | PLATINUM
+    updated_at: datetime
+}
+
+PointLogResponse {
+    id: Long,
+    user_id: Long,
+    booking_id: Long,
+    change_amount: int,
+    action_type: PointActionType, // EARN | SPEND | EXPIRE | ADJUST
+    reason: string,
+    created_at: datetime
+}
+
+PriceConfigResponse {
+    id: int,
+    day_type: PriceDayType,       // WEEKDAY | WEEKEND | HOLIDAY
+    time_slot: TimeSlot,          // MORNING | AFTERNOON | EVENING
+    seat_type_id: Long,
+    hall_type: HallType,
+    surcharge_amount: decimal
+}
+
+PromotionUsageResponse {
+    id: Long,
+    promotion_id: Long,
+    user_id: Long,
+    booking_id: Long,
+    used_at: datetime
+}
+
+RefreshTokenResponse {
+    id: Long,
+    user_id: Long,
+    token_hash: string,
+    device_info: string,
+    ip_address: string,
+    expires_at: datetime,
+    created_at: datetime
+}
+
+SeatHoldResponse {
+    id: Long,
+    showtime_seat_id: Long,
+    user_id: Long,
+    expired_at: datetime,
+    created_at: datetime
+}
+
+TicketScanResponse {
+    id: Long,
+    ticket_id: Long,
+    staff_id: Long,
+    action: ScanAction,    // ENTRY | EXIT
+    gate: string,
+    note: string,
+    created_at: datetime
+}
+
+RoleResponse {
+    id: int,
+    name: string,
+    slug: string,
+    description: string
+}
+
+PermissionResponse {
+    id: int,
+    name: string,
+    slug: string,
+    description: string
+}
+
+RolePermissionResponse {
+    role_id: int,
+    permission_id: int
+}
+
+MovieGenreResponse {
+    movie_id: Long,
+    genre_id: int
+}
+
+NewsPostResponse {
+    id: Long,
+    title: string,
+    slug: string,
+    thumbnail_url: string,
+    summary: string,
+    content: string,
+    category: NewsCategory,      // NEWS | PROMOTION | EVENT | REVIEW
+    author_id: Long,
+    view_count: int,
+    is_published: boolean,
+    created_at: datetime
+}
+
+
+================================================================================
+  SCHEMA - TAT CA REQUEST DTO
+================================================================================
+
+UserRequest {
+    email: string,
+    phone: string,
+    password: string,
+    full_name: string,
+    avatar_url: string,
+    date_of_birth: date,
+    gender: Gender,
+    role_id: int,
+    is_active: boolean
+}
+
+CinemaRequest {
+    name: string, slug: string, logo_url: string, description: string, is_active: boolean
+}
+
+CinemaBranchRequest {
+    cinema_id: Long, name: string, slug: string, address: string, city: string,
+    district: string, lat: decimal, lng: decimal, phone: string, is_active: boolean
+}
+
+HallRequest {
+    branch_id: Long, name: string, hall_type: HallType, total_seats: int, status: HallStatus
+}
+
+SeatRequest {
+    hall_id: Long, seat_row: string, seat_number: int, seat_code: string,
+    seat_type_id: Long, is_active: boolean
+}
+
+SeatTypeRequest {
+    name: string, extra_price: decimal
+}
+
+ConcessionRequest {
+    name: string, description: string, price: decimal, image_url: string,
+    category: ConcessionCategory, is_active: boolean
+}
+
+GenreRequest {
+    name: string, slug: string
+}
+
+ShowtimeRequest {
+    movie_id: Long, hall_id: Long, start_time: datetime, end_time: datetime,
+    base_price: decimal, status: ShowtimeStatus
+}
+
+ShowtimeSeatRequest {
+    showtime_id: Long, seat_id: Long, status: ShowtimeSeatStatus,
+    price: decimal, booked_at: datetime
+}
+
+BookingDetailRequest {
+    booking_id: Long, showtime_seat_id: Long, ticket_price: decimal
+}
+
+BookingConcessionRequest {
+    booking_id: Long, concession_id: Long, quantity: int, unit_price: decimal
+}
+
+TicketRequest {
+    booking_detail_id: Long, ticket_code: string, qr_token: string,
+    status: TicketStatus, checked_in: boolean, checked_in_at: datetime
+}
+
+TicketScanRequest {
+    ticket_id: Long, staff_id: Long, action: ScanAction, gate: string, note: string
+}
+
+PaymentRequest {
+    booking_id: Long, provider: PaymentProvider, transaction_code: string,
+    amount: decimal, status: PaymentStatus, paid_at: datetime, raw_response: string
+}
+
+PromotionRequest {
+    code: string, description: string, discount_type: DiscountType,
+    discount_value: decimal, min_order_value: decimal, max_discount: decimal,
+    usage_limit: int, used_count: int, start_time: datetime, end_time: datetime,
+    is_active: boolean
+}
+
+PromotionUsageRequest {
+    promotion_id: Long, user_id: Long, booking_id: Long, used_at: datetime
+}
+
+PriceConfigRequest {
+    day_type: PriceDayType, time_slot: TimeSlot, seat_type_id: Long,
+    hall_type: HallType, surcharge_amount: decimal
+}
+
+LoyaltyPointRequest {
+    user_id: Long, current_points: int, total_earned: int, tier: LoyaltyTier
+}
+
+PointLogRequest {
+    user_id: Long, booking_id: Long, change_amount: int,
+    action_type: PointActionType, reason: string
+}
+
+NotificationRequest {
+    user_id: Long, title: string, message: string, type: NotificationType,
+    metadata: string, is_read: boolean
+}
+
+NewsPostRequest {
+    title: string, slug: string, thumbnail_url: string, summary: string,
+    content: string, category: NewsCategory, author_id: Long,
+    view_count: int, is_published: boolean
+}
+
+AuditLogRequest {
+    user_id: Long, action: string, entity_name: string, entity_id: Long,
+    old_data: string, new_data: string, ip_address: string
+}
+
+RoleRequest {
+    name: string, slug: string, description: string
+}
+
+PermissionRequest {
+    name: string, slug: string, description: string
+}
+
+RolePermissionRequest {
+    role_id: int, permission_id: int
+}
+
+MovieGenreRequest {
+    movie_id: Long, genre_id: int
+}
+
+MovieRequest (full movie record fields) {
+    title, original_title, slug, description, duration_minutes, language, subtitle,
+    director, cast, country, age_rating, poster_url, banner_url, trailer_url,
+    release_date, end_date, status, imdb_rating, is_3d
+}
+
+SeatHoldRequest {
+    showtime_seat_id: Long, user_id: Long, expired_at: datetime
+}
+
+
+================================================================================
+  CONFIGURATION
+================================================================================
+
+Server:
+  Port: 8080
+  Context Path: /api/v1
+  Compression: enabled
+
+Database:
+  MySQL 8, schema: cinema_db
+  DDL Auto: update (Hibernate tu dong tao/cap nhat bang)
+  Connection Pool: HikariCP (max 10, min idle 5)
+
+JWT:
+  Secret: mySuperSecretKey123456789
+  Access Token: 15 phut (900,000 ms)
+  Refresh Token: 7 ngay (604,800,000 ms)
+  Algorithm: HMAC-SHA256
+
+Caching:
+  Type: Caffeine
+  Caches: movies (10 phut), seatMap (10 phut), showtimes (10 phut)
+  Max Size: 500 entries per cache
+
+Jackson Serialization:
+  Property Naming: SNAKE_CASE (vd: "user_id" thay vi "userId")
+  Null Fields: excluded (non_null)
+  Dates: ISO-8601
+
+CORS:
+  Allowed Origins: * (tat ca)
+  Allowed Methods: GET, POST, PUT, DELETE, OPTIONS
+
+Logging:
+  Level: com.ptit.movie=DEBUG
+  Pattern: %d{yyyy-MM-dd HH:mm:ss} [%X{requestId}] %-5level %logger{36} - %msg%n
+
+
+================================================================================
+  VÍ DU SU DUNG VOI CURL
+================================================================================
+
+# Dang ky
+curl -X POST http://localhost:8080/api/v1/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"fullName": "Nguyen Van A", "email": "a@example.com", "password": "12345678"}'
+
+# Dang nhap
+curl -X POST http://localhost:8080/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email": "a@example.com", "password": "12345678"}'
+
+# Goi API can token (lay danh sach phim)
+curl http://localhost:8080/api/v1/movies?status=NOW_SHOWING \
+  -H "Authorization: Bearer <access_token>"
+
+# Dat ve (can ROLE_USER)
+curl -X POST http://localhost:8080/api/v1/bookings \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{"userId": 1, "showtimeId": 1, "seatIds": [1, 2]}'
+
+# Admin: Thong ke doanh thu
+curl http://localhost:8080/api/v1/admin/analytics/revenue?from=2026-01-01&to=2026-05-17 \
+  -H "Authorization: Bearer <admin_token>"
+
+
+================================================================================
+  END OF DOCUMENT
+================================================================================

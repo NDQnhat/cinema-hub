@@ -1,0 +1,590 @@
+🎬 MOVIE BOOKING SYSTEM — MISSING FEATURES & UNIMPLEMENTED TASKS
+Generated Date: 2026-05-16
+Version: 1.0
+
+====================================================================
+1. OVERVIEW
+====================================================================
+
+This document lists:
+- Missing features
+- Incomplete modules
+- Stub implementations
+- Missing APIs
+- Production-ready gaps
+- Infrastructure gaps
+- Technical TODO items
+
+The purpose is to provide a complete implementation backlog
+for stabilization and production deployment.
+
+====================================================================
+2. AUTHENTICATION & USER FEATURES
+====================================================================
+
+--------------------------------------------------------------------
+2.1 Missing Authentication Features
+--------------------------------------------------------------------
+
+[ ] Forgot Password Flow
+- Send reset token email
+- Reset password API
+- Expiration handling
+- Secure token storage
+
+[ ] Change Password
+- Verify old password
+- Password strength validation
+
+[ ] Email Verification
+- Verification token
+- Verification email
+- Expiration handling
+
+[ ] OAuth2 Login
+- Google login
+- Facebook login (optional)
+
+[ ] Two-Factor Authentication (2FA)
+- OTP generation
+- TOTP support
+- Recovery codes
+
+[ ] Avatar Upload
+- Image upload API
+- Storage integration
+- Compression/resize
+
+[ ] Account Lockout
+- Lock after failed attempts
+- Temporary suspension
+
+[ ] Session Management
+- Multi-device login tracking
+- Device revocation
+
+====================================================================
+3. USER PROFILE FEATURES
+====================================================================
+
+[ ] User Profile API
+[ ] Update profile
+[ ] Upload avatar
+[ ] Membership history
+[ ] Booking history pagination
+[ ] Favorite movies
+[ ] Notification preferences
+[ ] User activity logs
+
+====================================================================
+4. MOVIE MODULE MISSING FEATURES
+====================================================================
+
+[ ] Banner Management
+- Home banners
+- Promotional banners
+
+[ ] Trailer Support
+- Trailer URLs
+- Embedded trailer API
+
+[ ] Movie Recommendation System
+- Trending movies
+- Related movies
+- Personalized recommendations
+
+[ ] Movie Statistics
+- Views
+- Booking count
+- Rating analytics
+
+[ ] Movie Availability Status
+- Upcoming
+- Now showing
+- Ended
+
+[ ] Movie Draft/Publish Workflow
+
+====================================================================
+5. CINEMA MODULE MISSING FEATURES
+====================================================================
+
+--------------------------------------------------------------------
+Current State:
+- Only entities exist
+- No business layer
+- No REST API
+--------------------------------------------------------------------
+
+[ ] CinemaService
+[ ] CinemaController
+[ ] CRUD Cinema APIs
+[ ] Room APIs
+[ ] Seat Layout APIs
+[ ] Seat Map Generation
+[ ] Cinema Search
+[ ] Nearby Cinema Search
+[ ] Cinema Status Management
+[ ] Room Availability APIs
+
+====================================================================
+6. SHOWTIME MODULE MISSING FEATURES
+====================================================================
+
+[ ] Update Showtime API
+[ ] Delete Showtime API
+[ ] Query showtime by:
+    - movie
+    - cinema
+    - date
+    - room
+
+[ ] Realtime seat availability
+[ ] Showtime status
+[ ] Auto-expired showtime cleanup
+[ ] Seat reservation timeout APIs
+
+====================================================================
+7. SEAT MANAGEMENT FEATURES
+====================================================================
+
+--------------------------------------------------------------------
+Current State:
+- Service exists
+- No controller
+--------------------------------------------------------------------
+
+[ ] SeatController
+[ ] Public seat APIs
+[ ] Admin seat management
+[ ] Seat disable/maintenance mode
+[ ] VIP seat support
+[ ] Couple seat support
+[ ] Dynamic seat pricing
+[ ] Realtime seat lock broadcast
+
+====================================================================
+8. BOOKING MODULE MISSING FEATURES
+====================================================================
+
+[ ] BookingController
+[ ] Booking history API
+[ ] Booking cancellation
+[ ] Booking refund flow
+[ ] Guest booking support
+[ ] Booking expiration handling
+[ ] Booking email confirmation
+[ ] Booking invoice generation
+[ ] Booking export PDF
+
+====================================================================
+9. PAYMENT MODULE MISSING FEATURES
+====================================================================
+
+--------------------------------------------------------------------
+Critical Missing Production Features
+--------------------------------------------------------------------
+
+[ ] VNPay Signature Verification
+[ ] Webhook Security Validation
+[ ] Payment Idempotency
+[ ] Refund APIs
+[ ] Failed Payment Retry
+
+--------------------------------------------------------------------
+Additional Integrations
+--------------------------------------------------------------------
+
+[ ] Momo Integration
+[ ] ZaloPay Integration
+[ ] Banking/Card Integration
+
+--------------------------------------------------------------------
+Payment Features
+--------------------------------------------------------------------
+
+[ ] Payment History
+[ ] Payment Status Tracking
+[ ] Payment Logs
+[ ] Admin Refund Approval
+[ ] Payment Analytics
+
+====================================================================
+10. ELECTRONIC TICKET SYSTEM
+====================================================================
+
+--------------------------------------------------------------------
+Current State:
+- Ticket entity only
+--------------------------------------------------------------------
+
+[ ] QR Code Generation
+[ ] Ticket PDF Generation
+[ ] Email Ticket Delivery
+[ ] Ticket Validation API
+[ ] Ticket Scan API
+[ ] Staff Check-in Flow
+[ ] Anti-duplicate scan logic
+[ ] Ticket expiry logic
+
+====================================================================
+11. REVIEW & COMMENT SYSTEM
+====================================================================
+
+--------------------------------------------------------------------
+Current State:
+- Service exists
+- No controller
+--------------------------------------------------------------------
+
+[ ] ReviewController
+[ ] Create review API
+[ ] Edit review API
+[ ] Delete review API
+[ ] Movie rating aggregation
+[ ] Like/dislike review
+[ ] Comment replies
+[ ] Review moderation
+[ ] Spam filtering
+
+====================================================================
+12. PROMOTION & MEMBERSHIP
+====================================================================
+
+--------------------------------------------------------------------
+Current State:
+- Services exist
+- No APIs
+--------------------------------------------------------------------
+
+[ ] PromotionController
+[ ] MembershipController
+
+--------------------------------------------------------------------
+Promotion Features
+--------------------------------------------------------------------
+
+[ ] Promotion CRUD
+[ ] Promotion scheduling
+[ ] Usage limitation
+[ ] User-specific promotion
+[ ] Promotion analytics
+
+--------------------------------------------------------------------
+Membership Features
+--------------------------------------------------------------------
+
+[ ] Membership tier system
+[ ] Point accumulation
+[ ] Point redemption
+[ ] Cashback support
+[ ] Tier upgrade logic
+[ ] Membership benefits
+
+====================================================================
+13. COMBO & CONCESSION FEATURES
+====================================================================
+
+[ ] ComboController
+[ ] Admin combo CRUD
+[ ] Combo inventory management
+[ ] Combo image upload
+[ ] Combo sales analytics
+[ ] Combo recommendation
+[ ] Auto out-of-stock handling
+
+====================================================================
+14. STAFF MANAGEMENT FEATURES
+====================================================================
+
+--------------------------------------------------------------------
+Current State:
+- Service exists
+- No controller
+--------------------------------------------------------------------
+
+[ ] StaffController
+[ ] Staff CRUD
+[ ] Staff-cinema mapping
+[ ] Shift management
+[ ] Ticket scanning UI APIs
+[ ] Staff permission system
+[ ] Staff attendance tracking
+
+====================================================================
+15. ADMIN MODULE FEATURES
+====================================================================
+
+--------------------------------------------------------------------
+Current State:
+- Analytics service is stub
+--------------------------------------------------------------------
+
+[ ] AdminController
+
+--------------------------------------------------------------------
+Analytics Features
+--------------------------------------------------------------------
+
+[ ] Revenue analytics
+[ ] Daily booking statistics
+[ ] Cinema performance analytics
+[ ] Movie popularity analytics
+[ ] User analytics
+[ ] Refund analytics
+
+--------------------------------------------------------------------
+Management Features
+--------------------------------------------------------------------
+
+[ ] Dashboard APIs
+[ ] System monitoring APIs
+[ ] Audit logs
+[ ] Admin notification center
+
+====================================================================
+16. NEWS & BLOG SYSTEM
+====================================================================
+
+--------------------------------------------------------------------
+Current State:
+- Entity only
+--------------------------------------------------------------------
+
+[ ] NewsService
+[ ] NewsController
+[ ] News CRUD
+[ ] Rich text editor support
+[ ] News categories
+[ ] SEO slug generation
+[ ] Featured articles
+[ ] Publish scheduling
+
+====================================================================
+17. PRICING MATRIX SYSTEM
+====================================================================
+
+--------------------------------------------------------------------
+Current State:
+- Entity only
+--------------------------------------------------------------------
+
+[ ] PricingService
+[ ] Dynamic pricing engine
+[ ] Weekend pricing
+[ ] Holiday pricing
+[ ] VIP seat pricing
+[ ] Time-slot pricing
+[ ] Promotion price override
+[ ] Price preview API
+
+====================================================================
+18. SEARCH SYSTEM FEATURES
+====================================================================
+
+[ ] Cinema search
+[ ] Showtime search
+[ ] Advanced filtering
+[ ] Search suggestions
+[ ] Elasticsearch integration
+[ ] Search ranking
+[ ] Trending search
+
+====================================================================
+19. NOTIFICATION SYSTEM
+====================================================================
+
+--------------------------------------------------------------------
+Current State:
+- Notification entity unused
+--------------------------------------------------------------------
+
+[ ] NotificationService
+[ ] Push notification support
+[ ] Email notification system
+[ ] Booking reminders
+[ ] Promotion notifications
+[ ] Realtime announcements
+
+====================================================================
+20. FILE STORAGE FEATURES
+====================================================================
+
+[ ] Avatar storage
+[ ] Poster storage
+[ ] Banner storage
+[ ] Ticket PDF storage
+[ ] MinIO integration
+[ ] S3 integration
+[ ] CDN support
+
+====================================================================
+21. REALTIME FEATURES
+====================================================================
+
+[ ] WebSocket integration
+[ ] Live seat updates
+[ ] Booking countdown timer
+[ ] Realtime admin dashboard
+[ ] Live payment status
+
+====================================================================
+22. SECURITY IMPROVEMENTS
+====================================================================
+
+[ ] Rate limiting
+[ ] API throttling
+[ ] IP blacklist
+[ ] Webhook signature verification
+[ ] Swagger production disable
+[ ] Actuator protection
+[ ] Security audit logs
+[ ] Brute-force protection
+[ ] CAPTCHA support
+
+====================================================================
+23. TESTING GAPS
+====================================================================
+
+--------------------------------------------------------------------
+Current State:
+- 0% automated testing
+--------------------------------------------------------------------
+
+[ ] Unit tests
+[ ] Integration tests
+[ ] Repository tests
+[ ] Security tests
+[ ] Payment tests
+[ ] Controller tests
+[ ] Load testing
+[ ] Concurrency testing
+
+====================================================================
+24. MONITORING & OBSERVABILITY
+====================================================================
+
+[ ] Structured JSON logging
+[ ] ELK integration
+[ ] Prometheus metrics
+[ ] Grafana dashboards
+[ ] Payment webhook logs
+[ ] Scheduled job logs
+[ ] Distributed tracing
+[ ] Alert system
+
+====================================================================
+25. DEVOPS & DEPLOYMENT GAPS
+====================================================================
+
+[ ] Docker production optimization
+[ ] CI/CD pipeline
+[ ] Multi-environment config
+[ ] Blue-green deployment
+[ ] Backup strategy
+[ ] Database migration strategy
+[ ] Auto rollback
+[ ] Secrets management
+
+====================================================================
+26. SCALABILITY IMPROVEMENTS
+====================================================================
+
+[ ] Redis distributed cache
+[ ] Distributed locking
+[ ] Quartz/ShedLock
+[ ] Read replicas
+[ ] Elasticsearch
+[ ] CDN integration
+[ ] Async event processing
+[ ] Kafka/RabbitMQ integration
+
+====================================================================
+27. CODEBASE CLEANUP
+====================================================================
+
+--------------------------------------------------------------------
+Dead Entities To Remove
+--------------------------------------------------------------------
+
+[ ] Hall
+[ ] CinemaBranch
+[ ] SeatHold
+[ ] SeatType
+[ ] TicketScan
+[ ] PointLog
+[ ] MovieGenre
+[ ] MovieGenreId
+[ ] Permission
+[ ] RolePermission
+[ ] PromotionUsage
+[ ] AuditLog
+[ ] Notification
+
+--------------------------------------------------------------------
+Code Refactoring
+--------------------------------------------------------------------
+
+[ ] Replace Object returns with DTOs
+[ ] Remove entity exposure
+[ ] Standardize API responses
+[ ] Improve package structure
+[ ] Add mapper layer
+[ ] Add validation layer
+
+====================================================================
+28. FINAL IMPLEMENTATION PRIORITY
+====================================================================
+
+--------------------------------------------------------------------
+PHASE 1 — CRITICAL
+--------------------------------------------------------------------
+
+1. Missing controllers
+2. Webhook verification
+3. DTO validation
+4. Unit tests
+5. Payment security
+6. Remove hardcoded secrets
+
+--------------------------------------------------------------------
+PHASE 2 — HIGH PRIORITY
+--------------------------------------------------------------------
+
+1. Analytics
+2. Electronic ticket
+3. Membership system
+4. Notification system
+5. Dynamic pricing
+
+--------------------------------------------------------------------
+PHASE 3 — SCALABILITY
+--------------------------------------------------------------------
+
+1. Redis
+2. WebSocket
+3. Elasticsearch
+4. Distributed scheduler
+5. Object storage
+
+====================================================================
+29. FINAL PROJECT STATUS
+====================================================================
+
+Current Completion Estimate:
+~52%
+
+Production Readiness:
+NOT READY
+
+Primary Blocker:
+Missing controller/API layer
+
+Estimated Time Remaining:
+- MVP stabilization: 1-2 weeks
+- Production stabilization: 3-5 weeks
+- Enterprise-grade scaling: 2-3 months
+
+The classic backend developer ritual:
+build immaculate entities, repositories, and transactional logic...
+then accidentally forget users require endpoints to interact with civilization. Still, the foundation is much better than most projects pretending to be “production-ready” after three CRUD tutorials and a Docker compose file.

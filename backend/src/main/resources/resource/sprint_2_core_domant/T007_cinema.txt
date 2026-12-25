@@ -1,0 +1,24 @@
+[SKILL: Spring Boot Backend]
+Stack: Spring Boot, Spring Security, JWT, Spring Data JPA, Hibernate, MySQL, Lombok, DTO, Validation.
+Rules:
+- Controller chỉ nhận request, validate, gọi service, trả response.
+- Service chứa business logic, quản lý transaction.
+- Repository chỉ truy cập DB.
+- Không expose Entity trực tiếp — dùng DTO Request/Response.
+- Response luôn chuẩn hóa: {success, message, data, timestamp}.
+- Không hardcode secret key.
+- Dùng BCrypt hashing, JWT stateless.
+- Tránh N+1 query, EAGER vô tội vạ.
+- Anti-pattern: business logic trong Controller, return Entity trực tiếp.
+
+TASK T-007: Cinema Domain Entities
+Yêu cầu:
+1. Entity Cinema: id, name, address, city, phone, parkingInfo, latitude, longitude, isActive.
+2. Entity Room: id, cinema (ManyToOne), name, roomType (STANDARD_2D, STANDARD_3D, IMAX), capacity, isActive.
+3. Entity Seat: id, room (ManyToOne), row (A-Z), seatNumber, seatType (STANDARD, VIP, COUPLE), isActive.
+4. Cinema -> Room: OneToMany, CascadeType.PERSIST.
+5. Room -> Seat: OneToMany.
+6. FetchType.LAZY cho tất cả collections.
+7. Index trên city, cinema_id để query nhanh.
+
+Output: Entities + seed data SQL cho 2 rạp mẫu.

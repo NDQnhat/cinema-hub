@@ -1,0 +1,923 @@
+{
+  "info": {
+    "name": "Movie API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8080/api/v1",
+      "type": "string"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Nguyen Van A\",\n  \"email\": \"user1@example.com\",\n  \"password\": \"12345678\",\n  \"phone\": \"0901234567\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/auth/register",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.environment.set('access_token', json.data.access_token || json.data.accessToken);",
+                  "pm.environment.set('refresh_token', json.data.refresh_token || json.data.refreshToken);",
+                  "pm.environment.set('user_id', json.data.user?.id || pm.environment.get('user_id'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"user1@example.com\",\n  \"password\": \"12345678\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/auth/login",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Refresh Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/auth/refresh",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/auth/logout",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Movies",
+      "item": [
+        {
+          "name": "List Movies",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/movies?status=NOW_SHOWING&page=0&size=10",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Movie Detail",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/movies/1",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Coming Soon",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/movies/coming-soon?page=0&size=10",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Search Movies",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/movies/search?keyword=avenger&genreId=1&country=US&year=2026&page=0&size=10",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Create Movie",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Movie Title\",\n  \"description\": \"Movie description\",\n  \"duration_minutes\": 120,\n  \"release_date\": \"2026-06-01\",\n  \"age_limit\": 16,\n  \"poster_url\": \"https://example.com/poster.jpg\",\n  \"trailer_url\": \"https://example.com/trailer\",\n  \"status\": \"COMING_SOON\",\n  \"country\": \"VN\",\n  \"director_id\": 1,\n  \"genre_ids\": [1, 2],\n  \"actor_ids\": [1, 2]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/movies/admin",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Update Movie",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Movie Title\",\n  \"description\": \"Movie description\",\n  \"duration_minutes\": 120,\n  \"release_date\": \"2026-06-01\",\n  \"age_limit\": 16,\n  \"poster_url\": \"https://example.com/poster.jpg\",\n  \"trailer_url\": \"https://example.com/trailer\",\n  \"status\": \"COMING_SOON\",\n  \"country\": \"VN\",\n  \"director_id\": 1,\n  \"genre_ids\": [1, 2],\n  \"actor_ids\": [1, 2]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/movies/admin/1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Delete Movie",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/movies/admin/1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cinemas",
+      "item": [
+        {
+          "name": "List Cinemas",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/cinemas",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Cinema Detail",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/cinemas/1",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Cinemas By City",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/cinemas/city/HaNoi",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Nearby Cinemas",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/cinemas/nearby?lat=10.7952&lng=106.7218&radius=10.0",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Showtimes",
+      "item": [
+        {
+          "name": "Showtimes By Movie",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/showtimes/by-movie?movieId=1&date=2026-05-28",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Showtimes By Cinema",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/showtimes/by-cinema?cinemaId=1&date=2026-05-28",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Create Showtime",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"movie_id\": 1,\n  \"room_id\": 1,\n  \"start_time\": \"2026-05-28T14:00:00\",\n  \"base_price\": 90000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/showtimes",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Seats",
+      "item": [
+        {
+          "name": "Seats By Showtime",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/seats/showtime/1",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bookings",
+      "item": [
+        {
+          "name": "Create Booking",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": {{user_id}},\n  \"showtime_id\": 1,\n  \"seat_ids\": [1, 2]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/bookings"
+          }
+        },
+        {
+          "name": "Confirm Booking",
+          "request": {
+            "method": "PUT",
+            "url": "{{base_url}}/bookings/1/confirm"
+          }
+        },
+        {
+          "name": "Cancel Booking",
+          "request": {
+            "method": "PUT",
+            "url": "{{base_url}}/bookings/1/cancel?userId={{user_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Payments",
+      "item": [
+        {
+          "name": "Initiate Payment",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/initiate?bookingId=1"
+          }
+        },
+        {
+          "name": "Payment Webhook",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transactionCode\": \"VNP_A1B2C3D4E5\",\n  \"vnp_ResponseCode\": \"00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/payments/webhook",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reviews",
+      "item": [
+        {
+          "name": "Create Review",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": {{user_id}},\n  \"movie_id\": 1,\n  \"rating\": 5,\n  \"comment\": \"Phim hay\",\n  \"is_spoiler\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/reviews"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Combos",
+      "item": [
+        {
+          "name": "List Combos",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/combos",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Add Combo To Booking",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/combos/add-to-booking?bookingId=1&concessionId=1&quantity=2"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Promotions",
+      "item": [
+        {
+          "name": "Apply Promotion",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/promotions/apply?bookingId=1&code=SUMMER2026"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Staff",
+      "item": [
+        {
+          "name": "Check-in Ticket",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/staff/checkin?qrCode=QR_TOKEN&staffId=1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staff_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin Analytics",
+      "item": [
+        {
+          "name": "Revenue Analytics",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/analytics/revenue?from=2026-01-01&to=2026-05-28",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Tickets Analytics",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/analytics/tickets?period=WEEKLY",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Top Movies",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/analytics/top-movies?limit=10",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "User Stats",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/analytics/users",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "News",
+      "item": [
+        {
+          "name": "List News",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/movies/news",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "News By Category",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/movies/news/category/NEWS",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "News Detail",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/movies/news/1",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] List News",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/news",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] News Detail",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/news/1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Create News",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Tin Tức Điện Ảnh Mới\",\n  \"content\": \"Nội dung bài viết tin tức...\",\n  \"category\": \"NEWS\",\n  \"isActive\": true,\n  \"imageUrl\": \"https://example.com/image.jpg\"\n}"
+            },
+            "url": "{{base_url}}/admin/news",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Update News",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Tin Tức Điện Ảnh Mới Cập Nhật\",\n  \"content\": \"Nội dung bài viết tin tức mới...\",\n  \"category\": \"NEWS\",\n  \"isActive\": true,\n  \"imageUrl\": \"https://example.com/image.jpg\"\n}"
+            },
+            "url": "{{base_url}}/admin/news/1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Delete News",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/admin/news/1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Price Configuration",
+      "item": [
+        {
+          "name": "[ADMIN] List Seat Types",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/seat-types",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] List Price Configs",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/price-tickets",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Price Config Detail",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/price-tickets/1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Create Price Config",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dayType\": \"WEEKDAY\",\n  \"timeSlot\": \"MORNING\",\n  \"seatType\": \"STANDARD\",\n  \"hallType\": \"STANDARD_2D\",\n  \"surcharge\": 10000.0\n}"
+            },
+            "url": "{{base_url}}/admin/price-tickets",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Update Price Config",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dayType\": \"WEEKDAY\",\n  \"timeSlot\": \"MORNING\",\n  \"seatType\": \"STANDARD\",\n  \"hallType\": \"STANDARD_2D\",\n  \"surcharge\": 15000.0\n}"
+            },
+            "url": "{{base_url}}/admin/price-tickets/1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[ADMIN] Delete Price Config",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/admin/price-tickets/1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "System",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/actuator/health",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Swagger UI",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/swagger-ui.html",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "OpenAPI Docs",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/v3/api-docs",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
