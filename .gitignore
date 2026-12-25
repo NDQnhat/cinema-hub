@@ -1,0 +1,49 @@
+# Environment variables & secrets (keep only *.env.example)
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+
+# Local agent/workflow state & package caches
+.agent-state/
+.pnpm-store/
+
+# Dependencies & build outputs
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+build/
+**/build/
+.gradle/
+**/.gradle/
+bin/
+**/bin/
+out/
+**/out/
+
+# Logs
+*.log
+**/*.log
+log/
+**/log/
+logs/
+**/logs/
+
+# IDEs & OS files
+.idea/
+**/.idea/
+.vscode/*
+!.vscode/extensions.json
+*.iml
+*.iws
+*.ipr
+.DS_Store
+Thumbs.db
