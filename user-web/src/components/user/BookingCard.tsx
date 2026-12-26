@@ -87,7 +87,7 @@ const BookingCard: React.FC<BookingCardProps> = ({ booking, onCancel }) => {
             In PDF
           </Button>
         )}
-        {booking.status === 'PAID' && (
+        {(booking.status === 'PAID' || booking.status === 'CHECKED_IN' || booking.status === 'COMPLETED') && (
           <Button
             variant="ghost"
             size="sm"

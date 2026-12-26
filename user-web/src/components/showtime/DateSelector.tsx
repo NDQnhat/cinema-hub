@@ -5,6 +5,7 @@ import { vi } from 'date-fns/locale';
 interface DateSelectorProps {
   selectedDate: string;
   availableDates?: string[];
+  highlightedDates?: Set<string>;
   onSelect: (date: string) => void;
   daysAhead?: number;
 }
@@ -12,6 +13,7 @@ interface DateSelectorProps {
 const DateSelector: React.FC<DateSelectorProps> = ({
   selectedDate,
   availableDates,
+  highlightedDates,
   onSelect,
   daysAhead = 7,
 }) => {
@@ -31,6 +33,7 @@ const DateSelector: React.FC<DateSelectorProps> = ({
       {dates.map((date) => {
         const dateStr = format(date, 'yyyy-MM-dd');
         const isSelected = dateStr === selectedDate;
+        const hasShows = highlightedDates ? highlightedDates.has(dateStr) : false;
         const dayLabel = getLabel(date);
         const dayNum = format(date, 'd');
         const month = format(date, 'MM');
@@ -38,16 +41,32 @@ const DateSelector: React.FC<DateSelectorProps> = ({
         return (
           <button
             key={dateStr}
+            type="button"
             onClick={() => onSelect(dateStr)}
-            className={`flex-shrink-0 flex flex-col items-center px-4 py-2.5 rounded-xl border transition-all min-w-[64px] ${
+            aria-pressed={isSelected}
+            className={`relative flex-shrink-0 flex flex-col items-center px-4 py-2.5 rounded-xl border transition-all min-w-[70px] ${
               isSelected
-                ? 'bg-primary-600 border-primary-500 text-white'
-                : 'bg-dark-800 border-dark-700 text-dark-300 hover:border-dark-500 hover:text-white'
+                ? 'bg-primary-600 border-primary-500 text-white shadow-lg shadow-primary-950/30'
+                : hasShows
+                ? 'bg-dark-800 border-dark-600 text-white hover:border-primary-500/70'
+                : 'bg-dark-800/70 border-dark-700 text-dark-400 hover:border-dark-500 hover:text-dark-200'
             }`}
           >
             <span className="text-xs font-medium opacity-80">{dayLabel}</span>
             <span className="text-xl font-bold leading-tight">{dayNum}</span>
             <span className="text-xs opacity-70">/{month}</span>
+            {highlightedDates && (
+              <span
+                aria-hidden="true"
+                className={`mt-1 h-1.5 w-1.5 rounded-full transition-opacity ${
+                  hasShows
+                    ? isSelected
+                      ? 'bg-white opacity-100'
+                      : 'bg-primary-400 opacity-100'
+                    : 'opacity-0'
+                }`}
+              />
+            )}
           </button>
         );
       })}

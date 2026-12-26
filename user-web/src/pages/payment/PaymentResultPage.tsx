@@ -23,6 +23,7 @@ const PaymentResultPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [checkedStatus, setCheckedStatus] = useState<string | null>(null);
   const [pollExhausted, setPollExhausted] = useState(false);
+  const [fetchError, setFetchError] = useState<{ status?: number; message: string } | null>(null);
 
   // Chỉ tin trạng thái đã được xác thực từ Backend (booking.status / checkPayosStatus)
   const backendBookingStatus = booking?.status?.toUpperCase() || '';
@@ -88,10 +89,25 @@ const PaymentResultPage: React.FC = () => {
             setPollExhausted(true);
           }
         }
-      } catch {
+      } catch (err) {
         if (active) {
+          const statusCode = (err as { response?: { status?: number } })?.response?.status;
+          if (statusCode === 401 || statusCode === 403 || statusCode === 404) {
+            setFetchError({
+              status: statusCode,
+              message:
+                statusCode === 403
+                  ? 'Phiên đăng nhập hiện tại không có quyền xem đơn đặt vé này (có thể cookie đã bị ghi đè bởi tài khoản khác trên localhost). Vui lòng đăng nhập lại.'
+                  : statusCode === 401
+                  ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để xem trạng thái đơn đặt vé.'
+                  : 'Không tìm thấy đơn đặt vé này.',
+            });
+            return;
+          }
           attempts += 1;
-          if (attempts >= MAX_POLL_ATTEMPTS) {
+          if (attempts < MAX_POLL_ATTEMPTS) {
+            pollTimer = setTimeout(verify, 3000);
+          } else {
             setPollExhausted(true);
           }
         }
@@ -152,6 +168,25 @@ const PaymentResultPage: React.FC = () => {
             <Button variant="secondary" onClick={() => printBookingTicket(booking)} size="lg" leftIcon={<Printer size={18} aria-hidden="true" />}>In PDF</Button>
           )}
           <Button variant="primary" onClick={() => navigate('/my-bookings')} size="lg">Xem vé của tôi</Button>
+          <Button variant="secondary" onClick={() => navigate('/')} size="lg">Về trang chủ</Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (fetchError) {
+    return (
+      <div className="max-w-lg mx-auto px-4 py-12 text-center">
+        <div className="w-20 h-20 rounded-full bg-red-500/20 border-2 border-red-500 flex items-center justify-center mx-auto mb-6">
+          <X size={40} className="text-red-400" aria-hidden="true" />
+        </div>
+        <h1 className="text-2xl font-black text-white mb-2">Không thể kiểm tra đơn đặt vé</h1>
+        <p className="text-dark-400 mb-8">{fetchError.message}</p>
+        <div className="flex flex-col sm:flex-row gap-3 justify-center">
+          {(fetchError.status === 401 || fetchError.status === 403) && (
+            <Button variant="primary" onClick={() => navigate('/login')} size="lg">Đăng nhập lại</Button>
+          )}
+          <Button variant="secondary" onClick={() => navigate('/my-bookings')} size="lg">Xem vé của tôi</Button>
           <Button variant="secondary" onClick={() => navigate('/')} size="lg">Về trang chủ</Button>
         </div>
       </div>

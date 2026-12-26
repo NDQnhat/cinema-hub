@@ -90,6 +90,14 @@ axiosClient.interceptors.response.use(
           throw new Error('Invalid refresh response');
         }
         const currentUser = useAuthStore.getState().user;
+        const refreshedSub = readJwtSub(accessToken);
+        if (
+          currentUser?.email &&
+          refreshedSub &&
+          refreshedSub.toLowerCase() !== currentUser.email.toLowerCase()
+        ) {
+          throw new Error('Refreshed session belongs to a different account');
+        }
         if (currentUser) {
           useAuthStore.getState().setAuth(currentUser, accessToken);
         } else {
@@ -115,5 +123,19 @@ axiosClient.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+const readJwtSub = (token: string): string | null => {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const json = atob(padded);
+    const parsed = JSON.parse(json) as { sub?: unknown };
+    return typeof parsed.sub === 'string' && parsed.sub.trim() !== '' ? parsed.sub.trim() : null;
+  } catch {
+    return null;
+  }
+};
 
 export default axiosClient;
