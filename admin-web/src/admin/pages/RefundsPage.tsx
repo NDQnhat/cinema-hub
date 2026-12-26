@@ -1,9 +1,21 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Button, Modal, message } from "antd";
-import { CheckCircle2, Clock, DollarSign, RefreshCw, RotateCcw, XCircle } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock,
+  DollarSign,
+  Eye,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  Upload,
+  XCircle,
+} from "lucide-react";
 import { StatCard } from "../../components/StatCard";
 import {
   type AdminRefundRequest,
+  REJECTION_REASON_OPTIONS,
+  type RejectionReasonCode,
   RefundsApis,
   type RefundRequestStatus,
 } from "../apis/cores/refunds.apis";
@@ -20,6 +32,13 @@ const STATUS_LABEL: Record<RefundRequestStatus, string> = {
   REJECTED: "Từ chối",
 };
 
+const formatCountdown = (seconds: number): string => {
+  const s = Math.max(0, Math.floor(seconds));
+  const mm = String(Math.floor(s / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return `${mm}:${ss}`;
+};
+
 export default function RefundsPage() {
   const [requests, setRequests] = useState<AdminRefundRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -30,7 +49,16 @@ export default function RefundsPage() {
     action: "APPROVE" | "REJECT";
   } | null>(null);
   const [adminNote, setAdminNote] = useState("");
+  const [rejectionCode, setRejectionCode] = useState<RejectionReasonCode>("INVALID_BANK_ACCOUNT");
+  const [proofFile, setProofFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const [proofViewer, setProofViewer] = useState<{
+    item: AdminRefundRequest;
+    url: string;
+    expiresIn: number;
+    loading: boolean;
+  } | null>(null);
 
   const loadRequests = async () => {
     setLoading(true);
@@ -45,8 +73,19 @@ export default function RefundsPage() {
   };
 
   useEffect(() => {
-    loadRequests();
+    void loadRequests();
   }, []);
+
+  // Countdown for the 10-minute expiring signed proof URL.
+  useEffect(() => {
+    if (!proofViewer || proofViewer.expiresIn <= 0) return;
+    const timer = window.setInterval(() => {
+      setProofViewer((prev) =>
+        prev ? { ...prev, expiresIn: Math.max(0, prev.expiresIn - 1) } : null
+      );
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [proofViewer?.url]);
 
   const stats = useMemo(() => {
     const pending = requests.filter((r) => r.status === "PENDING").length;
@@ -63,11 +102,29 @@ export default function RefundsPage() {
 
   const openReview = (item: AdminRefundRequest, action: "APPROVE" | "REJECT") => {
     setReviewTarget({ item, action });
+    setProofFile(null);
+    setRejectionCode("INVALID_BANK_ACCOUNT");
     setAdminNote(
       action === "APPROVE"
-        ? "Đã duyệt hoàn tiền theo chính sách rạp."
-        : "Không đáp ứng điều kiện hoàn tiền."
+        ? "Đã chuyển khoản hoàn tiền thành công. Bạn có thể xem chứng từ bảo mật (hiệu lực 10 phút/lần mở)."
+        : "Thông tin số tài khoản ngân hàng chưa chính xác. Vui lòng cập nhật lại và gửi lại yêu cầu."
     );
+  };
+
+  const handleOpenProof = async (item: AdminRefundRequest) => {
+    setProofViewer({ item, url: "", expiresIn: 0, loading: true });
+    try {
+      const signed = await RefundsApis.getProofUrl(item.id);
+      setProofViewer({
+        item,
+        url: signed.url,
+        expiresIn: signed.expiresInSeconds || 600,
+        loading: false,
+      });
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || "Không thể lấy liên kết chứng từ bảo mật");
+      setProofViewer(null);
+    }
   };
 
   const handleSubmitReview = async (e: React.FormEvent) => {
@@ -76,13 +133,17 @@ export default function RefundsPage() {
     setSubmitting(true);
     try {
       if (reviewTarget.action === "APPROVE") {
+        if (proofFile) {
+          await RefundsApis.uploadProof(reviewTarget.item.id, proofFile);
+        }
         await RefundsApis.approve(reviewTarget.item.id, adminNote);
         message.success(`Đã duyệt hoàn tiền đơn #${reviewTarget.item.bookingCode}`);
       } else {
-        await RefundsApis.reject(reviewTarget.item.id, adminNote);
+        await RefundsApis.reject(reviewTarget.item.id, adminNote, rejectionCode);
         message.success(`Đã từ chối yêu cầu hoàn tiền đơn #${reviewTarget.item.bookingCode}`);
       }
       setReviewTarget(null);
+      setProofFile(null);
       await loadRequests();
     } catch (err: any) {
       message.error(err?.response?.data?.message || "Xử lý yêu cầu hoàn tiền thất bại");
@@ -100,7 +161,7 @@ export default function RefundsPage() {
             Quản lý Yêu cầu Hoàn tiền (Admin)
           </h1>
           <p className="text-sm text-gray-400 mt-1">
-            Xét duyệt hoặc từ chối yêu cầu hoàn tiền từ khách hàng; tự động nhả ghế, hủy vé và ghi AuditLog.
+            Kiểm tra tài khoản ngân hàng, đính kèm ảnh chứng từ bảo mật (Cloudinary Private • URL 10 phút) hoặc gửi lý do từ chối.
           </p>
         </div>
         <Button icon={<RefreshCw size={14} />} onClick={loadRequests} loading={loading}>
@@ -147,7 +208,7 @@ export default function RefundsPage() {
                 : "border-dark-100 bg-[#13161c] text-gray-300 hover:text-white"
             }`}
           >
-            {st === "ALL" ? "Tất cả" : STATUS_LABEL[st]}
+            {st === "ALL" ? "Tất cả" : `${STATUS_LABEL[st]}${st === "PENDING" && stats.pending > 0 ? ` (${stats.pending})` : ""}`}
           </button>
         ))}
       </div>
@@ -168,10 +229,11 @@ export default function RefundsPage() {
                 <tr className="border-b border-dark-100 bg-[#0f1115] text-xs uppercase text-gray-400">
                   <th className="py-3 px-4">Mã đơn &amp; Phim</th>
                   <th className="py-3 px-4">Khách hàng</th>
+                  <th className="py-3 px-4">Tài khoản nhận hoàn</th>
                   <th className="py-3 px-4">Số tiền</th>
-                  <th className="py-3 px-4">Lý do khách gửi</th>
+                  <th className="py-3 px-4">Lý do</th>
                   <th className="py-3 px-4">Trạng thái</th>
-                  <th className="py-3 px-4 text-right">Xét duyệt</th>
+                  <th className="py-3 px-4 text-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-dark-100">
@@ -179,7 +241,7 @@ export default function RefundsPage() {
                   <tr key={item.id} className="hover:bg-[#1a1d24]/60">
                     <td className="py-3 px-4">
                       <p className="font-mono font-bold text-white">#{item.bookingCode}</p>
-                      <p className="text-xs text-gray-400 truncate max-w-[200px]">
+                      <p className="text-xs text-gray-400 truncate max-w-[180px]">
                         {item.movieTitle}
                       </p>
                     </td>
@@ -187,11 +249,36 @@ export default function RefundsPage() {
                       <p className="text-white font-medium">{item.userFullName}</p>
                       <p className="text-xs text-gray-500">{item.userEmail}</p>
                     </td>
+                    <td className="py-3 px-4">
+                      {item.bankAccountNo ? (
+                        <div className="flex items-center gap-2.5 min-w-[200px]">
+                          {item.bankLogoUrl && (
+                            <img
+                              src={item.bankLogoUrl}
+                              alt={item.bankShortName || item.bankName || "Bank"}
+                              className="h-7 w-11 rounded bg-white p-0.5 object-contain shrink-0"
+                            />
+                          )}
+                          <div className="text-xs leading-tight">
+                            <p className="text-white font-semibold">
+                              {item.bankShortName || item.bankName || "Ngân hàng"}{" "}
+                              {item.bankBin && <span className="text-gray-500 font-normal">({item.bankBin})</span>}
+                            </p>
+                            <p className="font-mono text-amber-300 font-bold">{item.bankAccountNo}</p>
+                            {item.bankAccountName && (
+                              <p className="text-gray-400 uppercase">{item.bankAccountName}</p>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-gray-500 italic">Chưa cung cấp</span>
+                      )}
+                    </td>
                     <td className="py-3 px-4 font-bold text-white tabular-nums">
                       {item.amount.toLocaleString("vi-VN")}đ
                     </td>
                     <td className="py-3 px-4">
-                      <p className="text-gray-300 text-xs max-w-[260px] line-clamp-2">
+                      <p className="text-gray-300 text-xs max-w-[220px] line-clamp-2">
                         {item.reason}
                       </p>
                       {item.adminNote && (
@@ -206,25 +293,38 @@ export default function RefundsPage() {
                       </span>
                     </td>
                     <td className="py-3 px-4 text-right">
-                      {item.status === "PENDING" ? (
-                        <div className="inline-flex gap-2">
+                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        {item.hasProof && (
                           <Button
                             size="small"
-                            type="primary"
-                            danger
-                            onClick={() => openReview(item, "APPROVE")}
+                            icon={<Eye size={13} />}
+                            onClick={() => handleOpenProof(item)}
                           >
-                            Duyệt hoàn
+                            Chứng từ
                           </Button>
-                          <Button size="small" onClick={() => openReview(item, "REJECT")}>
-                            Từ chối
-                          </Button>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-gray-500">
-                          {item.reviewedByName ? `Bởi ${item.reviewedByName}` : "Đã xử lý"}
-                        </span>
-                      )}
+                        )}
+                        {item.status === "PENDING" ? (
+                          <>
+                            <Button
+                              size="small"
+                              type="primary"
+                              danger
+                              onClick={() => openReview(item, "APPROVE")}
+                            >
+                              Duyệt hoàn
+                            </Button>
+                            <Button size="small" onClick={() => openReview(item, "REJECT")}>
+                              Từ chối
+                            </Button>
+                          </>
+                        ) : (
+                          !item.hasProof && (
+                            <span className="text-xs text-gray-500">
+                              {item.reviewedByName ? `Bởi ${item.reviewedByName}` : "Đã xử lý"}
+                            </span>
+                          )
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -234,6 +334,7 @@ export default function RefundsPage() {
         )}
       </div>
 
+      {/* Review Modal */}
       <Modal
         open={Boolean(reviewTarget)}
         onCancel={() => !submitting && setReviewTarget(null)}
@@ -247,15 +348,79 @@ export default function RefundsPage() {
       >
         {reviewTarget && (
           <form onSubmit={handleSubmitReview} className="space-y-4 mt-3">
-            <div className="rounded-lg border border-dark-100 bg-[#0f1115] p-3 text-xs space-y-1 text-gray-300">
+            <div className="rounded-lg border border-dark-100 bg-[#0f1115] p-3 text-xs space-y-1.5 text-gray-300">
               <p>
                 Số tiền hoàn:{" "}
-                <span className="text-white font-bold">
+                <span className="text-red-400 font-extrabold text-sm">
                   {reviewTarget.item.amount.toLocaleString("vi-VN")}đ
                 </span>
               </p>
-              <p>Lý do khách hàng: {reviewTarget.item.reason}</p>
+              {reviewTarget.item.bankAccountNo && (
+                <div className="flex items-center gap-2 pt-1 border-t border-dark-100">
+                  {reviewTarget.item.bankLogoUrl && (
+                    <img
+                      src={reviewTarget.item.bankLogoUrl}
+                      alt={reviewTarget.item.bankShortName || "Bank"}
+                      className="h-6 w-10 rounded bg-white p-0.5 object-contain"
+                    />
+                  )}
+                  <div>
+                    <p className="text-white font-semibold">
+                      {reviewTarget.item.bankShortName || reviewTarget.item.bankName} (BIN: {reviewTarget.item.bankBin})
+                    </p>
+                    <p className="font-mono text-amber-300 font-bold">
+                      {reviewTarget.item.bankAccountNo} — {reviewTarget.item.bankAccountName}
+                    </p>
+                  </div>
+                </div>
+              )}
+              <p className="pt-1">Lý do khách hàng: {reviewTarget.item.reason}</p>
             </div>
+
+            {reviewTarget.action === "APPROVE" ? (
+              <div>
+                <label className="block text-xs font-semibold uppercase text-gray-400 mb-1.5">
+                  Ảnh chứng từ chuyển khoản (Cloudinary Private • URL 10 phút)
+                </label>
+                <label className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-dark-100 bg-[#0f1115] px-4 py-4 text-xs text-gray-300 cursor-pointer hover:border-red-500/60 transition">
+                  <Upload size={15} className="text-red-400" />
+                  <span>{proofFile ? proofFile.name : "Chọn ảnh bill chuyển khoản (JPEG/PNG/WebP, ≤ 5 MB)"}</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/gif,image/webp"
+                    className="hidden"
+                    onChange={(e) => setProofFile(e.target.files?.[0] || null)}
+                  />
+                </label>
+                <p className="text-[11px] text-gray-500 mt-1 flex items-center gap-1">
+                  <ShieldCheck size={12} className="text-emerald-400" />
+                  Ảnh được lưu ở chế độ riêng tư (authenticated); liên kết xem tự hết hạn sau 10 phút.
+                </p>
+              </div>
+            ) : (
+              <div>
+                <label className="block text-xs font-semibold uppercase text-gray-400 mb-1.5">
+                  Lý do từ chối
+                </label>
+                <select
+                  value={rejectionCode}
+                  onChange={(e) => {
+                    const next = e.target.value as RejectionReasonCode;
+                    setRejectionCode(next);
+                    const found = REJECTION_REASON_OPTIONS.find((o) => o.value === next);
+                    if (found) setAdminNote(found.label);
+                  }}
+                  className="w-full rounded-lg border border-dark-100 bg-[#0f1115] px-3 py-2 text-sm text-white focus:border-red-500 focus:outline-none"
+                >
+                  {REJECTION_REASON_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div>
               <label className="block text-xs font-semibold uppercase text-gray-400 mb-1.5">
                 Ghi chú phản hồi (gửi email cho khách hàng)
@@ -267,6 +432,7 @@ export default function RefundsPage() {
                 className="w-full rounded-lg border border-dark-100 bg-[#0f1115] px-3 py-2 text-sm text-white focus:border-red-500 focus:outline-none"
               />
             </div>
+
             <div className="flex justify-end gap-2 pt-2">
               <Button onClick={() => setReviewTarget(null)} disabled={submitting}>
                 Hủy
@@ -281,6 +447,47 @@ export default function RefundsPage() {
               </Button>
             </div>
           </form>
+        )}
+      </Modal>
+
+      {/* Signed Proof Viewer Modal */}
+      <Modal
+        open={Boolean(proofViewer)}
+        onCancel={() => setProofViewer(null)}
+        footer={null}
+        title={`Chứng từ hoàn tiền #${proofViewer?.item.bookingCode || ""}`}
+        destroyOnClose
+      >
+        {proofViewer && (
+          <div className="space-y-4 mt-3 text-center">
+            {proofViewer.loading ? (
+              <div className="py-10 text-sm text-gray-400">Đang cấp liên kết bảo mật...</div>
+            ) : proofViewer.expiresIn <= 0 ? (
+              <div className="py-8 space-y-3">
+                <p className="text-sm text-amber-300">Liên kết chứng từ đã hết hạn (10 phút).</p>
+                <Button type="primary" danger onClick={() => handleOpenProof(proofViewer.item)}>
+                  Làm mới liên kết xem
+                </Button>
+              </div>
+            ) : (
+              <>
+                <img
+                  src={proofViewer.url}
+                  alt="Chứng từ hoàn tiền"
+                  className="max-h-[420px] w-full object-contain rounded-lg border border-dark-100 bg-black"
+                />
+                <div className="flex items-center justify-between text-xs text-gray-400">
+                  <span className="inline-flex items-center gap-1.5 text-emerald-400">
+                    <ShieldCheck size={14} />
+                    Liên kết bảo mật còn hiệu lực: <strong className="font-mono text-white">{formatCountdown(proofViewer.expiresIn)}</strong>
+                  </span>
+                  <Button size="small" icon={<RefreshCw size={12} />} onClick={() => handleOpenProof(proofViewer.item)}>
+                    Làm mới key
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
         )}
       </Modal>
     </div>

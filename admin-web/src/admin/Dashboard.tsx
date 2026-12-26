@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
     LayoutDashboard, Film, Tag, MapPin, Monitor, Calendar,
@@ -14,11 +14,13 @@ import {
     Crown,
     Newspaper,
     Sparkles,
+    Bell,
 } from 'lucide-react';
 import { ConfigProvider } from 'antd';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotify } from '../contexts/NotificationContext';
 import { isAdminUser } from '../utils/roles';
+import { RefundsApis } from './apis/cores/refunds.apis';
 
 const DashboardOverview = lazy(() => import('./pages/DashboardOverview'));
 const MoviesPage = lazy(() => import('./pages/MoviesPage'));
@@ -67,6 +69,29 @@ const AdminDashboard = ({ mode }: { mode?: 'admin' | 'staff' }) => {
     const notify = useNotify();
     const userIsAdmin = isAdminUser(user);
     const activeScope = mode || (location.pathname.startsWith('/staff') ? 'staff' : 'admin');
+    const [pendingRefundCount, setPendingRefundCount] = useState(0);
+
+    useEffect(() => {
+        if (!userIsAdmin) {
+            setPendingRefundCount(0);
+            return;
+        }
+        let active = true;
+        const refreshPendingRefunds = async () => {
+            try {
+                const pending = await RefundsApis.getAll('PENDING');
+                if (active) setPendingRefundCount(pending.length);
+            } catch {
+                // Keep previous badge count on transient errors.
+            }
+        };
+        void refreshPendingRefunds();
+        const timer = window.setInterval(refreshPendingRefunds, 30000);
+        return () => {
+            active = false;
+            window.clearInterval(timer);
+        };
+    }, [userIsAdmin, location.pathname]);
 
     // Get current page from URL or default to dashboard/pos
     const pathParts = location.pathname.split('/').filter(Boolean);
@@ -253,7 +278,12 @@ const AdminDashboard = ({ mode }: { mode?: 'admin' | 'staff' }) => {
                                             }`}
                                     >
                                         <span className="mr-3">{item.icon}</span>
-                                        <span>{item.label}</span>
+                                        <span className="flex-1 text-left">{item.label}</span>
+                                        {item.id === 'refunds' && pendingRefundCount > 0 && (
+                                            <span className="ml-2 inline-flex min-w-[20px] h-5 px-1.5 items-center justify-center rounded-full bg-amber-400 text-[#111] text-[11px] font-extrabold">
+                                                {pendingRefundCount}
+                                            </span>
+                                        )}
                                     </button>
                                     );
                                 })}
@@ -287,6 +317,21 @@ const AdminDashboard = ({ mode }: { mode?: 'admin' | 'staff' }) => {
 
                 {/* Main Content */}
                 <main className="flex-1 flex flex-col h-screen overflow-hidden">
+                    {userIsAdmin && pendingRefundCount > 0 && location.pathname !== '/admin/refunds' && (
+                        <button
+                            type="button"
+                            onClick={() => handleNavigate('/admin/refunds')}
+                            className="w-full flex items-center justify-between gap-3 bg-amber-500/15 border-b border-amber-500/40 px-8 py-2.5 text-left text-sm text-amber-200 hover:bg-amber-500/20 transition"
+                        >
+                            <span className="inline-flex items-center gap-2 font-medium">
+                                <Bell size={16} className="text-amber-400 shrink-0" />
+                                Có <strong className="text-white">{pendingRefundCount}</strong> yêu cầu hoàn tiền đang chờ Admin xét duyệt.
+                            </span>
+                            <span className="text-xs font-bold uppercase tracking-wide text-amber-300 underline shrink-0">
+                                Xem ngay
+                            </span>
+                        </button>
+                    )}
                     <div key={location.pathname} className="flex-1 overflow-y-auto custom-scrollbar p-8">
                         <Suspense
                             fallback={
