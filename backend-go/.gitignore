@@ -1,0 +1,12 @@
+# Cinema Hub Go backend ignore rules
+.env
+.env.*
+!.env.example
+bin/
+*.exe
+*.out
+*.test
+coverage.*
+.agent-state/
+tmp/
+*.log
