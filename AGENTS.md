@@ -1,49 +1,53 @@
 # AGENTS.md — Cinema Hub Engineering & AI Agent Standards
 
-This repository contains the **Cinema Hub** 3-tier monorepo (`backend`, `user-web`, `admin-web`). Every AI Agent and engineer modifying code here MUST follow these invariants.
+This repository contains the **Cinema Hub** 3-tier monorepo (`backend-go`, `user-web`, `admin-web`). Every AI Agent and engineer modifying code here MUST follow these invariants.
 
 ---
 
 ## 1. Repository Topology & Git Rules
-- Three separate Git repositories (branch `master`):
-  - `backend/` — Spring Boot 3.4.5 (Java 21, Gradle, MySQL 8, JPA/Hibernate)
+- Single monorepo Git repository (branch `main`, remote `origin`):
+  - `backend-go/` — **Primary backend**: Go 1.26.1 (`chi/v5`, `database/sql`, MySQL 8 `cinebooking_db`, JWT + HttpOnly refresh cookie, ShedLock, SSE, PayOS/SePay, Cloudinary)
   - `user-web/` — React 19 + TypeScript + Vite + Tailwind CSS + Zustand
   - `admin-web/` — React 19 + TypeScript + Vite + Ant Design + Tailwind CSS + Recharts
-- Workspace root (`cinema_hub/`) stores shared governance docs (`AGENTS.md`, `CONTEXT.md`, `UI_DESIGN_SYSTEM.md`) and `.agent-state/`.
-- **Git commit discipline:** Commit completed features logically per subproject repo. Never commit `.env`, secrets, `node_modules/`, `dist/`, or `build/`. Never run `git push` unless explicitly instructed.
+  - `backend/` — Legacy Spring Boot 3.4.5 archive (kept **untracked** on disk for local reference only; never modify or commit unless explicitly requested)
+- Workspace root (`cinema-hub/`) stores shared governance docs (`AGENTS.md`, `CONTEXT.md`, `README.md`, `UI_DESIGN_SYSTEM.md`).
+- **Git commit discipline:** Commit completed features logically with clean scoped messages. Never commit `.env`, secrets, `node_modules/`, `dist/`, `build/`, `*.exe`, or `.agent-state/`. Never run `git push` unless explicitly instructed.
 - **Shell environment:** Windows PowerShell 5.1 — use `;` instead of `&&` / `||`, and check `$LASTEXITCODE` or `$?`.
 
 ---
 
-## 2. Backend Engineering Invariants (`backend/`)
+## 2. Backend Engineering Invariants (`backend-go/`)
 
 ### 2.1. JSON & API Contract
-- `application.properties` configures `spring.jackson.property-naming-strategy=SNAKE_CASE`.
-- Java DTO `record` fields MUST be `camelCase` so Jackson deterministically serializes/deserializes `snake_case` JSON (`access_token`, `movie_id`, `full_name`).
-- **Backward compatibility:** When extending existing Java `record` DTOs, always preserve overloaded constructors matching prior argument counts so existing unit tests and callers do not break.
-- **Service constructor compatibility:** For cross-cutting dependencies injected into core services (`AuthServiceImpl`, `BookingServiceImpl`, `PaymentServiceImpl`, `SeatServiceImpl`), prefer `@Autowired(required = false)` optional fields with null-safe guards when existing unit tests instantiate the service via explicit constructor calls, OR update tests cleanly in the same commit.
+- All request/response structs MUST use explicit `snake_case` JSON tags (`access_token`, `movie_id`, `full_name`) matching `/api/v1` API conventions.
+- Use pointer fields for optional/nullable values so `non_null` semantics preserve meaningful `0`, `false`, `""`, and `[]` values.
+- Wrap responses in `httpx.ApiResponse` (`success`, `message`, `data`, `timestamp`), errors in `httpx.ErrorResponse`, and paginated results in `httpx.PageResponse`.
 
 ### 2.2. Security & Access Control
-- Every endpoint outside explicitly permitted public routes in `SecurityConfig` MUST enforce authentication + `@PreAuthorize(...)` role check.
-- **IDOR Prevention:** User-owned resources (`Booking`, `Notification`, `RefundRequest`, `LoyaltyPoint`) MUST validate `resource.user.id.equals(principal.getUser().getId())` in service/controller and throw `AccessDeniedException` or `ForbiddenException` (mapped to HTTP `403`, never `500`).
+- Every endpoint outside explicitly permitted public routes MUST enforce authentication (`security.RequireAuth`) + role check (`security.RequireRole` / `security.RequireAnyRole`), fail-closed.
+- **IDOR Prevention:** User-owned resources (`Booking`, `Notification`, `RefundRequest`, `LoyaltyPoint`, refund proof download URLs) MUST validate `resource.UserID == principal.ID` (or `ADMIN` override where allowed) and return HTTP `403`, never `500`.
 - **Admin-only vs Staff privileges:**
-  - `ROLE_STAFF` may check in tickets, create counter bookings for `ROLE_USER` customers, record counter payments, and view bookings/customers.
-  - `ROLE_STAFF` MUST NOT issue refunds, approve/reject refund requests, modify loyalty rules, manage combos/prices/users' roles, or create `ADMIN`/`STAFF` accounts.
-  - `ROLE_ADMIN` alone performs refunds and administrative configuration.
+  - `STAFF` may check in tickets, create counter bookings for `USER` customers, record counter payments (`CASH` / `SEPAY` VietQR), and view bookings/customers.
+  - `STAFF` MUST NOT issue refunds, approve/reject refund requests, upload/view refund proofs, modify loyalty rules, manage combos/prices/users' roles, or create `ADMIN`/`STAFF` accounts.
+  - `ADMIN` alone performs refunds, proof uploads, and administrative configuration.
 - **Email & OTP Security:**
   - Frontend MUST NEVER send email directly or receive plaintext OTPs in API responses.
-  - OTPs MUST be generated server-side using `SecureRandom`, hashed with `PasswordEncoder` before DB persistence, time-limited (5 min), single-use, and rate-limited (`max 5 failed attempts -> 15 min block per email`).
-  - Failed OTP verification increments MUST persist even when rejecting the request (`@Transactional(noRollbackFor = ...)` or separate transaction).
+  - OTPs MUST be generated server-side using `crypto/rand`, hashed with BCrypt before DB persistence, time-limited (5 min), single-use, and rate-limited (`max 5 failed attempts -> 15 min block per email`).
+  - Failed OTP verification increments MUST persist even when rejecting the request.
   - External OAuth tokens (`Google id_token`) MUST be verified server-side against Google JWKS (`iss`, `aud`, `exp`, `email_verified == true`), never trusting unverified client claims.
+- **Cloudinary & Uploads:**
+  - Validate file magic bytes (JPEG/PNG/GIF/WebP; block SVG/HTML), enforce size caps (5 MiB), and enforce folder RBAC.
+  - Refund proofs (`refund-proofs`) MUST upload as `type=authenticated` (admin-only) and serve exclusively through short-lived server-signed download URLs (`10 minutes` TTL) after IDOR verification.
 - **Secrets & Logging:** Never log plaintext OTPs, reset tokens, passwords, JWTs, or API keys. Never commit `.env`.
 
 ### 2.3. Concurrency, Database & Transactions
-- `spring.jpa.open-in-view=false` — always `JOIN FETCH` or `@EntityGraph` relationships read during serialization to avoid `LazyInitializationException` and N+1 queries.
-- Use `PESSIMISTIC_WRITE` locks (`@Lock(LockModeType.PESSIMISTIC_WRITE)`) with deterministic `ORDER BY id ASC` ordering when locking multiple seats or modifying inventory, promotions, bookings, refunds, OTP states, or loyalty balances.
+- Use independent database **`cinebooking_db`** for `backend-go/` (never mutate legacy `cinema_db`).
+- Use `SELECT ... FOR UPDATE` row locks with deterministic `ORDER BY id ASC` ordering inside explicit transactions (`database.WithTx`) when locking multiple seats or modifying inventory, promotions, bookings, refunds, OTP states, or loyalty balances.
 - Never compute prices, discounts, loyalty points, or totals from client-supplied amounts — always recompute from authoritative DB entities/configs.
-- External SMTP email calls MUST execute via `TransactionSynchronizationManager.afterCommit()` (when synchronization is active) and `@Async` (`EmailService`), so HikariCP DB connections are never held during network I/O.
-- All `@Scheduled` background jobs MUST carry `@SchedulerLock` (`ShedLockConfig`).
-- Keep `backend/src/main/resources/db/schema.sql` and `db/migration/V*.sql` synchronized with all JPA entity changes.
+- External SMTP email calls MUST execute asynchronously after transaction commit (`mail.Service` buffered queue) so DB connections are never held during network I/O.
+- All scheduled background jobs (`internal/scheduler`) MUST acquire distributed locks via MySQL `shedlock` (`database.AcquireShedLock`).
+- Keep versioned SQL migrations in `backend-go/migrations/V*.sql` additive and tracked via `go_schema_migrations`.
+- Graceful shutdown order: `HTTP (15s, closes SSE hub)` -> `Scheduler (10s)` -> `Mail queue drain (10s)` -> `DB close`.
 
 ---
 
@@ -61,7 +65,7 @@ This repository contains the **Cinema Hub** 3-tier monorepo (`backend`, `user-we
   - Redirect targets after login/payment MUST validate relative paths or `https:` URLs to prevent Open Redirect.
 - **Auth State & RBAC:**
   - Refresh tokens reside in `HttpOnly` cookies only (`withCredentials: true`). Never store refresh tokens in `localStorage`.
-  - In `admin-web`, `ProtectedRoute` and `AuthContext` MUST remain fail-closed: `ADMIN` accesses `/admin/*` and `/staff/*`; `STAFF` accesses `/staff/*` only; `USER` is rejected on login and blocked from both routes.
+  - In `admin-web`, `ProtectedRoute` and `AuthContext` MUST remain fail-closed: `ADMIN` accesses `/admin/*` and `/staff/*` (defaulting to `/admin/dashboard`); `STAFF` accesses `/staff/*` only; `USER` is rejected on login and blocked from both routes.
 
 ### 3.2. UI & Code Quality
 - Follow visual tokens and layout rules in `UI_DESIGN_SYSTEM.md`.
@@ -72,7 +76,7 @@ This repository contains the **Cinema Hub** 3-tier monorepo (`backend`, `user-we
 ---
 
 ## 4. Mandatory Verification Gate Before Completion or Commit
-1. **Backend:** `cd d:\PTIT-School\LTHDV\cinema_hub\backend; .\gradlew.bat test --no-daemon` -> **0 failures, 0 errors**.
+1. **Backend Go:** `cd d:\PTIT-School\LTHDV\cinema_hub\backend-go; .\scripts\verify.ps1 -Race` -> **VET=0 BUILD=0 TEST=0**.
 2. **User Web:** `cd d:\PTIT-School\LTHDV\cinema_hub\user-web; npm run build` -> **exit code 0**.
 3. **Admin Web:** `cd d:\PTIT-School\LTHDV\cinema_hub\admin-web; npm run build` -> **exit code 0**.
-4. Review diffs to ensure zero unintended files or secrets before running `git commit`.
+4. Review `git status` and diffs to ensure zero unintended files or secrets before running `git commit`.

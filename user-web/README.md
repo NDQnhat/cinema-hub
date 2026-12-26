@@ -1,75 +1,30 @@
-# React + TypeScript + Vite
+# Cinema Hub — Customer Web (`user-web/`)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Customer-facing SPA for **Cinema Hub**, powered by the primary **Go backend (`../backend-go/`)**.
 
-Currently, two official plugins are available:
+## Tech Stack
+- **React 19** + **TypeScript** + **Vite 8**
+- **Tailwind CSS 3** + **Zustand** + **React Router 7**
+- **Axios** (stateless JWT + `HttpOnly` refresh cookie rotation) + **`qrcode.react`**
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Key Features
+- Movie browsing, search, genres, news, festivals & **2-column "Showtimes First"** schedule page
+- Realtime seat map with **SSE updates** & anti-single-seat-gap validation
+- Concessions/combos, vouchers, loyalty points redemption, **PayOS** & **SePay VietQR** checkout
+- **My Bookings** & **Booking Detail**: vector-QR boarding-pass PDF export (`CinemaHub-Ticket-<code>.pdf`), movie reviews (requires check-in), and full **VietQR bank-enabled refund workflow** (create, edit & resubmit on rejection, and **10-minute expiring signed proof viewer** with countdown & key refresh)
+- Auth with **Email OTP** verification, password reset & **Google OAuth 2.0**
 
-## React Compiler
+## Getting Started
 
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
-
-Note: This will impact Vite dev & build performances.
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```powershell
+cd user-web
+Copy-Item .env.example .env   # Set VITE_API_BASE_URL (e.g. http://localhost:8081/api/v1)
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Build & Verify
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```powershell
+npm run build   # tsc -b && vite build
 ```
