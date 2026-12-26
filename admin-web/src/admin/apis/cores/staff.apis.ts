@@ -300,6 +300,29 @@ export const StaffApis = {
     });
   },
 
+  createSePayQr: async (bookingId: number): Promise<{
+    qrUrl: string;
+    orderCode: string;
+    amount: number;
+    transferContent: string;
+  }> => {
+    const res = await axiosClient.post("/staff/payments/sepay/create", null, {
+      params: { bookingId },
+    });
+    const d = res.data?.data ?? {};
+    return {
+      qrUrl: String(val(d, "qrUrl", "qr_url") ?? ""),
+      orderCode: String(val(d, "orderCode", "order_code") ?? ""),
+      amount: toNum(val(d, "amount")),
+      transferContent: String(val(d, "transferContent", "transfer_content") ?? ""),
+    };
+  },
+
+  checkSePayStatus: async (orderCode: string): Promise<string> => {
+    const res = await axiosClient.get(`/staff/payments/sepay/check-status/${encodeURIComponent(orderCode)}`);
+    return String(res.data?.data ?? "PENDING").toUpperCase();
+  },
+
   searchCustomers: async (q = ""): Promise<StaffCustomer[]> => {
     const res = await axiosClient.get("/staff/users", {
       params: q.trim() ? { q: q.trim() } : {},

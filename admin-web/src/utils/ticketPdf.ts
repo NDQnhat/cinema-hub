@@ -326,11 +326,7 @@ export const printBookingTicket = async (booking: TicketPdfBookingData): Promise
     images.push(canvas.toDataURL("image/png", 1.0));
   }
 
-  const printWin = window.open("", "_blank", "width=960,height=680");
-  if (!printWin) {
-    throw new Error("Trình duyệt đã chặn cửa sổ in vé. Vui lòng cho phép popup.");
-  }
-
+  const fileCode = (booking.bookingCode || `booking-${booking.id}`).replace(/[^a-zA-Z0-9_-]/g, "");
   const imgsHtml = images
     .map(
       (src) =>
@@ -338,28 +334,86 @@ export const printBookingTicket = async (booking: TicketPdfBookingData): Promise
     )
     .join("");
 
-  printWin.document.write(`<!doctype html>
-<html>
+  const html = `<!doctype html>
+<html lang="vi">
 <head>
   <meta charset="utf-8" />
-  <title>In vé ${booking.bookingCode || booking.id}</title>
+  <title>CinemaHub-Ticket-${fileCode}</title>
   <style>
-    body { margin: 0; padding: 16px; background: #111; font-family: sans-serif; }
-    .sheet { page-break-after: always; display: flex; justify-content: center; margin-bottom: 16px; }
-    .sheet:last-child { page-break-after: auto; }
-    img { max-width: 100%; height: auto; border-radius: 12px; }
-    @media print {
-      body { padding: 0; background: #fff; }
-      .sheet { margin: 0; }
-      img { border-radius: 0; }
-    }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    @page { size: A5 landscape; margin: 0; }
+    html, body { margin: 0; padding: 0; background: #0f1117; }
+    .sheet { width: 210mm; height: 148mm; background: #0f1117; display: flex; align-items: center; justify-content: center; page-break-after: always; break-after: page; }
+    .sheet:last-child { page-break-after: auto; break-after: auto; }
+    img { width: 210mm; height: 105mm; display: block; object-fit: contain; }
   </style>
 </head>
 <body>${imgsHtml}</body>
-</html>`);
-  printWin.document.close();
-  printWin.focus();
-  setTimeout(() => {
-    printWin.print();
-  }, 250);
+</html>`;
+
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("aria-hidden", "true");
+  iframe.style.position = "fixed";
+  iframe.style.right = "0";
+  iframe.style.bottom = "0";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "0";
+  iframe.style.visibility = "hidden";
+  document.body.appendChild(iframe);
+
+  const originalTitle = document.title;
+  const cleanup = () => {
+    window.setTimeout(() => {
+      try {
+        if (document.title !== originalTitle) document.title = originalTitle;
+        iframe.remove();
+      } catch {
+        // ignore
+      }
+    }, 500);
+  };
+
+  const frameWin = iframe.contentWindow;
+  const frameDoc = iframe.contentDocument || frameWin?.document;
+  if (!frameWin || !frameDoc) {
+    cleanup();
+    throw new Error("Không thể khởi tạo khung in vé.");
+  }
+
+  frameDoc.open();
+  frameDoc.write(html);
+  frameDoc.close();
+
+  const imgs = Array.from(frameDoc.images);
+  const triggerPrint = () => {
+    try {
+      document.title = `CinemaHub-Ticket-${fileCode}`;
+      frameWin.onafterprint = cleanup;
+      frameWin.focus();
+      frameWin.print();
+    } catch {
+      document.title = originalTitle;
+    } finally {
+      window.setTimeout(cleanup, 60000);
+    }
+  };
+
+  if (imgs.length === 0) {
+    window.setTimeout(triggerPrint, 120);
+    return;
+  }
+  let remaining = imgs.length;
+  const done = () => {
+    remaining -= 1;
+    if (remaining <= 0) triggerPrint();
+  };
+  for (const img of imgs) {
+    if (img.complete) done();
+    else {
+      img.addEventListener("load", done, { once: true });
+      img.addEventListener("error", done, { once: true });
+    }
+  }
+  window.setTimeout(triggerPrint, 1500);
 };

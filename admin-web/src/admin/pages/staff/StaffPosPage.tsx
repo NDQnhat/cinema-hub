@@ -61,6 +61,17 @@ export default function StaffPosPage() {
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "SEPAY">("CASH");
   const [submitting, setSubmitting] = useState(false);
   const [completedBooking, setCompletedBooking] = useState<StaffBookingItem | null>(null);
+  const [cashSummary, setCashSummary] = useState<{ given: number; change: number } | null>(null);
+  const [cashModalOpen, setCashModalOpen] = useState(false);
+  const [cashGivenInput, setCashGivenInput] = useState<string>("");
+  const [sepaySession, setSepaySession] = useState<{
+    bookingId: number;
+    orderCode: string;
+    qrUrl: string;
+    amount: number;
+    transferContent: string;
+  } | null>(null);
+  const [sepayStatus, setSepayStatus] = useState<"PENDING" | "SUCCESS" | "FAILED">("PENDING");
   const [pdfBusy, setPdfBusy] = useState(false);
 
   const eventSourceRef = useRef<EventSource | null>(null);
@@ -272,6 +283,31 @@ export default function StaffPosPage() {
     }
   };
 
+  const createPendingBookingWithCombos = async (): Promise<StaffBookingItem> => {
+    const created = await StaffApis.createBooking({
+      userId: customerMode === "MEMBER" ? selectedCustomerId : null,
+      showtimeId: selectedShowtimeId,
+      seatIds: selectedSeatIds,
+    });
+    for (const combo of combos) {
+      const qty = comboQty[combo.id] || 0;
+      if (qty > 0) {
+        await StaffApis.addComboToBooking(created.id, combo.id, qty);
+      }
+    }
+    return StaffApis.getBookingById(created.id);
+  };
+
+  const finalizeReceipt = async (bookingId: number, cashInfo?: { given: number; change: number }) => {
+    const finalized = await StaffApis.getBookingById(bookingId);
+    setCashSummary(cashInfo ?? null);
+    setCompletedBooking(finalized);
+    message.success(`Xuất vé thành công #${finalized.bookingCode}`);
+    setSelectedSeatIds([]);
+    setComboQty({});
+    await Promise.all([loadSeats(selectedShowtimeId), loadInitialCatalog()]);
+  };
+
   const handleCheckout = async () => {
     if (!selectedShowtimeId) {
       message.warning("Vui lòng chọn suất chiếu");
@@ -290,54 +326,108 @@ export default function StaffPosPage() {
       return;
     }
 
+    if (paymentMethod === "CASH") {
+      setCashGivenInput(String(grandTotal));
+      setCashModalOpen(true);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const pendingBooking = await createPendingBookingWithCombos();
+      const qr = await StaffApis.createSePayQr(pendingBooking.id);
+      setSepayStatus("PENDING");
+      setSepaySession({
+        bookingId: pendingBooking.id,
+        orderCode: qr.orderCode,
+        qrUrl: qr.qrUrl,
+        amount: qr.amount,
+        transferContent: qr.transferContent,
+      });
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const errMsg = err?.response?.data?.message || "Không thể khởi tạo thanh toán chuyển khoản";
+      if (status === 409 || /not available|hết hàng|ghế/i.test(errMsg)) {
+        message.error(`Xung đột giữ ghế / tồn kho: ${errMsg}. Sơ đồ đã được làm mới.`);
+      } else {
+        message.error(errMsg);
+      }
+      await loadSeats(selectedShowtimeId);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmCashPayment = async () => {
+    const given = Math.floor(Number(cashGivenInput.replace(/[^0-9]/g, "")));
+    if (!Number.isFinite(given) || given < grandTotal) {
+      message.warning(`Số tiền khách đưa phải ít nhất ${grandTotal.toLocaleString("vi-VN")}đ`);
+      return;
+    }
     setSubmitting(true);
     let createdBookingId: number | null = null;
     try {
-      const created = await StaffApis.createBooking({
-        userId: customerMode === "MEMBER" ? selectedCustomerId : null,
-        showtimeId: selectedShowtimeId,
-        seatIds: selectedSeatIds,
-      });
-      createdBookingId = created.id;
-
-      // Add selected combos to booking
-      for (const combo of combos) {
-        const qty = comboQty[combo.id] || 0;
-        if (qty > 0) {
-          await StaffApis.addComboToBooking(created.id, combo.id, qty);
-        }
+      const refreshedBeforePay = await createPendingBookingWithCombos();
+      createdBookingId = refreshedBeforePay.id;
+      const due = refreshedBeforePay.finalAmount || grandTotal;
+      if (given < due) {
+        message.warning(`Tổng thực tế là ${due.toLocaleString("vi-VN")}đ, vui lòng nhập đủ tiền khách đưa`);
+        return;
       }
-
-      const refreshedBeforePay = await StaffApis.getBookingById(created.id);
       await StaffApis.recordCounterPayment({
-        bookingId: created.id,
-        amount: refreshedBeforePay.finalAmount || grandTotal,
-        provider: paymentMethod,
+        bookingId: refreshedBeforePay.id,
+        amount: due,
+        provider: "CASH",
       });
-
-      const finalized = await StaffApis.getBookingById(created.id);
-      setCompletedBooking(finalized);
-      message.success(`Xuất vé thành công #${finalized.bookingCode}`);
-
-      setSelectedSeatIds([]);
-      setComboQty({});
-      await Promise.all([loadSeats(selectedShowtimeId), loadInitialCatalog()]);
+      setCashModalOpen(false);
+      await finalizeReceipt(refreshedBeforePay.id, { given, change: given - due });
     } catch (err: any) {
       const status = err?.response?.status;
       const errMsg = err?.response?.data?.message || "Đặt vé tại quầy thất bại";
       if (status === 409 || /not available|hết hàng|ghế/i.test(errMsg)) {
         message.error(`Xung đột giữ ghế / tồn kho: ${errMsg}. Sơ đồ đã được làm mới.`);
-        await loadSeats(selectedShowtimeId);
       } else {
         message.error(errMsg);
       }
-      if (createdBookingId) {
+      if (createdBookingId || status === 409) {
         await loadSeats(selectedShowtimeId);
       }
     } finally {
       setSubmitting(false);
     }
   };
+
+  // Auto-poll SePay while POS QR modal is open; auto-close & show receipt on SUCCESS.
+  useEffect(() => {
+    if (!sepaySession || sepayStatus !== "PENDING") return;
+    let active = true;
+    const poll = async () => {
+      try {
+        const st = await StaffApis.checkSePayStatus(sepaySession.orderCode);
+        if (!active) return;
+        if (st === "SUCCESS" || st === "PAID") {
+          setSepayStatus("SUCCESS");
+          const bkId = sepaySession.bookingId;
+          setSepaySession(null);
+          await finalizeReceipt(bkId);
+        } else if (st === "FAILED" || st === "CANCELLED" || st === "EXPIRED") {
+          setSepayStatus("FAILED");
+          message.error("Giao dịch chuyển khoản đã hết hạn hoặc thất bại.");
+        }
+      } catch {
+        // transient poll error; keep polling until success or cancel
+      }
+    };
+    const timer = window.setInterval(poll, 3500);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sepaySession, sepayStatus]);
+
+  const parsedCashGiven = Math.floor(Number(cashGivenInput.replace(/[^0-9]/g, ""))) || 0;
+  const cashChange = parsedCashGiven - grandTotal;
 
   const handleDownloadPdf = async () => {
     if (!completedBooking) return;
@@ -755,10 +845,168 @@ export default function StaffPosPage() {
         </form>
       </Modal>
 
+      {/* Cash Calculator Modal */}
+      <Modal
+        open={cashModalOpen}
+        onCancel={() => !submitting && setCashModalOpen(false)}
+        footer={null}
+        title="Thu tiền mặt & Đối soát tại quầy"
+        destroyOnClose
+      >
+        <div className="space-y-4 mt-3 text-sm">
+          <div className="rounded-xl border border-dark-100 bg-[#0f1115] p-4 flex items-center justify-between">
+            <span className="text-gray-400">Tổng tiền phải thu</span>
+            <span className="text-xl font-extrabold text-red-400 tabular-nums">
+              {grandTotal.toLocaleString("vi-VN")}đ
+            </span>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase text-gray-400 mb-1.5">
+              Tiền khách đưa (VND)
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={cashGivenInput}
+              onChange={(e) => setCashGivenInput(e.target.value.replace(/[^0-9]/g, ""))}
+              placeholder="Nhập số tiền khách đưa..."
+              className="w-full rounded-lg border border-dark-100 bg-[#0f1115] px-3 py-2.5 text-lg font-bold text-white tabular-nums focus:border-red-500 focus:outline-none"
+            />
+            <div className="flex flex-wrap gap-2 mt-2">
+              {[
+                { label: "Đủ tiền", value: grandTotal },
+                { label: "100.000đ", value: 100000 },
+                { label: "200.000đ", value: 200000 },
+                { label: "500.000đ", value: 500000 },
+                { label: "1.000.000đ", value: 1000000 },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => setCashGivenInput(String(preset.value))}
+                  className="rounded-lg border border-dark-100 bg-[#1a1d24] px-3 py-1.5 text-xs font-semibold text-gray-200 hover:border-red-500/60 hover:text-white transition"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div
+            className={`rounded-xl border p-4 flex items-center justify-between ${
+              cashChange >= 0
+                ? "border-emerald-500/40 bg-emerald-950/20 text-emerald-300"
+                : "border-red-500/40 bg-red-950/20 text-red-300"
+            }`}
+          >
+            <span className="font-medium">
+              {cashChange >= 0 ? "Tiền thối lại cho khách" : "Còn thiếu"}
+            </span>
+            <span className="text-xl font-extrabold tabular-nums">
+              {Math.abs(cashChange).toLocaleString("vi-VN")}đ
+            </span>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button onClick={() => setCashModalOpen(false)} disabled={submitting}>
+              Quay lại
+            </Button>
+            <Button
+              type="primary"
+              danger
+              loading={submitting}
+              disabled={cashChange < 0}
+              onClick={handleConfirmCashPayment}
+            >
+              Xác nhận đã thu &amp; Xuất vé
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* SePay Transfer QR Modal */}
+      <Modal
+        open={Boolean(sepaySession)}
+        onCancel={() => {
+          setSepaySession(null);
+          setSepayStatus("PENDING");
+          void loadSeats(selectedShowtimeId);
+        }}
+        footer={null}
+        title="Khách hàng quét QR chuyển khoản (SePay)"
+        destroyOnClose
+      >
+        {sepaySession && (
+          <div className="space-y-4 mt-3 text-center text-sm">
+            <div className="inline-flex rounded-2xl bg-white p-3 border border-gray-200">
+              <img
+                src={sepaySession.qrUrl}
+                alt={`QR thanh toán ${sepaySession.orderCode}`}
+                className="w-60 h-60 object-contain"
+              />
+            </div>
+
+            <div className="rounded-xl border border-dark-100 bg-[#0f1115] p-4 text-left space-y-1.5">
+              <div className="flex justify-between">
+                <span className="text-gray-400">Số tiền</span>
+                <span className="text-red-400 font-extrabold text-base tabular-nums">
+                  {sepaySession.amount.toLocaleString("vi-VN")}đ
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-400">Nội dung CK</span>
+                <span className="font-mono font-bold text-white">{sepaySession.transferContent}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-400">Mã đơn</span>
+                <span className="font-mono text-gray-200">#{sepaySession.orderCode}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-center gap-2 text-xs text-amber-300">
+              <RefreshCw size={14} className="animate-spin" />
+              <span>Đang tự động kiểm tra giao dịch... Cửa sổ sẽ tự đóng khi nhận đủ tiền.</span>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                onClick={async () => {
+                  try {
+                    const st = await StaffApis.checkSePayStatus(sepaySession.orderCode);
+                    if (st === "SUCCESS" || st === "PAID") {
+                      const bkId = sepaySession.bookingId;
+                      setSepayStatus("SUCCESS");
+                      setSepaySession(null);
+                      await finalizeReceipt(bkId);
+                    } else {
+                      message.info(`Trạng thái hiện tại: ${st}`);
+                    }
+                  } catch {
+                    message.error("Không thể kiểm tra giao dịch lúc này");
+                  }
+                }}
+              >
+                Kiểm tra ngay
+              </Button>
+              <Button
+                onClick={() => {
+                  setSepaySession(null);
+                  setSepayStatus("PENDING");
+                  void loadSeats(selectedShowtimeId);
+                }}
+              >
+                Đóng
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
       {/* Ticket Issued Receipt Modal */}
       <Modal
         open={Boolean(completedBooking)}
-        onCancel={() => setCompletedBooking(null)}
+        onCancel={() => { setCompletedBooking(null); setCashSummary(null); }}
         footer={null}
         title="Xuất vé thành công"
         destroyOnClose
@@ -779,6 +1027,12 @@ export default function StaffPosPage() {
               <p className="text-white font-bold pt-1">
                 Tổng thu: {completedBooking.finalAmount.toLocaleString("vi-VN")}đ
               </p>
+              {cashSummary && (
+                <div className="border-t border-emerald-500/20 pt-2 mt-2 text-xs text-emerald-200 space-y-1">
+                  <p>Khách đưa: <span className="font-bold tabular-nums">{cashSummary.given.toLocaleString("vi-VN")}đ</span></p>
+                  <p>Tiền thối lại: <span className="font-bold tabular-nums">{cashSummary.change.toLocaleString("vi-VN")}đ</span></p>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap gap-2 justify-end">

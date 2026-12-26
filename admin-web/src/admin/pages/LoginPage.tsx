@@ -30,7 +30,8 @@ const LoginPage = () => {
       message.success("Đăng nhập thành công!");
       const fallbackHome = defaultPortalHome(loggedUser);
       const safeTarget =
-        from && (from.startsWith("/staff") || (from.startsWith("/admin") && isAdminUser(loggedUser)))
+        from &&
+        (isAdminUser(loggedUser) ? from.startsWith("/admin") : from.startsWith("/staff"))
           ? from
           : fallbackHome;
       navigate(safeTarget, { replace: true });
