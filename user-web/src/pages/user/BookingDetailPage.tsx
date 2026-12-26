@@ -1,16 +1,40 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CreditCard, MessageSquare, Printer, XCircle } from 'lucide-react';
-import bookingService, { type RefundRequestItem } from '../../services/bookingService';
+import {
+  ArrowLeft,
+  Building2,
+  Clock,
+  CreditCard,
+  Edit3,
+  FileImage,
+  MessageSquare,
+  Printer,
+  RefreshCw,
+  XCircle,
+} from 'lucide-react';
+import bookingService, {
+  REJECTION_REASON_LABELS,
+  type RefundProofSignedLink,
+  type RefundRequestItem,
+  type RefundSubmitPayload,
+} from '../../services/bookingService';
 import useUIStore from '../../stores/uiStore';
 import type { Booking } from '../../types';
 import TicketQRCode from '../../components/user/TicketQRCode';
+import RefundRequestModal from '../../components/user/RefundRequestModal';
 import { PageLoading } from '../../components/common/Loading';
 import ErrorState from '../../components/common/ErrorState';
 import Button from '../../components/common/Button';
 import Modal from '../../components/common/Modal';
 import { extractError, formatCurrency, formatDate, formatTime, getImageUrl, getStatusLabel } from '../../utils/cn';
 import { printBookingTicket } from '../../utils/ticketPrint';
+
+const formatCountdown = (seconds: number): string => {
+  const s = Math.max(0, Math.floor(seconds));
+  const mm = String(Math.floor(s / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  return `${mm}:${ss}`;
+};
 
 const BookingDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -20,9 +44,18 @@ const BookingDetailPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [cancelModal, setCancelModal] = useState(false);
-  const [refundReason, setRefundReason] = useState('');
+  const [refundModalOpen, setRefundModalOpen] = useState(false);
+  const [refundModalMode, setRefundModalMode] = useState<'create' | 'resubmit'>('create');
   const [refundReq, setRefundReq] = useState<RefundRequestItem | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [bankLogoError, setBankLogoError] = useState(false);
+
+  // Proof signed link modal (10-minute expiring key)
+  const [proofModalOpen, setProofModalOpen] = useState(false);
+  const [proofLoading, setProofLoading] = useState(false);
+  const [proofLink, setProofLink] = useState<RefundProofSignedLink | null>(null);
+  const [proofRemainingSec, setProofRemainingSec] = useState(0);
+  const [proofError, setProofError] = useState('');
 
   const loadBooking = async () => {
     if (!id) return;
@@ -34,6 +67,7 @@ const BookingDetailPage: React.FC = () => {
       ]);
       setBooking(b);
       setRefundReq(r);
+      setBankLogoError(false);
       setError('');
     } catch {
       setError('Không thể tải thông tin vé');
@@ -42,24 +76,26 @@ const BookingDetailPage: React.FC = () => {
     }
   };
 
-  useEffect(() => { loadBooking(); }, [id]);
+  useEffect(() => {
+    loadBooking();
+  }, [id]);
 
-  const handleCancel = async () => {
+  // Live countdown timer for 10-minute signed refund proof URL
+  useEffect(() => {
+    if (!proofModalOpen || !proofLink) return;
+    if (proofRemainingSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setProofRemainingSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [proofModalOpen, proofLink, proofRemainingSec]);
+
+  const handleCancelUnpaid = async () => {
     if (!booking) return;
-    if (booking.status === 'PAID' && !refundReason.trim()) {
-      showError('Vui lòng nhập lý do yêu cầu hoàn tiền');
-      return;
-    }
     setCancelling(true);
     try {
-      if (booking.status === 'PAID') {
-        await bookingService.submitRefundRequest(booking.id, refundReason.trim());
-        showSuccess('Đã gửi yêu cầu hoàn tiền. Quản trị viên sẽ xét duyệt sớm nhất!');
-      } else {
-        await bookingService.cancelBooking(booking.id);
-        showSuccess('Đã hủy vé thành công');
-      }
-      setRefundReason('');
+      await bookingService.cancelBooking(booking.id);
+      showSuccess('Đã hủy vé thành công');
       setCancelModal(false);
       await loadBooking();
     } catch (err) {
@@ -67,6 +103,54 @@ const BookingDetailPage: React.FC = () => {
     } finally {
       setCancelling(false);
     }
+  };
+
+  const handleRefundSubmit = async (payload: RefundSubmitPayload) => {
+    if (!booking) return;
+    setCancelling(true);
+    try {
+      if (refundModalMode === 'resubmit') {
+        await bookingService.resubmitRefundRequest(booking.id, payload);
+        showSuccess('Đã cập nhật thông tin và gửi lại yêu cầu hoàn tiền!');
+      } else {
+        await bookingService.submitRefundRequest(booking.id, payload);
+        showSuccess('Đã gửi yêu cầu hoàn tiền. Quản trị viên sẽ xét duyệt sớm nhất!');
+      }
+      setRefundModalOpen(false);
+      await loadBooking();
+    } catch (err) {
+      showError(extractError(err));
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  const fetchProofLink = async () => {
+    if (!refundReq) return;
+    setProofLoading(true);
+    setProofError('');
+    try {
+      const link = await bookingService.getRefundProofUrl(refundReq.id);
+      if (!link.url) {
+        setProofLink(null);
+        setProofRemainingSec(0);
+        setProofError('Không nhận được liên kết chứng từ hợp lệ.');
+        return;
+      }
+      setProofLink(link);
+      setProofRemainingSec(Math.max(1, link.expiresInSeconds || 600));
+    } catch (err) {
+      setProofLink(null);
+      setProofRemainingSec(0);
+      setProofError(extractError(err));
+    } finally {
+      setProofLoading(false);
+    }
+  };
+
+  const openProofModal = async () => {
+    setProofModalOpen(true);
+    await fetchProofLink();
   };
 
   if (loading) return <PageLoading />;
@@ -85,10 +169,13 @@ const BookingDetailPage: React.FC = () => {
   const tickets = booking.tickets?.length ? booking.tickets : [];
   const hasIssuedTickets = booking.status === 'PAID' || booking.status === 'CHECKED_IN' || booking.status === 'COMPLETED';
   const showTickets = hasIssuedTickets && tickets.length > 0;
-  const hasPendingOrApprovedRefund = refundReq && (refundReq.status === 'PENDING' || refundReq.status === 'APPROVED');
+  const hasAnyRefund = Boolean(refundReq);
   const canCancel = booking.status === 'PENDING'
     || booking.status === 'CONFIRMED'
-    || (booking.status === 'PAID' && booking.refundable && !hasPendingOrApprovedRefund);
+    || (booking.status === 'PAID' && booking.refundable && !hasAnyRefund);
+  const rejectionLabel = refundReq?.rejectionReasonCode
+    ? REJECTION_REASON_LABELS[refundReq.rejectionReasonCode] || refundReq.rejectionReasonCode
+    : undefined;
 
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8">
@@ -158,24 +245,91 @@ const BookingDetailPage: React.FC = () => {
           )}
 
           {refundReq && (
-            <div className={`rounded-xl border p-4 text-sm ${
+            <div className={`rounded-xl border p-4 text-sm space-y-3 ${
               refundReq.status === 'APPROVED'
-                ? 'border-emerald-500/40 bg-emerald-950/20 text-emerald-200'
+                ? 'border-emerald-500/40 bg-emerald-950/20 text-emerald-100'
                 : refundReq.status === 'REJECTED'
-                  ? 'border-red-500/40 bg-red-950/20 text-red-200'
-                  : 'border-amber-500/40 bg-amber-950/20 text-amber-200'
+                  ? 'border-red-500/40 bg-red-950/20 text-red-100'
+                  : 'border-amber-500/40 bg-amber-950/20 text-amber-100'
             }`}>
-              <p className="font-semibold">
-                Trạng thái yêu cầu hoàn tiền:{' '}
-                {refundReq.status === 'PENDING'
-                  ? 'Đang chờ Admin duyệt'
-                  : refundReq.status === 'APPROVED'
-                    ? 'Đã duyệt hoàn tiền'
-                    : 'Bị từ chối'}
-              </p>
-              <p className="text-xs opacity-90 mt-1">Lý do bạn gửi: {refundReq.reason}</p>
-              {refundReq.adminNote && (
-                <p className="text-xs opacity-90 mt-1">Phản hồi Admin: {refundReq.adminNote}</p>
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-semibold">
+                  Trạng thái yêu cầu hoàn tiền:{' '}
+                  {refundReq.status === 'PENDING'
+                    ? 'Đang chờ Admin duyệt'
+                    : refundReq.status === 'APPROVED'
+                      ? 'Đã duyệt & hoàn tiền'
+                      : 'Bị từ chối'}
+                </p>
+                <span className="text-xs font-semibold opacity-90 whitespace-nowrap">
+                  {formatCurrency(refundReq.amount)}
+                </span>
+              </div>
+
+              {(refundReq.bankShortName || refundReq.bankName || refundReq.bankAccountNo) && (
+                <div className="flex items-center gap-3 rounded-lg bg-black/25 border border-white/10 p-3">
+                  {refundReq.bankLogoUrl && !bankLogoError ? (
+                    <img
+                      src={refundReq.bankLogoUrl}
+                      alt={refundReq.bankShortName || refundReq.bankName || 'Ngân hàng'}
+                      className="h-8 w-16 object-contain rounded bg-white p-1 flex-shrink-0"
+                      onError={() => setBankLogoError(true)}
+                    />
+                  ) : (
+                    <div className="h-8 w-10 rounded bg-white/10 flex items-center justify-center flex-shrink-0">
+                      <Building2 size={16} aria-hidden="true" />
+                    </div>
+                  )}
+                  <div className="text-xs space-y-0.5 min-w-0">
+                    <p className="font-semibold text-white truncate">
+                      {refundReq.bankShortName || refundReq.bankName}
+                      {refundReq.bankBin ? ` (BIN: ${refundReq.bankBin})` : ''}
+                    </p>
+                    {refundReq.bankAccountNo && (
+                      <p className="font-mono text-white/90">
+                        STK: {refundReq.bankAccountNo}
+                        {refundReq.bankAccountName ? ` • ${refundReq.bankAccountName}` : ''}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="text-xs space-y-1 opacity-95">
+                <p><span className="opacity-75">Lý do bạn gửi:</span> {refundReq.reason}</p>
+                {rejectionLabel && (
+                  <p className="text-red-300 font-medium">
+                    Nguyên nhân từ chối: {rejectionLabel}
+                  </p>
+                )}
+                {refundReq.adminNote && (
+                  <p><span className="opacity-75">Phản hồi Admin:</span> {refundReq.adminNote}</p>
+                )}
+              </div>
+
+              {refundReq.status === 'REJECTED' && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={<Edit3 size={14} aria-hidden="true" />}
+                  onClick={() => {
+                    setRefundModalMode('resubmit');
+                    setRefundModalOpen(true);
+                  }}
+                >
+                  Chỉnh sửa & gửi lại yêu cầu
+                </Button>
+              )}
+
+              {refundReq.status === 'APPROVED' && refundReq.hasProof && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={<FileImage size={14} aria-hidden="true" />}
+                  onClick={openProofModal}
+                >
+                  Xem chứng từ hoàn tiền (hiệu lực 10 phút)
+                </Button>
               )}
             </div>
           )}
@@ -184,14 +338,26 @@ const BookingDetailPage: React.FC = () => {
             {hasIssuedTickets && (
               <Button variant="secondary" fullWidth leftIcon={<Printer size={16} aria-hidden="true" />} onClick={() => printBookingTicket(booking)}>In PDF</Button>
             )}
-            {booking.status === 'PAID' && (
-              <Button variant="secondary" fullWidth leftIcon={<MessageSquare size={16} aria-hidden="true" />} onClick={() => navigate(`/reviews/create/${booking.id}`)}>Đánh giá</Button>
+            {(booking.status === 'PAID' || booking.status === 'CHECKED_IN' || booking.status === 'COMPLETED') && (
+              <Button variant="secondary" fullWidth leftIcon={<MessageSquare size={16} aria-hidden="true" />} onClick={() => navigate(`/reviews/create/${booking.movieId || booking.id}?bookingId=${booking.id}`)}>Đánh giá</Button>
             )}
             {booking.paymentStatus !== 'PAID' && (booking.status === 'PENDING' || booking.status === 'CONFIRMED') && (
               <Button variant="primary" fullWidth leftIcon={<CreditCard size={16} aria-hidden="true" />} onClick={() => navigate(`/booking/${booking.id}/checkout`)}>Thanh toán</Button>
             )}
             {canCancel && (
-              <Button variant="danger" fullWidth leftIcon={<XCircle size={16} aria-hidden="true" />} onClick={() => setCancelModal(true)}>
+              <Button
+                variant="danger"
+                fullWidth
+                leftIcon={<XCircle size={16} aria-hidden="true" />}
+                onClick={() => {
+                  if (booking.status === 'PAID') {
+                    setRefundModalMode('create');
+                    setRefundModalOpen(true);
+                  } else {
+                    setCancelModal(true);
+                  }
+                }}
+              >
                 {booking.status === 'PAID' ? 'Yêu cầu hoàn tiền' : 'Hủy vé'}
               </Button>
             )}
@@ -199,28 +365,87 @@ const BookingDetailPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Unpaid cancel modal */}
       <Modal
         isOpen={cancelModal}
         onClose={() => !cancelling && setCancelModal(false)}
-        title={booking.status === 'PAID' ? 'Gửi yêu cầu hoàn tiền' : 'Xác nhận hủy vé'}
-        footer={<div className="flex gap-3"><Button variant="secondary" fullWidth onClick={() => setCancelModal(false)} disabled={cancelling}>Không</Button><Button variant="danger" fullWidth onClick={handleCancel} loading={cancelling}>Đồng ý</Button></div>}
-      >
-        {booking.status === 'PAID' ? (
-          <div className="space-y-3">
-            <p className="text-dark-300 text-sm">
-              Vé đã thanh toán cần được Quản trị viên xét duyệt trước khi hoàn tiền (áp dụng trước giờ chiếu tối thiểu 12 giờ).
-            </p>
-            <textarea
-              rows={3}
-              value={refundReason}
-              onChange={(e) => setRefundReason(e.target.value)}
-              placeholder="Nhập lý do yêu cầu hoàn tiền..."
-              className="w-full rounded-xl border border-dark-700 bg-dark-900 px-3 py-2 text-sm text-white placeholder-dark-500 focus:border-primary-500 focus:outline-none"
-            />
+        title="Xác nhận hủy vé"
+        footer={
+          <div className="flex gap-3">
+            <Button variant="secondary" fullWidth onClick={() => setCancelModal(false)} disabled={cancelling}>Không</Button>
+            <Button variant="danger" fullWidth onClick={handleCancelUnpaid} loading={cancelling}>Đồng ý</Button>
           </div>
-        ) : (
-          <p className="text-dark-300">Bạn có chắc muốn hủy vé này không?</p>
-        )}
+        }
+      >
+        <p className="text-dark-300">Bạn có chắc muốn hủy vé này không?</p>
+      </Modal>
+
+      {/* Bank-enabled Refund Create / Edit & Resubmit modal */}
+      <RefundRequestModal
+        isOpen={refundModalOpen}
+        mode={refundModalMode}
+        initialData={refundModalMode === 'resubmit' ? refundReq : null}
+        submitting={cancelling}
+        onClose={() => setRefundModalOpen(false)}
+        onSubmit={handleRefundSubmit}
+      />
+
+      {/* 10-minute signed Refund Proof Viewer modal */}
+      <Modal
+        isOpen={proofModalOpen}
+        onClose={() => setProofModalOpen(false)}
+        title="Chứng từ hoàn tiền"
+        size="lg"
+        footer={
+          <div className="flex gap-3">
+            <Button
+              variant="secondary"
+              fullWidth
+              leftIcon={<RefreshCw size={15} aria-hidden="true" />}
+              onClick={fetchProofLink}
+              loading={proofLoading}
+            >
+              Làm mới liên kết (10 phút)
+            </Button>
+            <Button variant="primary" fullWidth onClick={() => setProofModalOpen(false)}>
+              Đóng
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          {proofLoading ? (
+            <div className="py-12 text-center text-dark-300 text-sm">Đang tạo khóa bảo mật tạm thời...</div>
+          ) : proofError ? (
+            <div className="rounded-xl border border-red-500/40 bg-red-950/20 p-4 text-sm text-red-200">
+              {proofError}
+            </div>
+          ) : proofLink && proofRemainingSec > 0 ? (
+            <>
+              <div className="flex items-center justify-between rounded-xl border border-amber-500/30 bg-amber-950/20 px-4 py-2.5 text-xs text-amber-200">
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock size={14} aria-hidden="true" />
+                  Liên kết bảo mật riêng tư, tự hết hạn sau:
+                </span>
+                <span className="font-mono font-bold text-sm text-amber-300">
+                  {formatCountdown(proofRemainingSec)}
+                </span>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-black/40 p-2 flex justify-center">
+                <img
+                  src={proofLink.url}
+                  alt="Chứng từ chuyển khoản hoàn tiền"
+                  className="max-h-[60vh] w-auto rounded-lg object-contain"
+                />
+              </div>
+            </>
+          ) : (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-6 text-center space-y-2">
+              <p className="text-amber-200 font-semibold text-sm">Liên kết chứng từ đã hết hạn (quá 10 phút)</p>
+              <p className="text-dark-400 text-xs">Nhấn nút &ldquo;Làm mới liên kết (10 phút)&rdquo; bên dưới để tạo khóa xem mới.</p>
+            </div>
+          )}
+        </div>
       </Modal>
     </div>
   );

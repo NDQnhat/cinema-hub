@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Ticket } from 'lucide-react';
-import bookingService from '../../services/bookingService';
+import bookingService, { type RefundSubmitPayload } from '../../services/bookingService';
 import useUIStore from '../../stores/uiStore';
 import type { Booking } from '../../types';
 import BookingCard from '../../components/user/BookingCard';
+import RefundRequestModal from '../../components/user/RefundRequestModal';
 import Modal from '../../components/common/Modal';
 import Button from '../../components/common/Button';
 import { PageLoading } from '../../components/common/Loading';
@@ -23,42 +24,72 @@ const MyBookingsPage: React.FC = () => {
   const { showError, showSuccess } = useUIStore();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<{ status?: number; message: string } | null>(null);
   const [activeTab, setActiveTab] = useState('');
   const [cancelBookingTarget, setCancelBookingTarget] = useState<Booking | null>(null);
-  const [refundReason, setRefundReason] = useState('');
+  const [refundBookingTarget, setRefundBookingTarget] = useState<Booking | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
   const load = async (status: string) => {
     setLoading(true);
+    setError(null);
     try {
       const data = await bookingService.getMyBookings(status || undefined);
       setBookings(Array.isArray(data) ? data : []);
-    } catch { setBookings([]); }
-    finally { setLoading(false); }
+    } catch (err) {
+      setBookings([]);
+      const statusCode = (err as { response?: { status?: number } })?.response?.status;
+      if (statusCode === 403) {
+        setError({
+          status: 403,
+          message:
+            'Phiên đăng nhập hiện tại không có quyền xem vé khách hàng (có thể bạn vừa đăng nhập tài khoản Staff/Admin ở tab khác trên localhost). Vui lòng đăng nhập lại bằng tài khoản khách hàng.',
+        });
+      } else if (statusCode === 401) {
+        setError({
+          status: 401,
+          message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để xem vé của bạn.',
+        });
+      } else {
+        setError({ status: statusCode, message: extractError(err) });
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
-  useEffect(() => { load(activeTab); }, [activeTab]);
+  useEffect(() => {
+    load(activeTab);
+  }, [activeTab]);
 
-  const handleCancel = async () => {
+  const handleCancelUnpaid = async () => {
     if (!cancelBookingTarget) return;
-    if (cancelBookingTarget.status === 'PAID' && !refundReason.trim()) {
-      showError('Vui lòng nhập lý do yêu cầu hoàn tiền');
-      return;
-    }
     setCancelling(true);
     try {
-      if (cancelBookingTarget.status === 'PAID') {
-        await bookingService.submitRefundRequest(cancelBookingTarget.id, refundReason.trim());
-        showSuccess('Đã gửi yêu cầu hoàn tiền. Quản trị viên sẽ xét duyệt sớm nhất!');
-      } else {
-        await bookingService.cancelBooking(cancelBookingTarget.id);
-        showSuccess('Đã hủy vé thành công');
-      }
-      setRefundReason('');
+      await bookingService.cancelBooking(cancelBookingTarget.id);
+      showSuccess('Đã hủy vé thành công');
       setCancelBookingTarget(null);
       load(activeTab);
-    } catch (err) { showError(extractError(err)); }
-    finally { setCancelling(false); }
+    } catch (err) {
+      showError(extractError(err));
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  const handleRefundSubmit = async (payload: RefundSubmitPayload) => {
+    if (!refundBookingTarget) return;
+    setCancelling(true);
+    try {
+      await bookingService.submitRefundRequest(refundBookingTarget.id, payload);
+      showSuccess('Đã gửi yêu cầu hoàn tiền. Quản trị viên sẽ xét duyệt sớm nhất!');
+      setRefundBookingTarget(null);
+      load(activeTab);
+    } catch (err) {
+      showError(extractError(err));
+    } finally {
+      setCancelling(false);
+    }
   };
 
   return (
@@ -75,7 +106,21 @@ const MyBookingsPage: React.FC = () => {
         ))}
       </div>
 
-      {loading ? <PageLoading /> : bookings.length === 0 ? (
+      {loading ? <PageLoading /> : error ? (
+        <EmptyState
+          title={error.status === 403 || error.status === 401 ? 'Cần đăng nhập lại' : 'Không thể tải danh sách vé'}
+          description={error.message}
+          action={
+            <div className="flex gap-3 justify-center">
+              {(error.status === 403 || error.status === 401) ? (
+                <Button variant="primary" onClick={() => navigate('/login')}>Đăng nhập lại</Button>
+              ) : (
+                <Button variant="primary" onClick={() => load(activeTab)}>Thử lại</Button>
+              )}
+            </div>
+          }
+        />
+      ) : bookings.length === 0 ? (
         <EmptyState title="Chưa có vé nào" description="Bạn chưa đặt vé nào. Hãy đặt vé ngay!" action={<Button variant="primary" onClick={() => navigate('/movies')}>Xem phim ngay</Button>} />
       ) : (
         <div className="space-y-4">
@@ -84,8 +129,11 @@ const MyBookingsPage: React.FC = () => {
               key={b.id}
               booking={b}
               onCancel={() => {
-                setRefundReason('');
-                setCancelBookingTarget(b);
+                if (b.status === 'PAID') {
+                  setRefundBookingTarget(b);
+                } else {
+                  setCancelBookingTarget(b);
+                }
               }}
             />
           ))}
@@ -95,33 +143,26 @@ const MyBookingsPage: React.FC = () => {
       <Modal
         isOpen={cancelBookingTarget !== null}
         onClose={() => !cancelling && setCancelBookingTarget(null)}
-        title={cancelBookingTarget?.status === 'PAID' ? 'Gửi yêu cầu hoàn tiền' : 'Xác nhận hủy vé'}
+        title="Xác nhận hủy vé"
         footer={
           <div className="flex gap-3">
             <Button variant="secondary" fullWidth onClick={() => setCancelBookingTarget(null)} disabled={cancelling}>Không</Button>
-            <Button variant="danger" fullWidth onClick={handleCancel} loading={cancelling}>
-              {cancelBookingTarget?.status === 'PAID' ? 'Gửi yêu cầu' : 'Có, hủy vé'}
+            <Button variant="danger" fullWidth onClick={handleCancelUnpaid} loading={cancelling}>
+              Có, hủy vé
             </Button>
           </div>
         }
       >
-        {cancelBookingTarget?.status === 'PAID' ? (
-          <div className="space-y-3">
-            <p className="text-dark-300 text-sm">
-              Đơn đã thanh toán cần được Quản trị viên xét duyệt trước khi hoàn tiền (chỉ áp dụng trước giờ chiếu ít nhất 12 giờ).
-            </p>
-            <textarea
-              rows={3}
-              value={refundReason}
-              onChange={(e) => setRefundReason(e.target.value)}
-              placeholder="Nhập lý do bạn muốn hoàn tiền..."
-              className="w-full rounded-xl border border-dark-700 bg-dark-900 px-3 py-2 text-sm text-white placeholder-dark-500 focus:border-primary-500 focus:outline-none"
-            />
-          </div>
-        ) : (
-          <p className="text-dark-300">Bạn có chắc muốn hủy vé này không? Hành động này không thể hoàn tác.</p>
-        )}
+        <p className="text-dark-300">Bạn có chắc muốn hủy vé này không? Hành động này không thể hoàn tác.</p>
       </Modal>
+
+      <RefundRequestModal
+        isOpen={refundBookingTarget !== null}
+        mode="create"
+        submitting={cancelling}
+        onClose={() => setRefundBookingTarget(null)}
+        onSubmit={handleRefundSubmit}
+      />
     </div>
   );
 };
