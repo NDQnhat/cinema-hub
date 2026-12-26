@@ -11,9 +11,10 @@
 *.jks
 *.keystore
 
-# Local agent/workflow state & package caches
+# Local agent/workflow state, legacy backend archive & package caches
 .agent-state/
 .pnpm-store/
+backend/
 
 # Dependencies & build outputs
 node_modules/
