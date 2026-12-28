@@ -33,6 +33,13 @@ const adaptUser = (rawItem: unknown): ApiRecord | null => {
   };
 };
 
+const roleToId = (role: unknown): number => {
+  const normalized = typeof role === "string" ? role.trim().toUpperCase().replace(/^ROLE_/, "") : "";
+  if (normalized === "ADMIN") return 1;
+  if (normalized === "STAFF") return 2;
+  return 3;
+};
+
 export const UserApis = {
   getAll: async () => {
     const res = await axiosClient.get("/admin/users");
@@ -63,7 +70,7 @@ export const UserApis = {
       avatar_url: data.avatarUrl || undefined,
       date_of_birth: data.dateOfBirth || undefined,
       gender: data.gender || "MALE",
-      role_id: data.role === "ADMIN" ? 1 : 3,
+      role_id: roleToId(data.role),
       is_active: data.isActive !== false,
     };
     if (data.password && String(data.password).trim() !== "") {
@@ -80,7 +87,7 @@ export const UserApis = {
       avatar_url: data.avatarUrl || undefined,
       date_of_birth: data.dateOfBirth || undefined,
       gender: data.gender || "MALE",
-      role_id: data.role === "ADMIN" ? 1 : 3,
+      role_id: roleToId(data.role),
       is_active: data.isActive !== false,
     };
     // Chỉ gửi password khi admin chủ động nhập mật khẩu mới

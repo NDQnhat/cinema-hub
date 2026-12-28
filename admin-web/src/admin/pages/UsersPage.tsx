@@ -189,7 +189,7 @@ export default function UsersPage() {
       dataIndex: 'role',
       key: 'role',
       width: 100,
-      render: (role: string) => <Tag color={role === 'ADMIN' ? 'red' : 'blue'}>{role}</Tag>,
+      render: (role: string) => <Tag color={role === 'ADMIN' ? 'red' : role === 'STAFF' ? 'gold' : 'blue'}>{role}</Tag>,
     },
     {
       title: 'Giới tính',

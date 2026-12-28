@@ -415,7 +415,7 @@ const FestivalPage: React.FC = () => {
               {filteredEvents.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={6}
                     className="px-6 py-10 text-center text-slate-400"
                   >
                     Không có sự kiện nào được tìm thấy

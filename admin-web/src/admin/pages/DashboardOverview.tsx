@@ -103,7 +103,7 @@ const DashboardOverview = () => {
         booking && (booking.status === 'PAID' || booking.status === 'CHECKED_IN' || booking.status === 'COMPLETED')
       );
       const paidSeatsCount = paidBookings.reduce(
-        (sum: number, booking) => sum + Number(booking?.totalSeats || 1),
+        (sum: number, booking) => sum + Number(booking?.totalSeats ?? 0),
         0
       );
       const normalizedRevenue = revenue7Days.map((item) => ({
@@ -239,7 +239,7 @@ const DashboardOverview = () => {
           ) : (
             <div className="space-y-4">
               {data.topMovies.map((movie, index) => (
-                <div key={movie.name} className="flex items-center justify-between">
+                <div key={`${movie.name}-${index}`} className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <div className="text-white w-8 h-8 bg-primary/20 rounded flex items-center justify-center text-primary font-bold text-sm">
                       {index + 1}

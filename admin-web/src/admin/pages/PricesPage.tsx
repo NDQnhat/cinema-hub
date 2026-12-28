@@ -56,6 +56,7 @@ interface AddPriceModalProps {
     formData: PriceConfigFormData;
     errors: Record<string, string>;
     seatTypes: SeatTypeResponse[];
+    submitting: boolean;
     onClose: () => void;
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void;
     onSubmit: (e: React.FormEvent) => void;
@@ -67,6 +68,7 @@ const AddPriceModal = ({
     formData,
     errors,
     seatTypes,
+    submitting,
     onClose,
     onChange,
     onSubmit,
@@ -220,16 +222,17 @@ const AddPriceModal = ({
                         <button
                             type="button"
                             onClick={onClose}
-                            className="flex-1 bg-dark-200 hover:bg-dark-100 text-white px-6 py-2.5 rounded-lg font-semibold transition-all cursor-pointer"
+                            disabled={submitting}
+                            className="flex-1 bg-dark-200 hover:bg-dark-100 text-white px-6 py-2.5 rounded-lg font-semibold transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             Hủy
                         </button>
                         <button
                             type="submit"
-                            disabled={seatTypes.length === 0}
-                            className="flex-1 bg-[#e50914] hover:bg-red-700 text-white px-6 py-2.5 rounded-lg font-semibold transition-all cursor-pointer"
+                            disabled={seatTypes.length === 0 || submitting}
+                            className="flex-1 bg-[#e50914] hover:bg-red-700 text-white px-6 py-2.5 rounded-lg font-semibold transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            {isEditMode ? 'Cập nhật giá vé' : 'Thêm giá vé'}
+                            {submitting ? 'Đang lưu...' : isEditMode ? 'Cập nhật giá vé' : 'Thêm giá vé'}
                         </button>
                     </div>
                 </form>
@@ -258,6 +261,8 @@ const PricesPage = () => {
     const [formData, setFormData] = useState<PriceConfigFormData>(defaultFormData);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+    const [submitting, setSubmitting] = useState(false);
+    const [deletingId, setDeletingId] = useState<number | null>(null);
     const [currentPage, setCurrentPage] = useState(1);
     const ITEMS_PER_PAGE = 10;
 
@@ -307,6 +312,7 @@ const PricesPage = () => {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (submitting) return;
         
         // Custom validations and map errors
         const validationErr = validate(formData);
@@ -323,6 +329,7 @@ const PricesPage = () => {
             return;
         }
 
+        setSubmitting(true);
         try {
             const payload: PriceTicketRequestDTO = {
                 dayType: formData.dayType,
@@ -347,6 +354,8 @@ const PricesPage = () => {
         } catch (error: unknown) {
             console.error('Lỗi khi lưu cấu hình:', error);
             message.error(getErrorMessage(error, 'Không thể lưu cấu hình giá vé. Vui lòng kiểm tra lại!'));
+        } finally {
+            setSubmitting(false);
         }
     };
 
@@ -363,6 +372,8 @@ const PricesPage = () => {
     };
 
     const handleDelete = async (id: number) => {
+        if (deletingId !== null) return;
+        setDeletingId(id);
         try {
             await AdminApis.priceTickets.delete(id);
             message.success('Xóa cấu hình giá vé thành công!');
@@ -371,6 +382,8 @@ const PricesPage = () => {
         } catch (error: unknown) {
             console.error('Error deleting price config:', error);
             message.error(getErrorMessage(error, 'Có lỗi xảy ra khi xóa cấu hình giá vé!'));
+        } finally {
+            setDeletingId(null);
         }
     };
 
@@ -428,7 +441,7 @@ const PricesPage = () => {
                 </div>
 
                 {/* Prices Table */}
-                <div className="bg-dark-300 border border-dark-100 rounded-lg overflow-hidden">
+                <div className="bg-dark-300 border border-dark-100 rounded-lg overflow-x-auto">
                     {loading ? (
                         <div className="px-6 py-12 text-center text-gray-400 flex items-center justify-center gap-3">
                             <div className="w-6 h-6 border-2 border-gray-400 border-t-transparent rounded-full animate-spin"></div>
@@ -533,6 +546,7 @@ const PricesPage = () => {
                 formData={formData}
                 errors={errors}
                 seatTypes={seatTypes}
+                submitting={submitting}
                 onClose={handleClose}
                 onChange={handleChange}
                 onSubmit={handleSubmit}
@@ -551,15 +565,17 @@ const PricesPage = () => {
                         <div className="flex gap-4">
                             <button
                                 onClick={() => setDeleteConfirmId(null)}
-                                className="flex-1 bg-dark-200 hover:bg-dark-100 text-white px-6 py-2.5 rounded-lg font-semibold transition-all cursor-pointer"
+                                disabled={deletingId !== null}
+                                className="flex-1 bg-dark-200 hover:bg-dark-100 text-white px-6 py-2.5 rounded-lg font-semibold transition-all cursor-pointer disabled:opacity-50"
                             >
                                 Hủy
                             </button>
                             <button
                                 onClick={() => handleDelete(deleteConfirmId)}
-                                className="flex-1 bg-red-600 hover:bg-red-700 text-white px-6 py-2.5 rounded-lg font-semibold transition-all cursor-pointer"
+                                disabled={deletingId !== null}
+                                className="flex-1 bg-red-600 hover:bg-red-700 text-white px-6 py-2.5 rounded-lg font-semibold transition-all cursor-pointer disabled:opacity-50"
                             >
-                                Xóa
+                                {deletingId !== null ? 'Đang xóa...' : 'Xóa'}
                             </button>
                         </div>
                     </div>

@@ -199,7 +199,7 @@ const PaymentPage: React.FC = () => {
         </select>
       </section>
 
-      <section className="bg-card-dark border border-border-dark rounded overflow-hidden">
+      <section className="bg-card-dark border border-border-dark rounded overflow-x-auto">
         {loading ? (
           <div className="p-8 text-center text-gray-400">Đang tải dữ liệu...</div>
         ) : error ? (

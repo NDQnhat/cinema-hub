@@ -394,7 +394,16 @@ export default function RefundsPage() {
                     type="file"
                     accept="image/jpeg,image/png,image/gif,image/webp"
                     className="hidden"
-                    onChange={(e) => setProofFile(e.target.files?.[0] || null)}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      if (file && file.size > 5 * 1024 * 1024) {
+                        message.warning("Ảnh chứng từ không được vượt quá 5 MB");
+                        e.target.value = "";
+                        setProofFile(null);
+                        return;
+                      }
+                      setProofFile(file);
+                    }}
                   />
                 </label>
                 <p className="text-[11px] text-gray-500 mt-1 flex items-center gap-1">

@@ -246,7 +246,7 @@ const PromotionPage: React.FC = () => {
         tag: data.tag,
         code: data.code,
         discountType: data.discountType,
-        discountValue: String(data.discountValue || ""),
+        discountValue: data.discountValue == null ? "" : String(data.discountValue),
         minOrderValue: String(data.minOrderValue || 0),
         maxDiscount: data.maxDiscount == null ? "" : String(data.maxDiscount),
         usageLimit: data.usageLimit == null ? "" : String(data.usageLimit),
@@ -281,8 +281,8 @@ const PromotionPage: React.FC = () => {
       message.warning("Giảm theo phần trăm không được vượt quá 100%");
       return false;
     }
-    if (new Date(formData.endDate) <= new Date(formData.date)) {
-      message.warning("Ngày kết thúc phải sau ngày bắt đầu");
+    if (new Date(formData.endDate) < new Date(formData.date)) {
+      message.warning("Ngày kết thúc không được trước ngày bắt đầu");
       return false;
     }
     if (usageLimit != null && (!Number.isInteger(usageLimit) || usageLimit < 0)) {
@@ -312,7 +312,6 @@ const PromotionPage: React.FC = () => {
         minOrderValue: Number(formData.minOrderValue || 0),
         maxDiscount: formData.maxDiscount,
         usageLimit: formData.usageLimit,
-        usedCount: selectedData?.usedCount || 0,
         isActive: formData.isActive,
         date: formData.date,
         endDate: formData.endDate,

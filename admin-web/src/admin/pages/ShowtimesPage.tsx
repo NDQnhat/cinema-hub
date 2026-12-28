@@ -62,6 +62,16 @@ const getShowtimeStatusClass = (status?: ShowtimeStatus) => {
   }
 };
 
+const parseLocalDate = (value: string): Date => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
+  if (m) {
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0, 0);
+  }
+  const parsed = new Date(value);
+  parsed.setHours(0, 0, 0, 0);
+  return parsed;
+};
+
 interface AddShowtimeModalProps {
   isOpen: boolean;
   isEditMode: boolean;
@@ -72,12 +82,14 @@ interface AddShowtimeModalProps {
     theaterId: string;
     timeSlot: string;
     basePrice: string;
+    status: ShowtimeStatus;
   };
   errors: Record<string, string>;
   movies: MovieOption[];
   screenrooms: { id: string; name: string }[];
   theaters: { id: string; name: string }[];
   isLoadingMovies: boolean;
+  submitting: boolean;
   onClose: () => void;
   onChange: (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
@@ -94,6 +106,7 @@ const AddShowtimeModal = ({
   screenrooms,
   theaters,
   isLoadingMovies,
+  submitting,
   onClose,
   onChange,
   onSubmit,
@@ -258,20 +271,39 @@ const AddShowtimeModal = ({
             )}
           </div>
 
+          {isEditMode && (
+            <div>
+              <label className="block text-white font-medium mb-2">Trạng thái</label>
+              <select
+                name="status"
+                value={formData.status}
+                onChange={onChange}
+                className="w-full bg-white border border-gray-300 rounded-lg px-4 py-2.5 text-black focus:outline-none focus:border-[#e50914]"
+              >
+                <option value="SCHEDULED">Sắp chiếu</option>
+                <option value="ONGOING">Đang chiếu</option>
+                <option value="ENDED">Đã kết thúc</option>
+                <option value="CANCELLED">Đã hủy</option>
+              </select>
+            </div>
+          )}
+
           {/* Buttons */}
           <div className="flex gap-4 pt-4 border-t border-dark-100">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 bg-dark-200 hover:bg-dark-100 text-white px-6 py-2.5 rounded-lg font-semibold transition-all"
+              disabled={submitting}
+              className="flex-1 bg-dark-200 hover:bg-dark-100 text-white px-6 py-2.5 rounded-lg font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Hủy
             </button>
             <button
               type="submit"
-              className="flex-1 bg-[#e50914] hover:bg-red-700 text-white px-6 py-2.5 rounded-lg font-semibold transition-all"
+              disabled={submitting}
+              className="flex-1 bg-[#e50914] hover:bg-red-700 text-white px-6 py-2.5 rounded-lg font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isEditMode ? "Cập nhật" : "Thêm lịch chiếu"}
+              {submitting ? "Đang lưu..." : isEditMode ? "Cập nhật" : "Thêm lịch chiếu"}
             </button>
           </div>
         </form>
@@ -298,12 +330,15 @@ const ShowtimesPage = () => {
     theaterId: "",
     timeSlot: "",
     basePrice: "",
+    status: "SCHEDULED" as ShowtimeStatus,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [movies, setMovies] = useState<MovieOption[]>([]);
   const [isLoadingMovies, setIsLoadingMovies] = useState(false);
   const [isLoadingShowtimes, setIsLoadingShowtimes] = useState(true);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<ShowtimeStatus | "ALL">("ALL");
   const ITEMS_PER_PAGE = 10;
@@ -351,7 +386,7 @@ const ShowtimesPage = () => {
             return {
               ...showtime,
               movieTitle:
-                showtime.movie?.title || showtime.movieTitle || `Đang tải...`,
+                showtime.movie?.title || showtime.movieTitle || `Phim #${showtime.movieId}`,
               screenroomName:
                 showtime.screenroom?.name ||
                 showtime.screenroomName ||
@@ -472,30 +507,19 @@ const ShowtimesPage = () => {
     if (formData.movieId && formData.startDate) {
       const selectedMovie = movies.find((m) => m.id === formData.movieId);
       if (selectedMovie && selectedMovie.releaseDate) {
-        const releaseDate = new Date(selectedMovie.releaseDate);
-        const startDate = new Date(formData.startDate);
-
-        // Reset time to compare only dates
-        releaseDate.setHours(0, 0, 0, 0);
-        startDate.setHours(0, 0, 0, 0);
+        const releaseDate = parseLocalDate(selectedMovie.releaseDate);
+        const startDate = parseLocalDate(formData.startDate);
 
         if (startDate < releaseDate) {
-          newErrors.startDate = `Ngày chiếu không được trước ngày khởi chiếu của phim (${new Date(
-            selectedMovie.releaseDate
-          ).toLocaleDateString("vi-VN")})`;
+          newErrors.startDate = `Ngày chiếu không được trước ngày khởi chiếu của phim (${releaseDate.toLocaleDateString("vi-VN")})`;
         }
       }
       if (selectedMovie && selectedMovie.endDate) {
-        const endDate = new Date(selectedMovie.endDate);
-        const startDate = new Date(formData.startDate);
-
-        endDate.setHours(0, 0, 0, 0);
-        startDate.setHours(0, 0, 0, 0);
+        const endDate = parseLocalDate(selectedMovie.endDate);
+        const startDate = parseLocalDate(formData.startDate);
 
         if (startDate > endDate) {
-          newErrors.startDate = `Ngày chiếu không được sau ngày kết thúc chiếu của phim (${new Date(
-            selectedMovie.endDate
-          ).toLocaleDateString("vi-VN")})`;
+          newErrors.startDate = `Ngày chiếu không được sau ngày kết thúc chiếu của phim (${endDate.toLocaleDateString("vi-VN")})`;
         }
       }
     }
@@ -527,40 +551,35 @@ const ShowtimesPage = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validate()) {
+    if (submitting || !validate()) {
       return;
     }
 
+    setSubmitting(true);
     try {
-      // Convert form data to API format
-      // Note: This is a simplified conversion - you may need to adjust based on your API requirements
       const startDateTime = `${formData.startDate}T${formData.timeSlot}:00`;
       const basePrice = Number(formData.basePrice);
 
       if (editingShowtimeId) {
-        // Update existing showtime
         await ShowtimeApis.updateShowtime(editingShowtimeId, {
           movieId: formData.movieId,
           screenroomId: formData.screenroomId,
           startTime: startDateTime,
           basePrice,
+          status: formData.status,
         });
-        message.success("Cap nhat suat chieu thanh cong");
+        message.success("Cập nhật suất chiếu thành công");
       } else {
-        // Create new showtime
         await ShowtimeApis.createShowtime({
           movieId: formData.movieId,
           screenroomId: formData.screenroomId,
           startTime: startDateTime,
           basePrice,
         });
-        message.success("Tao suat chieu thanh cong");
+        message.success("Tạo suất chiếu thành công");
       }
 
-      // Refresh showtimes list
       await refreshShowtimes();
-
-      // Reset form và đóng modal
       handleClose();
     } catch (error: unknown) {
       console.error("Error saving showtime:", error);
@@ -574,6 +593,8 @@ const ShowtimesPage = () => {
         (error as { message?: string })?.message ||
         "Có lỗi xảy ra khi lưu lịch chiếu";
       message.error(errorMessage);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -591,15 +612,17 @@ const ShowtimesPage = () => {
       theaterId: theaterId,
       timeSlot: `${String(startDate.getHours()).padStart(2, "0")}:${String(startDate.getMinutes()).padStart(2, "0")}`,
       basePrice: String(showtime.basePrice ?? ""),
+      status: showtime.status || "SCHEDULED",
     });
     setEditingShowtimeId(showtime.id);
     setIsModalOpen(true);
   };
 
   const handleDelete = async (id: string) => {
+    if (deletingId !== null) return;
+    setDeletingId(id);
     try {
       await ShowtimeApis.deleteShowtime(id);
-      // Refresh showtimes list
       await refreshShowtimes();
       message.success("Xóa suất chiếu thành công");
       setDeleteConfirmId(null);
@@ -615,6 +638,8 @@ const ShowtimesPage = () => {
         (error as { message?: string })?.message ||
         "Có lỗi xảy ra khi xóa lịch chiếu";
       message.error(errorMessage);
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -628,6 +653,7 @@ const ShowtimesPage = () => {
       theaterId: "",
       timeSlot: "",
       basePrice: "",
+      status: "SCHEDULED",
     });
     setErrors({});
   };
@@ -718,7 +744,7 @@ const ShowtimesPage = () => {
         </div>
 
         {/* Showtimes Table */}
-        <div className="bg-dark-300 border border-dark-100 rounded-lg overflow-hidden">
+        <div className="bg-dark-300 border border-dark-100 rounded-lg overflow-x-auto">
           <table className="w-full">
             <thead className="bg-dark-200 border-b border-dark-100">
               <tr>
@@ -871,6 +897,7 @@ const ShowtimesPage = () => {
         screenrooms={filteredScreenrooms}
         theaters={theaters}
         isLoadingMovies={isLoadingMovies}
+        submitting={submitting}
         onClose={handleClose}
         onChange={handleChange}
         onSubmit={handleSubmit}
@@ -891,15 +918,17 @@ const ShowtimesPage = () => {
               <div className="flex gap-4">
                 <button
                   onClick={() => setDeleteConfirmId(null)}
-                  className="flex-1 bg-dark-200 hover:bg-dark-100 text-white px-6 py-2.5 rounded-lg font-semibold transition-all"
+                  disabled={deletingId !== null}
+                  className="flex-1 bg-dark-200 hover:bg-dark-100 text-white px-6 py-2.5 rounded-lg font-semibold transition-all disabled:opacity-50"
                 >
                   Hủy
                 </button>
                 <button
                   onClick={() => handleDelete(deleteConfirmId)}
-                  className="flex-1 bg-red-600 hover:bg-red-700 text-white px-6 py-2.5 rounded-lg font-semibold transition-all"
+                  disabled={deletingId !== null}
+                  className="flex-1 bg-red-600 hover:bg-red-700 text-white px-6 py-2.5 rounded-lg font-semibold transition-all disabled:opacity-50"
                 >
-                  Xóa
+                  {deletingId !== null ? "Đang xóa..." : "Xóa"}
                 </button>
               </div>
             </div>

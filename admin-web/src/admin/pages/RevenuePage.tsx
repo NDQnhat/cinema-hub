@@ -210,7 +210,7 @@ const buildTransaction = (rawPayment: unknown, rawBooking: unknown): RevenueTran
     roomName: String(payment.roomName || pRoom.name || booking.roomName || bRoom.name || ''),
     provider: normalizeProvider(String(payment.paymentMethod || payment.provider || payment.payment_provider || '') || undefined),
     status: normalizeStatus(typeof payment.status === 'string' ? payment.status : undefined),
-    amount: Number(payment.amount || booking.totalPrice || booking.finalAmount || 0),
+    amount: Number(payment.amount ?? booking.totalPrice ?? booking.finalAmount ?? 0),
     ticketCount: Number(booking.totalSeats || payment.totalSeats || payment.ticketCount || 0),
     transactionId: String(payment.transactionId || payment.transactionCode || payment.transaction_code || payment.id || ''),
     paidAt: (payment.paymentTime || payment.paidAt || payment.paid_at || undefined) as string | undefined,
@@ -393,7 +393,7 @@ const RevenuePage = () => {
 
     return [
       { label: 'Tổng doanh thu', value: formatVnd(totalRevenue), icon: <Wallet className="text-green-500" size={22} />, highlight: true },
-      { label: 'Doanh thu vé', value: formatVnd(totalRevenue), icon: <Ticket className="text-red-400" size={22} /> },
+      { label: 'Tổng doanh thu (vé & combo)', value: formatVnd(totalRevenue), icon: <Ticket className="text-red-400" size={22} /> },
       { label: 'Giao dịch thành công', value: successfulPayments.length.toLocaleString('vi-VN'), icon: <CreditCard className="text-green-500" size={22} /> },
       { label: 'Booking đã thanh toán', value: paidBookingKeys.size.toLocaleString('vi-VN'), icon: <ReceiptText className="text-blue-400" size={22} /> },
       { label: 'Giao dịch hoàn tiền', value: refundedPayments.length.toLocaleString('vi-VN'), icon: <RotateCcw className="text-cyan-300" size={22} /> },

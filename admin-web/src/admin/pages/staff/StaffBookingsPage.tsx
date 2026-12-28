@@ -201,8 +201,12 @@ export default function StaffBookingsPage() {
                             size="small"
                             icon={<Eye size={13} />}
                             onClick={async () => {
-                              const full = await StaffApis.getBookingById(b.id);
-                              setDetailBooking(full);
+                              try {
+                                const full = await StaffApis.getBookingById(b.id);
+                                setDetailBooking(full);
+                              } catch (err: unknown) {
+                                message.error(getErrorMessage(err, "Không thể tải chi tiết đơn đặt vé"));
+                              }
                             }}
                           />
                           {canPrint && (

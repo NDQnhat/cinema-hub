@@ -57,12 +57,24 @@ const statusBadge = (status: BookingStatus) => {
                 </span>
             );
         case "CANCELLED":
-        case "REFUNDED":
-        case "EXPIRED":
             return (
                 <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-gray-800 text-gray-400 border border-gray-700">
                     <span className="w-1.5 h-1.5 rounded-full bg-gray-500" />
                     Đã hủy
+                </span>
+            );
+        case "REFUNDED":
+            return (
+                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-purple-900/20 text-purple-300 border border-purple-700/40">
+                    <span className="w-1.5 h-1.5 rounded-full bg-purple-400" />
+                    Đã hoàn tiền
+                </span>
+            );
+        case "EXPIRED":
+            return (
+                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700">
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
+                    Hết hạn
                 </span>
             );
         default:
@@ -112,8 +124,8 @@ const BookingPage: React.FC = () => {
                     format,
                     cinema: cinemaName,
                     hall: hallName,
-                    date: new Date(dateSource).toLocaleDateString("vi-VN"),
-                    time: new Date(dateSource).toLocaleTimeString("vi-VN", {
+                    date: Number.isNaN(new Date(dateSource).getTime()) ? "Chưa xác định" : new Date(dateSource).toLocaleDateString("vi-VN"),
+                    time: Number.isNaN(new Date(dateSource).getTime()) ? "--:--" : new Date(dateSource).toLocaleTimeString("vi-VN", {
                         hour: "2-digit",
                         minute: "2-digit",
                     }),
@@ -186,7 +198,7 @@ const BookingPage: React.FC = () => {
                                 <th className="px-6 py-4">Rạp / Phòng</th>
                                 <th className="px-6 py-4">Suất chiếu</th>
                                 <th className="px-6 py-4">Người đặt</th>
-                                <th className="px-6 py-4 text-center">Ghe</th>
+                                <th className="px-6 py-4 text-center">Ghế</th>
                                 <th className="px-6 py-4 text-right">Tổng tiền</th>
                                 <th className="px-6 py-4">Trạng thái</th>
                             </tr>

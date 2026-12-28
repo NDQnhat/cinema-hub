@@ -60,6 +60,18 @@ export default function LoyaltyPage() {
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!config) return;
+    if (config.vndPerPoint <= 0 || config.pointRedeemValueVnd < 0) {
+      message.warning("Tỷ lệ tích điểm phải > 0 và giá trị quy đổi không được âm");
+      return;
+    }
+    if (config.maxRedeemPercent < 0 || config.maxRedeemPercent > 100) {
+      message.warning("Giới hạn giảm tối đa phải nằm trong khoảng 0% - 100%");
+      return;
+    }
+    if (config.silverMultiplier <= 0 || config.goldMultiplier <= 0 || config.platinumMultiplier <= 0) {
+      message.warning("Hệ số nhân điểm các hạng phải lớn hơn 0");
+      return;
+    }
     setSavingConfig(true);
     try {
       const saved = await LoyaltyApis.updateConfig(config);

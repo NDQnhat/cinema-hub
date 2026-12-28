@@ -78,21 +78,26 @@ const wrapText = (
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = "";
-  for (const word of words) {
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i];
     const candidate = current ? `${current} ${word}` : word;
     if (ctx.measureText(candidate).width <= maxWidth) {
       current = candidate;
+    } else if (lines.length === maxLines - 1) {
+      const rest = [current, word, ...words.slice(i + 1)].filter(Boolean).join(" ");
+      let trimmed = rest;
+      while (trimmed.length > 1 && ctx.measureText(`${trimmed}...`).width > maxWidth) {
+        trimmed = trimmed.slice(0, -1).trimEnd();
+      }
+      current = trimmed.length < rest.length ? `${trimmed}...` : trimmed;
+      break;
     } else {
       if (current) lines.push(current);
       current = word;
-      if (lines.length === maxLines - 1) break;
     }
   }
   if (current) lines.push(current);
-  if (lines.length > maxLines) {
-    lines.length = maxLines;
-  }
-  return lines;
+  return lines.slice(0, maxLines);
 };
 
 const loadImage = (src: string): Promise<HTMLImageElement> =>
@@ -386,7 +391,15 @@ export const printBookingTicket = async (booking: TicketPdfBookingData): Promise
   frameDoc.close();
 
   const imgs = Array.from(frameDoc.images);
+  let printed = false;
+  let fallbackTimer: number | null = null;
   const triggerPrint = () => {
+    if (printed) return;
+    printed = true;
+    if (fallbackTimer !== null) {
+      window.clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
     try {
       document.title = `CinemaHub-Ticket-${fileCode}`;
       frameWin.onafterprint = cleanup;
@@ -415,5 +428,5 @@ export const printBookingTicket = async (booking: TicketPdfBookingData): Promise
       img.addEventListener("error", done, { once: true });
     }
   }
-  window.setTimeout(triggerPrint, 1500);
+  fallbackTimer = window.setTimeout(triggerPrint, 1500);
 };

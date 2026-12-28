@@ -239,7 +239,6 @@ export default function CombosPage() {
         price: combo.price,
         imageUrl: combo.imageUrl,
         category: combo.category,
-        stock: combo.stock,
         isActive: checked,
       });
       setCombos((prev) =>

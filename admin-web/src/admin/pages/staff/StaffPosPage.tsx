@@ -77,6 +77,15 @@ export default function StaffPosPage() {
 
   const eventSourceRef = useRef<EventSource | null>(null);
 
+  const refreshCombos = useCallback(async () => {
+    try {
+      const comboList = await StaffApis.getCombos();
+      setCombos(comboList.filter((c) => c.isActive));
+    } catch {
+      // non-fatal background refresh
+    }
+  }, []);
+
   const loadInitialCatalog = useCallback(async () => {
     try {
       const [cinemaList, comboList] = await Promise.all([
@@ -86,7 +95,7 @@ export default function StaffPosPage() {
       setCinemas(cinemaList);
       setCombos(comboList.filter((c) => c.isActive));
       if (cinemaList.length > 0) {
-        setSelectedCinemaId(cinemaList[0].id);
+        setSelectedCinemaId((prev) => (prev > 0 ? prev : cinemaList[0].id));
       }
     } catch (err: unknown) {
       message.error(getErrorMessage(err, "Không thể tải danh sách rạp / combo"));
@@ -201,9 +210,10 @@ export default function StaffPosPage() {
     try {
       const list = await StaffApis.searchCustomers(customerSearch);
       setCustomers(list);
-      if (list.length > 0 && !selectedCustomerId) {
-        setSelectedCustomerId(list[0].id);
-      }
+      setSelectedCustomerId((prev) => {
+        if (list.length === 0) return null;
+        return prev && list.some((c) => c.id === prev) ? prev : list[0].id;
+      });
     } catch {
       message.error("Không thể tìm khách hàng");
     }
@@ -295,19 +305,40 @@ export default function StaffPosPage() {
     }
   };
 
+  const cancelPendingBookingBestEffort = async (bookingId: number | null) => {
+    if (!bookingId) return;
+    try {
+      await StaffApis.updateBookingStatus(bookingId, "CANCELLED");
+    } catch {
+      // best-effort cleanup; scheduler expires unpaid bookings otherwise
+    }
+  };
+
   const createPendingBookingWithCombos = async (): Promise<StaffBookingItem> => {
+    // Re-check local stock bounds before creating booking
+    for (const combo of combos) {
+      const qty = comboQty[combo.id] || 0;
+      if (qty > combo.stock) {
+        throw new Error(`Combo "${combo.name}" chỉ còn ${combo.stock} phần trong kho.`);
+      }
+    }
     const created = await StaffApis.createBooking({
       userId: customerMode === "MEMBER" ? selectedCustomerId : null,
       showtimeId: selectedShowtimeId,
       seatIds: selectedSeatIds,
     });
-    for (const combo of combos) {
-      const qty = comboQty[combo.id] || 0;
-      if (qty > 0) {
-        await StaffApis.addComboToBooking(created.id, combo.id, qty);
+    try {
+      for (const combo of combos) {
+        const qty = comboQty[combo.id] || 0;
+        if (qty > 0) {
+          await StaffApis.addComboToBooking(created.id, combo.id, qty);
+        }
       }
+      return await StaffApis.getBookingById(created.id);
+    } catch (err) {
+      await cancelPendingBookingBestEffort(created.id);
+      throw err;
     }
-    return StaffApis.getBookingById(created.id);
   };
 
   const finalizeReceipt = async (bookingId: number, cashInfo?: { given: number; change: number }) => {
@@ -317,7 +348,7 @@ export default function StaffPosPage() {
     message.success(`Xuất vé thành công #${finalized.bookingCode}`);
     setSelectedSeatIds([]);
     setComboQty({});
-    await Promise.all([loadSeats(selectedShowtimeId), loadInitialCatalog()]);
+    await Promise.all([loadSeats(selectedShowtimeId), refreshCombos()]);
   };
 
   const handleCheckout = async () => {
@@ -345,8 +376,10 @@ export default function StaffPosPage() {
     }
 
     setSubmitting(true);
+    let createdBookingId: number | null = null;
     try {
       const pendingBooking = await createPendingBookingWithCombos();
+      createdBookingId = pendingBooking.id;
       const qr = await StaffApis.createSePayQr(pendingBooking.id);
       setSepayStatus("PENDING");
       setSepaySession({
@@ -357,6 +390,7 @@ export default function StaffPosPage() {
         transferContent: qr.transferContent,
       });
     } catch (err: unknown) {
+      await cancelPendingBookingBestEffort(createdBookingId);
       const status = getErrorStatus(err);
       const errMsg = getErrorMessage(err, "Không thể khởi tạo thanh toán chuyển khoản");
       if (status === 409 || /not available|hết hàng|ghế/i.test(errMsg)) {
@@ -364,7 +398,7 @@ export default function StaffPosPage() {
       } else {
         message.error(errMsg);
       }
-      await loadSeats(selectedShowtimeId);
+      await Promise.all([loadSeats(selectedShowtimeId), refreshCombos()]);
     } finally {
       setSubmitting(false);
     }
@@ -383,6 +417,8 @@ export default function StaffPosPage() {
       createdBookingId = refreshedBeforePay.id;
       const due = refreshedBeforePay.finalAmount || grandTotal;
       if (given < due) {
+        await cancelPendingBookingBestEffort(createdBookingId);
+        createdBookingId = null;
         message.warning(`Tổng thực tế là ${due.toLocaleString("vi-VN")}đ, vui lòng nhập đủ tiền khách đưa`);
         return;
       }
@@ -394,6 +430,7 @@ export default function StaffPosPage() {
       setCashModalOpen(false);
       await finalizeReceipt(refreshedBeforePay.id, { given, change: given - due });
     } catch (err: unknown) {
+      await cancelPendingBookingBestEffort(createdBookingId);
       const status = getErrorStatus(err);
       const errMsg = getErrorMessage(err, "Đặt vé tại quầy thất bại");
       if (status === 409 || /not available|hết hàng|ghế/i.test(errMsg)) {
@@ -401,9 +438,7 @@ export default function StaffPosPage() {
       } else {
         message.error(errMsg);
       }
-      if (createdBookingId || status === 409) {
-        await loadSeats(selectedShowtimeId);
-      }
+      await Promise.all([loadSeats(selectedShowtimeId), refreshCombos()]);
     } finally {
       setSubmitting(false);
     }
@@ -981,7 +1016,7 @@ export default function StaffPosPage() {
               <span>Đang tự động kiểm tra giao dịch... Cửa sổ sẽ tự đóng khi nhận đủ tiền.</span>
             </div>
 
-            <div className="flex justify-end gap-2 pt-1">
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
               <Button
                 onClick={async () => {
                   try {
@@ -1002,13 +1037,34 @@ export default function StaffPosPage() {
                 Kiểm tra ngay
               </Button>
               <Button
+                danger
+                onClick={async () => {
+                  const bkId = sepaySession.bookingId;
+                  try {
+                    await StaffApis.updateBookingStatus(bkId, "CANCELLED");
+                    message.success("Đã hủy đơn chờ và nhả ghế");
+                  } catch (err: unknown) {
+                    message.error(getErrorMessage(err, "Không thể hủy đơn lúc này"));
+                    return;
+                  }
+                  setSepaySession(null);
+                  setSepayStatus("PENDING");
+                  setSelectedSeatIds([]);
+                  setComboQty({});
+                  await Promise.all([loadSeats(selectedShowtimeId), refreshCombos()]);
+                }}
+              >
+                Hủy đơn &amp; nhả ghế
+              </Button>
+              <Button
                 onClick={() => {
+                  message.info("Đã giữ đơn ở trạng thái chờ thanh toán.");
                   setSepaySession(null);
                   setSepayStatus("PENDING");
                   void loadSeats(selectedShowtimeId);
                 }}
               >
-                Đóng
+                Giữ đơn chờ thanh toán
               </Button>
             </div>
           </div>

@@ -80,23 +80,28 @@ const adaptPromotion = (rawItem: unknown): ApiRecord | null => {
   };
 };
 
-const buildPayload = (data: ApiRecord, usedCount = 0) => ({
-  code: data.code,
-  description: data.title || data.description || `Khuyến mãi ${String(data.code ?? "")}`,
-  discount_type: normalizeDiscountType(data.discountType),
-  discount_value: toNumber(data.discountValue ?? data.discountPercent),
-  min_order_value: toNumber(data.minOrderValue),
-  max_discount:
-    data.maxDiscount === "" || data.maxDiscount == null ? null : toNumber(data.maxDiscount),
-  usage_limit:
-    data.usageLimit === "" || data.usageLimit == null ? null : toNumber(data.usageLimit),
-  used_count: usedCount,
-  start_time: data.date ? toDateTimePayload(data.date) : formatLocalDateTime(new Date()),
-  end_time: data.endDate
-    ? toDateTimePayload(data.endDate, true)
-    : formatLocalDateTime(new Date(Date.now() + 30 * 24 * 3600 * 1000)),
-  is_active: data.isActive !== false,
-});
+const buildPayload = (data: ApiRecord, includeUsedCount = false): ApiRecord => {
+  const payload: ApiRecord = {
+    code: data.code,
+    description: data.title || data.description || `Khuyến mãi ${String(data.code ?? "")}`,
+    discount_type: normalizeDiscountType(data.discountType),
+    discount_value: toNumber(data.discountValue ?? data.discountPercent),
+    min_order_value: toNumber(data.minOrderValue),
+    max_discount:
+      data.maxDiscount === "" || data.maxDiscount == null ? null : toNumber(data.maxDiscount),
+    usage_limit:
+      data.usageLimit === "" || data.usageLimit == null ? null : toNumber(data.usageLimit),
+    start_time: data.date ? toDateTimePayload(data.date) : formatLocalDateTime(new Date()),
+    end_time: data.endDate
+      ? toDateTimePayload(data.endDate, true)
+      : formatLocalDateTime(new Date(Date.now() + 30 * 24 * 3600 * 1000)),
+    is_active: data.isActive !== false,
+  };
+  if (includeUsedCount) {
+    payload.used_count = 0;
+  }
+  return payload;
+};
 
 export const PromotionApis = {
   getPromotions: async (_page = 1, _limit = 100) => {
@@ -109,13 +114,13 @@ export const PromotionApis = {
     };
   },
   createPromotion: async (data: ApiRecord) => {
-    const res = await axiosClient.post("/admin/promotions", buildPayload(data));
+    const res = await axiosClient.post("/admin/promotions", buildPayload(data, true));
     return adaptPromotion(res.data?.data);
   },
   updatePromotion: async (id: string | number, data: ApiRecord) => {
     const res = await axiosClient.put(
       `/admin/promotions/${id}`,
-      buildPayload(data, toNumber(data.usedCount, 0)),
+      buildPayload(data, false),
     );
     return adaptPromotion(res.data?.data);
   },
