@@ -2,9 +2,11 @@
 .env
 .env.*
 !.env.example
+!.env.docker.example
 **/.env
 **/.env.*
 !**/.env.example
+!**/.env.docker.example
 *.pem
 *.key
 *.p12
@@ -14,7 +16,7 @@
 # Local agent/workflow state, legacy backend archive & package caches
 .agent-state/
 .pnpm-store/
-backend/
+backend-java/
 
 # Dependencies & build outputs
 node_modules/

@@ -1,6 +1,6 @@
 # Cinema Hub — Online & Counter-POS Cinema Ticketing Platform
 
-A full-stack **3-tier cinema ticketing monorepo** featuring a high-performance **Go (`backend-go/`)** REST API, customer online booking SPA (`user-web/`), realtime seat-locking via SSE, dual Vietnamese payment gateways (PayOS & SePay VietQR), staff counter-POS with QR check-in & boarding-pass PDF tickets, full bank-verified refund workflow with expiring private Cloudinary proofs, and an admin operations portal (`admin-web/`).
+A full-stack **3-tier cinema ticketing monorepo** featuring a high-performance **Go (`backend/`)** REST API, customer online booking SPA (`user-web/`), realtime seat-locking via SSE, dual Vietnamese payment gateways (PayOS & SePay VietQR), staff counter-POS with QR check-in & boarding-pass PDF tickets, full bank-verified refund workflow with expiring private Cloudinary proofs, and an admin operations portal (`admin-web/`).
 
 ---
 
@@ -8,15 +8,19 @@ A full-stack **3-tier cinema ticketing monorepo** featuring a high-performance *
 
 ```text
 cinema-hub/
-├── backend-go/    # Primary Go 1.26.1 REST API (chi/v5, MySQL 8 cinebooking_db, ShedLock, Cloudinary)
-├── user-web/      # Customer SPA (React 19, TypeScript, Vite 8, Tailwind CSS 3, Zustand)
-├── admin-web/     # Admin & Staff Operations Portal (React 19, Ant Design 6, Tailwind CSS 4, Recharts 3)
+├── backend/       # Primary (only tracked) Go 1.26.1 REST API (chi/v5, MySQL 8 cinebooking_db, ShedLock, Cloudinary)
+├── user-web/      # Customer SPA (React 19, TypeScript, Vite 8, Tailwind CSS 3, Zustand, Nginx)
+├── admin-web/     # Admin & Staff Operations Portal (React 19, Ant Design 6, Tailwind CSS 4, Recharts 3, Nginx)
+├── .github/       # GitHub Actions CI/CD workflows (ci.yml, cd.yml) & Dependabot
+├── docker-compose.yml       # Local full-stack Docker Compose (MySQL 8 + Go API + user-web + admin-web)
+├── docker-compose.prod.yml  # Server production Compose using pre-built GHCR images
+├── .env.docker.example      # Environment template for Docker Compose
 ├── CONTEXT.md     # Domain state machines, role matrix & environment reference
 ├── UI_DESIGN_SYSTEM.md
 └── AGENTS.md
 ```
 
-> **Note:** The legacy Spring Boot `backend/` codebase has been replaced by `backend-go/` and removed from Git tracking.
+> **Note:** The legacy Spring Boot backend has been moved locally to `backend-java/` (gitignored, untracked) for reference/parity comparison only. `backend/` (Go) is the sole backend tracked in Git and deployed via CI/CD.
 
 ---
 
@@ -46,7 +50,7 @@ cinema-hub/
 
 ## Tech Stack
 
-- **Backend (`backend-go/`):** Go `1.26.1`, `chi/v5`, `database/sql` + `go-sql-driver/mysql` (MySQL 8), `golang-jwt/jwt/v5`, `robfig/cron/v3`, `makiuchi-d/gozxing`, `golang.org/x/crypto`, Cloudinary REST API, VietQR Bank API
+- **Backend (`backend/`):** Go `1.26.1`, `chi/v5`, `database/sql` + `go-sql-driver/mysql` (MySQL 8), `golang-jwt/jwt/v5`, `robfig/cron/v3`, `makiuchi-d/gozxing`, `golang.org/x/crypto`, Cloudinary REST API, VietQR Bank API
 - **User Web (`user-web/`):** React 19, TypeScript, Vite 8, Tailwind CSS 3, Zustand, React Router 7, Axios, `qrcode.react`
 - **Admin Web (`admin-web/`):** React 19, TypeScript, Vite 8, Ant Design 6, Tailwind CSS 4, Recharts 3, `qrcode`, React Router 7
 
@@ -59,10 +63,10 @@ cinema-hub/
 - **MySQL 8**
 - **Node.js 20+** & **npm**
 
-### 1. Backend (`backend-go/`)
+### 1. Backend (`backend/`)
 
 ```powershell
-cd backend-go
+cd backend
 Copy-Item .env.example .env   # Fill in MySQL (cinebooking_db), JWT_SECRET, SMTP, Google OAuth, PayOS/SePay, Cloudinary
 go run ./cmd/server
 ```
@@ -95,16 +99,62 @@ npm run dev
 
 | App | Key Variables |
 | :--- | :--- |
-| **`backend-go/.env`** | `APP_ENV`, `SERVER_PORT`, `DB_NAME` (`cinebooking_db`), `DB_USERNAME`, `DB_PASSWORD`, `MIGRATIONS_ENABLED`, `JWT_SECRET`, `COOKIE_SECURE`, `AUTH_REQUIRE_EMAIL_OTP`, `GOOGLE_CLIENT_ID`, `MAIL_USER_NAME`, `MAIL_APP_PASSWORD`, `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`, `SEPAY_API_URL`, `SEPAY_API_KEY`, `SEPAY_ACCOUNT_NO`, `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_MOCK_ENABLED`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` |
+| **`backend/.env`** | `APP_ENV`, `SERVER_PORT`, `DB_NAME` (`cinebooking_db`), `DB_USERNAME`, `DB_PASSWORD`, `MIGRATIONS_ENABLED`, `JWT_SECRET`, `COOKIE_SECURE`, `AUTH_REQUIRE_EMAIL_OTP`, `GOOGLE_CLIENT_ID`, `MAIL_USER_NAME`, `MAIL_APP_PASSWORD`, `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`, `SEPAY_API_URL`, `SEPAY_API_KEY`, `SEPAY_ACCOUNT_NO`, `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_MOCK_ENABLED`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` |
 | **`user-web/.env`** | `VITE_API_BASE_URL`, `VITE_MOCK_PAYMENT`, `VITE_GOOGLE_CLIENT_ID` |
 | **`admin-web/.env`** | `VITE_API_URL` |
 
-> Never commit `.env` files or real credentials. Only `.env.example` templates are tracked in Git.
+> Never commit `.env` files or real credentials. Only `.env.example` and `.env.docker.example` templates are tracked in Git.
+
+---
+
+## Docker & Docker Compose
+
+### Local Full Stack
+```powershell
+Copy-Item .env.docker.example .env   # Edit credentials as needed
+docker compose up --build -d
+```
+- **User Web:** `http://localhost:3000` (Nginx proxies `/api/` and SSE seat streams to `backend:8080`)
+- **Admin & Staff Portal:** `http://localhost:3001`
+- **Go Backend API:** `http://localhost:8080/api/v1` (Health: `/api/v1/actuator/health`)
+- **MySQL 8:** `127.0.0.1:3307` (`cinebooking_db`, auto-migrated `V0`–`V6` on startup)
+
+### Server Production Deployment (`docker-compose.prod.yml`)
+1. Copy `docker-compose.prod.yml` and a configured `.env` (with strong `JWT_SECRET` >= 32 chars, `MYSQL_ROOT_PASSWORD`, `DB_PASSWORD`, `CORS_ALLOWED_ORIGINS`, `GHCR_OWNER`) to `/opt/cinema-hub` on the server.
+2. Start the stack from pre-built GHCR images:
+   ```bash
+   docker compose -f docker-compose.prod.yml --env-file .env pull
+   docker compose -f docker-compose.prod.yml --env-file .env up -d --remove-orphans
+   ```
+   > MySQL is kept internal to the Docker network (not exposed publicly), and the Go API binds to `127.0.0.1:${BACKEND_PORT:-8080}`.
+
+---
+
+## GitHub Actions CI/CD
+
+- **`.github/workflows/ci.yml`** (Pull Requests to `main` & reusable from CD):
+  - **Backend (`backend/`):** `gofmt` check (advisory), `go mod verify`, `go vet ./...`, `go build ./...`, `go test -race -count=1 -coverprofile=coverage.out ./...`, coverage artifact, `govulncheck` (advisory)
+  - **Frontend (`user-web/` & `admin-web/`):** `npm ci`, `npm run lint` (advisory — tracks pre-existing ESLint debt), `npm run build` (`tsc -b && vite build`), `npm audit` (advisory)
+  - **Docker:** `docker compose config` validation + Buildx dry-run builds for all 3 images
+- **`.github/workflows/cd.yml`** (Push to `main`, tags `v*`, or manual dispatch):
+  - Calls `ci.yml` -> builds & pushes `backend`, `user-web`, and `admin-web` images to **GHCR (`ghcr.io/<owner>/cinema-hub-<service>`)** tagged with `latest`, `sha-<commit>`, and semver tags.
+  - Optional SSH deploy job (`if: vars.DEPLOY_ENABLED == 'true'`): copies `docker-compose.prod.yml`, pulls images, restarts stack, and verifies `/api/v1/actuator/health`.
+
+### GitHub Secrets & Variables (for Automated Server Deploy)
+| Type | Name | Description |
+| :--- | :--- | :--- |
+| Variable | `DEPLOY_ENABLED` | Set to `true` to enable SSH deployment job |
+| Variable | `DEPLOY_PATH` | Server directory (default `/opt/cinema-hub`) |
+| Variable | `VITE_API_BASE_URL` / `VITE_API_URL` | Frontend API URL baked at build time (default `/api/v1`) |
+| Variable | `VITE_GOOGLE_CLIENT_ID` / `VITE_MOCK_PAYMENT` | Optional frontend build-time vars |
+| Secret | `SSH_HOST`, `SSH_USER`, `SSH_KEY`, `SSH_PORT` | Target server SSH credentials (`SSH_PORT` defaults to `22`) |
+| Secret | `GHCR_TOKEN` | Optional PAT if packages are private (falls back to `GITHUB_TOKEN`) |
 
 ---
 
 ## Verification
 
-- **Backend Go (`backend-go/`):** `.\scripts\verify.ps1 -Race` (`VET=0 BUILD=0 TEST=0`, 21 packages, 194 routes)
+- **Backend Go (`backend/`):** `.\scripts\verify.ps1 -Race` (`VET=0 BUILD=0 TEST=0`, 21 packages, 194 routes)
 - **User Web (`user-web/`):** `npm run build` (`tsc -b && vite build`)
 - **Admin Web (`admin-web/`):** `npm run build` (`tsc -b && vite build`)
+- **Docker Compose:** `docker compose -f docker-compose.yml config -q`

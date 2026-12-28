@@ -1,22 +1,22 @@
 # AGENTS.md — Cinema Hub Engineering & AI Agent Standards
 
-This repository contains the **Cinema Hub** 3-tier monorepo (`backend-go`, `user-web`, `admin-web`). Every AI Agent and engineer modifying code here MUST follow these invariants.
+This repository contains the **Cinema Hub** 3-tier monorepo (`backend`, `user-web`, `admin-web`). Every AI Agent and engineer modifying code here MUST follow these invariants.
 
 ---
 
 ## 1. Repository Topology & Git Rules
 - Single monorepo Git repository (branch `main`, remote `origin`):
-  - `backend-go/` — **Primary backend**: Go 1.26.1 (`chi/v5`, `database/sql`, MySQL 8 `cinebooking_db`, JWT + HttpOnly refresh cookie, ShedLock, SSE, PayOS/SePay, Cloudinary)
+  - `backend/` — **Primary (and only tracked) backend**: Go 1.26.1 (`chi/v5`, `database/sql`, MySQL 8 `cinebooking_db`, JWT + HttpOnly refresh cookie, ShedLock, SSE, PayOS/SePay, Cloudinary)
   - `user-web/` — React 19 + TypeScript + Vite + Tailwind CSS + Zustand
   - `admin-web/` — React 19 + TypeScript + Vite + Ant Design + Tailwind CSS + Recharts
-  - `backend/` — Legacy Spring Boot 3.4.5 archive (kept **untracked** on disk for local reference only; never modify or commit unless explicitly requested)
+  - `backend-java/` — Legacy Spring Boot 3.4.5 archive (kept **untracked & gitignored** on local disk for reference only; never modify or commit unless explicitly requested)
 - Workspace root (`cinema-hub/`) stores shared governance docs (`AGENTS.md`, `CONTEXT.md`, `README.md`, `UI_DESIGN_SYSTEM.md`).
 - **Git commit discipline:** Commit completed features logically with clean scoped messages. Never commit `.env`, secrets, `node_modules/`, `dist/`, `build/`, `*.exe`, or `.agent-state/`. Never run `git push` unless explicitly instructed.
 - **Shell environment:** Windows PowerShell 5.1 — use `;` instead of `&&` / `||`, and check `$LASTEXITCODE` or `$?`.
 
 ---
 
-## 2. Backend Engineering Invariants (`backend-go/`)
+## 2. Backend Engineering Invariants (`backend/`)
 
 ### 2.1. JSON & API Contract
 - All request/response structs MUST use explicit `snake_case` JSON tags (`access_token`, `movie_id`, `full_name`) matching `/api/v1` API conventions.
@@ -41,12 +41,12 @@ This repository contains the **Cinema Hub** 3-tier monorepo (`backend-go`, `user
 - **Secrets & Logging:** Never log plaintext OTPs, reset tokens, passwords, JWTs, or API keys. Never commit `.env`.
 
 ### 2.3. Concurrency, Database & Transactions
-- Use independent database **`cinebooking_db`** for `backend-go/` (never mutate legacy `cinema_db`).
+- Use independent database **`cinebooking_db`** for `backend/` (never mutate legacy `cinema_db`).
 - Use `SELECT ... FOR UPDATE` row locks with deterministic `ORDER BY id ASC` ordering inside explicit transactions (`database.WithTx`) when locking multiple seats or modifying inventory, promotions, bookings, refunds, OTP states, or loyalty balances.
 - Never compute prices, discounts, loyalty points, or totals from client-supplied amounts — always recompute from authoritative DB entities/configs.
 - External SMTP email calls MUST execute asynchronously after transaction commit (`mail.Service` buffered queue) so DB connections are never held during network I/O.
 - All scheduled background jobs (`internal/scheduler`) MUST acquire distributed locks via MySQL `shedlock` (`database.AcquireShedLock`).
-- Keep versioned SQL migrations in `backend-go/migrations/V*.sql` additive and tracked via `go_schema_migrations`.
+- Keep versioned SQL migrations in `backend/migrations/V*.sql` additive and tracked via `go_schema_migrations`.
 - Graceful shutdown order: `HTTP (15s, closes SSE hub)` -> `Scheduler (10s)` -> `Mail queue drain (10s)` -> `DB close`.
 
 ---
@@ -76,7 +76,7 @@ This repository contains the **Cinema Hub** 3-tier monorepo (`backend-go`, `user
 ---
 
 ## 4. Mandatory Verification Gate Before Completion or Commit
-1. **Backend Go:** `cd d:\PTIT-School\LTHDV\cinema_hub\backend-go; .\scripts\verify.ps1 -Race` -> **VET=0 BUILD=0 TEST=0**.
+1. **Backend Go:** `cd d:\PTIT-School\LTHDV\cinema_hub\backend; .\scripts\verify.ps1 -Race` -> **VET=0 BUILD=0 TEST=0**.
 2. **User Web:** `cd d:\PTIT-School\LTHDV\cinema_hub\user-web; npm run build` -> **exit code 0**.
 3. **Admin Web:** `cd d:\PTIT-School\LTHDV\cinema_hub\admin-web; npm run build` -> **exit code 0**.
 4. Review `git status` and diffs to ensure zero unintended files or secrets before running `git commit`.

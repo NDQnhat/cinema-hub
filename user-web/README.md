@@ -1,6 +1,6 @@
 # Cinema Hub — Customer Web (`user-web/`)
 
-Customer-facing SPA for **Cinema Hub**, powered by the primary **Go backend (`../backend-go/`)**.
+Customer-facing SPA for **Cinema Hub**, powered by the primary **Go backend (`../backend/`)**.
 
 ## Tech Stack
 - **React 19** + **TypeScript** + **Vite 8**

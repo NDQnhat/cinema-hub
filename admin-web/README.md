@@ -1,6 +1,6 @@
 # Cinema Hub — Admin & Staff Operations Portal (`admin-web/`)
 
-Operations portal for **Cinema Hub** (`ADMIN` and `STAFF` roles), powered by the primary **Go backend (`../backend-go/`)**.
+Operations portal for **Cinema Hub** (`ADMIN` and `STAFF` roles), powered by the primary **Go backend (`../backend/`)**.
 
 ## Tech Stack
 - **React 19** + **TypeScript** + **Vite 8**
