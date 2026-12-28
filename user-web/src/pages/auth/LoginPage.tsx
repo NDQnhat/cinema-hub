@@ -19,7 +19,7 @@ const LoginPage: React.FC = () => {
   const candidate = rawFrom?.pathname
     ? `${rawFrom.pathname}${rawFrom.search || ''}${rawFrom.hash || ''}`
     : '/';
-  const from = candidate.startsWith('/') && !candidate.startsWith('//') ? candidate : '/';
+  const from = candidate.startsWith('/') && !candidate.startsWith('//') && !candidate.startsWith('/\\') ? candidate : '/';
 
   const [form, setForm] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});

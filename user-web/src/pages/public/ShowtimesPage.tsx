@@ -165,6 +165,11 @@ const ShowtimesPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const selectedDateRef = useRef(selectedDate);
+  useEffect(() => {
+    selectedDateRef.current = selectedDate;
+  }, [selectedDate]);
+
   useEffect(() => {
     if (mode !== 'movie' || !selectedMovieId) return;
     let active = true;
@@ -177,7 +182,7 @@ const ShowtimesPage: React.FC = () => {
         if (
           sorted.length > 0 &&
           autoJumpedMovieRef.current !== selectedMovieId &&
-          !sorted.includes(selectedDate)
+          !sorted.includes(selectedDateRef.current)
         ) {
           autoJumpedMovieRef.current = selectedMovieId;
           setSelectedDate(sorted[0]);
@@ -189,7 +194,7 @@ const ShowtimesPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [mode, selectedMovieId, selectedDate]);
+  }, [mode, selectedMovieId]);
 
   useEffect(() => {
     if (!catalogLoaded) return;

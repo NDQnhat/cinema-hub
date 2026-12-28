@@ -21,7 +21,11 @@ const ReviewForm: React.FC<ReviewFormProps> = ({ movieId, movieTitle, onSubmit, 
     if (comment.trim().length < 10) { setError('Nhận xét phải có ít nhất 10 ký tự'); return; }
     if (comment.trim().length > 1000) { setError('Nhận xét không được quá 1000 ký tự'); return; }
     setError('');
-    await onSubmit(rating, comment.trim());
+    try {
+      await onSubmit(rating, comment.trim());
+    } catch {
+      // Parent handles toast notification; avoid unhandled promise rejection.
+    }
   };
 
   return (

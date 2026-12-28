@@ -12,12 +12,12 @@ import Button from '../../components/common/Button';
 
 const MAX_POLL_ATTEMPTS = 10;
 
-const PaymentResultPage: React.FC = () => {
-  const [searchParams] = useSearchParams();
+const PaymentResultContent: React.FC<{
+  bookingId: string | null;
+  payosOrderCode: string | null;
+  payosCancel: string | null;
+}> = ({ bookingId, payosOrderCode, payosCancel }) => {
   const navigate = useNavigate();
-  const bookingId = searchParams.get('bookingId');
-  const payosOrderCode = searchParams.get('orderCode');
-  const payosCancel = searchParams.get('cancel');
 
   const [booking, setBooking] = useState<Booking | null>(null);
   const [loading, setLoading] = useState(true);
@@ -233,6 +233,25 @@ const PaymentResultPage: React.FC = () => {
         <Button variant="secondary" onClick={() => navigate('/')} size="lg">Về trang chủ</Button>
       </div>
     </div>
+  );
+};
+
+const PaymentResultPage: React.FC = () => {
+  const [searchParams] = useSearchParams();
+  const rawBookingId = searchParams.get('bookingId');
+  const parsedBookingId = rawBookingId && /^\d+$/.test(rawBookingId) ? Number(rawBookingId) : null;
+  const bookingId = parsedBookingId && parsedBookingId > 0 ? String(parsedBookingId) : null;
+  const payosOrderCode = searchParams.get('orderCode');
+  const payosCancel = searchParams.get('cancel');
+  const queryKey = `${bookingId ?? ''}|${payosOrderCode ?? ''}|${payosCancel ?? ''}`;
+
+  return (
+    <PaymentResultContent
+      key={queryKey}
+      bookingId={bookingId}
+      payosOrderCode={payosOrderCode}
+      payosCancel={payosCancel}
+    />
   );
 };
 

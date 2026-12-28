@@ -246,7 +246,7 @@ export interface AddComboRequest {
 
 // ==================== PROMOTION ====================
 export type PromotionStatus = 'USABLE' | 'USED' | 'EXPIRED' | 'INELIGIBLE';
-export type DiscountType = 'PERCENT' | 'FIXED';
+export type DiscountType = 'PERCENT' | 'FIXED' | 'FIXED_AMOUNT';
 
 export interface Promotion {
   id: number;

@@ -122,7 +122,7 @@ const MovieDetailPage: React.FC = () => {
             <h1 className="text-3xl md:text-4xl font-black text-white mb-2">{movie.title}</h1>
             {movie.originalTitle && <p className="text-dark-400 italic mb-3">{movie.originalTitle}</p>}
 
-            {movie.rating && <StarRating rating={movie.rating} count={movie.ratingCount} />}
+            {movie.rating != null && movie.rating > 0 && <StarRating rating={movie.rating} count={movie.ratingCount} />}
 
             <div className="grid grid-cols-2 gap-3 mt-5 text-sm">
               {[

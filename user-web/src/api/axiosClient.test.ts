@@ -98,6 +98,18 @@ describe('axiosClient interceptors (user-web)', () => {
     };
 
     await expect(axiosClient.post('/auth/login', { email: 'x', password: 'y' })).rejects.toThrow('Unauthorized');
+    await expect(axiosClient.post('/auth/change-password', { old_password: 'a', new_password: 'b' })).rejects.toThrow('Unauthorized');
+    await expect(axiosClient.post('/auth/google', { id_token: 't' })).rejects.toThrow('Unauthorized');
+    expect(refreshSpy).not.toHaveBeenCalled();
+  });
+
+  it('does not trigger /auth/refresh on 401 when no accessToken is stored', async () => {
+    const refreshSpy = vi.spyOn(axios, 'post');
+    axiosClient.defaults.adapter = async (config) => {
+      throw make401(config);
+    };
+
+    await expect(axiosClient.get('/bookings/my')).rejects.toThrow('Unauthorized');
     expect(refreshSpy).not.toHaveBeenCalled();
   });
 });

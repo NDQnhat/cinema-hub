@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapBooking, mapMovie, mapUser, unwrapPaged } from './adapters';
+import { mapBooking, mapMovie, mapPromotion, mapUser, unwrapPaged } from './adapters';
 
 describe('API adapters (user-web)', () => {
   it('maps snake_case and camelCase user payloads identically', () => {
@@ -42,5 +42,20 @@ describe('API adapters (user-web)', () => {
     expect(paid.paymentStatus).toBe('PAID');
     expect(paid.totalAmount).toBe(180000);
     expect(pending.paymentStatus).toBe('UNPAID');
+  });
+
+  it('maps promotion snake_case min_order_value and end_time fields', () => {
+    const promo = mapPromotion({
+      id: 5,
+      code: 'SALE50',
+      title: 'Giảm 50K',
+      discount_type: 'FIXED_AMOUNT',
+      discount_value: 50000,
+      min_order_value: 150000,
+      end_time: '2026-12-31T23:59:59',
+    });
+    expect(promo.minOrderAmount).toBe(150000);
+    expect(promo.expiresAt).toBe('2026-12-31T23:59:59');
+    expect(promo.discountValue).toBe(50000);
   });
 });

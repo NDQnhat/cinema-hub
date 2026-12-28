@@ -5,8 +5,21 @@ import type { ApplyPromotionRequest, ApplyPromotionResponse, Promotion } from '.
 const promotionService = {
   getSavedPromotions: async (): Promise<Promotion[]> => {
     try {
-      const res = await axiosClient.get('/promotions/saved');
-      return unwrapList(res.data, mapPromotion);
+      const [savedRes, publicRes] = await Promise.all([
+        axiosClient.get('/promotions/saved'),
+        axiosClient.get('/promotions/public').catch(() => null),
+      ]);
+      const saved = unwrapList(savedRes.data, mapPromotion);
+      const publicList = publicRes ? unwrapList(publicRes.data, mapPromotion) : [];
+      const byCode = new Map(publicList.map((p) => [p.code.trim().toUpperCase(), p]));
+      return saved.map((item) => {
+        const key = item.code.trim().toUpperCase();
+        const full = byCode.get(key);
+        if (full && item.discountValue === 0) {
+          return { ...full, status: item.status || 'USABLE' };
+        }
+        return item;
+      });
     } catch {
       return [];
     }

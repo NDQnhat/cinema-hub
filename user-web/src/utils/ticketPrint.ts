@@ -80,7 +80,7 @@ export const printBookingTicket = (booking: Booking) => {
   const totalLabel = formatVnd(booking.totalAmount);
   const comboSummary =
     booking.combos && booking.combos.length > 0
-      ? booking.combos.map((c) => `${c.comboName} x${c.quantity}`).join(', ')
+      ? booking.combos.map((c) => `${c.comboName || `Combo #${c.comboId}`} x${c.quantity}`).join(', ')
       : 'Không kèm combo';
 
   const pagesHtml = tickets

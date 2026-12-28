@@ -39,7 +39,16 @@ const SeatSelectionPage: React.FC = () => {
   const loadSeats = useCallback(async (stId: number) => {
     try {
       const data = await seatService.getSeatsByShowtime(stId);
-      setSeats(Array.isArray(data) ? data : []);
+      const list = Array.isArray(data) ? data : [];
+      setSeats(list);
+      const byId = new Map(list.map((s) => [s.id, s]));
+      const currentSelected = useBookingStore.getState().selectedSeats;
+      for (const sel of currentSelected) {
+        const fresh = byId.get(sel.id);
+        if (!fresh || fresh.status !== 'AVAILABLE') {
+          useBookingStore.getState().toggleSeat(sel);
+        }
+      }
     } catch { /* silent */ }
   }, []);
 

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { User } from 'lucide-react';
 import useAuthStore from '../../stores/authStore';
 import useUIStore from '../../stores/uiStore';
@@ -8,7 +9,8 @@ import Button from '../../components/common/Button';
 import { extractError } from '../../utils/cn';
 
 const ProfilePage: React.FC = () => {
-  const { user, setUser } = useAuthStore();
+  const navigate = useNavigate();
+  const { user, setUser, clearAuth } = useAuthStore();
   const { showSuccess, showError } = useUIStore();
   const [form, setForm] = useState({
     fullName: user?.fullName || '',
@@ -54,8 +56,10 @@ const ProfilePage: React.FC = () => {
         old_password: pwForm.oldPassword,
         new_password: pwForm.newPassword,
       });
-      showSuccess('Đổi mật khẩu thành công');
+      showSuccess('Đổi mật khẩu thành công. Vui lòng đăng nhập lại!');
       setPwForm({ oldPassword: '', newPassword: '', confirmPassword: '' });
+      clearAuth();
+      navigate('/login', { replace: true });
     } catch (err) {
       showError(extractError(err));
     } finally {
@@ -78,7 +82,7 @@ const ProfilePage: React.FC = () => {
           <p className="text-white font-bold text-xl">{user?.fullName}</p>
           <p className="text-dark-400 text-sm">{user?.email}</p>
           <span className="text-xs px-2 py-0.5 rounded-full bg-primary-600/20 text-primary-400 border border-primary-500/30 mt-1 inline-block">
-            {user?.role === 'ADMIN' ? 'Quản trị viên' : 'Thành viên'}
+            {user?.role === 'ADMIN' ? 'Quản trị viên' : user?.role === 'STAFF' ? 'Nhân viên' : 'Thành viên'}
           </span>
         </div>
       </div>

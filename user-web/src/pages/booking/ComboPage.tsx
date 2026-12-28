@@ -17,6 +17,7 @@ const ComboPage: React.FC = () => {
   const navigate = useNavigate();
   const { showError } = useUIStore();
   const { selectedSeats, selectedCombos, ticketTotal, updateComboQuantity, setSelectedCombos, setComboTotal } = useBookingStore();
+  const hydratedRef = React.useRef(false);
   const [combos, setCombos] = useState<Combo[]>([]);
   const [fallbackTicketTotal, setFallbackTicketTotal] = useState<number>(0);
   const [loading, setLoading] = useState(true);
@@ -38,11 +39,12 @@ const ComboPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!bookingId || selectedSeats.length > 0) return;
+    if (!bookingId || hydratedRef.current) return;
     let cancelled = false;
     bookingService.getBookingById(Number(bookingId))
       .then((b) => {
-        if (cancelled) return;
+        if (cancelled || hydratedRef.current) return;
+        hydratedRef.current = true;
         if (b.ticketTotal) setFallbackTicketTotal(b.ticketTotal);
         if (b.combos && b.combos.length > 0 && selectedCombos.length === 0) {
           setSelectedCombos(b.combos.map((c) => ({ comboId: c.comboId, quantity: c.quantity })));
@@ -50,7 +52,7 @@ const ComboPage: React.FC = () => {
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [bookingId, selectedSeats.length, selectedCombos.length, setSelectedCombos]);
+  }, [bookingId, selectedCombos.length, setSelectedCombos]);
 
   const effectiveTicketTotal = selectedSeats.length > 0 ? ticketTotal : fallbackTicketTotal;
 
@@ -68,9 +70,7 @@ const ComboPage: React.FC = () => {
     setSubmitting(true);
     try {
       const items = selectedCombos.filter((c) => c.quantity > 0);
-      if (items.length > 0) {
-        await comboService.addComboToBooking({ bookingId: Number(bookingId), comboItems: items });
-      }
+      await comboService.replaceBookingCombos(Number(bookingId), items);
       navigate(`/booking/${bookingId}/checkout`);
     } catch (err) {
       showError(extractError(err));
@@ -79,9 +79,17 @@ const ComboPage: React.FC = () => {
     }
   };
 
-  const handleSkip = () => {
-    setSelectedCombos([]);
-    navigate(`/booking/${bookingId}/checkout`);
+  const handleSkip = async () => {
+    setSubmitting(true);
+    try {
+      await comboService.replaceBookingCombos(Number(bookingId), []);
+      setSelectedCombos([]);
+      navigate(`/booking/${bookingId}/checkout`);
+    } catch (err) {
+      showError(extractError(err));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const getQty = (comboId: number) => selectedCombos.find((c) => c.comboId === comboId)?.quantity || 0;

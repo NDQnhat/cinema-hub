@@ -25,6 +25,9 @@ const paymentService = {
     const res = await axiosClient.get(`/payments/payos/check-status/${orderCode}`);
     return mapPaymentStatus(res.data, orderCode);
   },
+  confirmFreeBooking: async (bookingId: number): Promise<void> => {
+    await axiosClient.post(`/payments/confirm-free/${bookingId}`);
+  },
   mockSuccess: async (bookingId: number): Promise<void> => {
     await axiosClient.post(`/payments/mock-success/${bookingId}`);
   },

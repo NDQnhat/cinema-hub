@@ -317,9 +317,9 @@ export const mapPromotion = (payload: unknown, index = 0): Promotion => {
     description: toOptionalString(raw.description),
     discountType: String(valueOf(raw, 'discount_type', 'discountType') ?? 'FIXED') as Promotion['discountType'],
     discountValue: toNumber(valueOf(raw, 'discount_value', 'discountValue')),
-    minOrderAmount: valueOf(raw, 'min_order_amount', 'minOrderAmount') === undefined ? undefined : toNumber(valueOf(raw, 'min_order_amount', 'minOrderAmount')),
+    minOrderAmount: valueOf(raw, 'min_order_value', 'min_order_amount', 'minOrderAmount') === undefined ? undefined : toNumber(valueOf(raw, 'min_order_value', 'min_order_amount', 'minOrderAmount')),
     maxDiscount: valueOf(raw, 'max_discount', 'maxDiscount') === undefined ? undefined : toNumber(valueOf(raw, 'max_discount', 'maxDiscount')),
-    expiresAt: toOptionalString(valueOf(raw, 'expires_at', 'expiresAt')),
+    expiresAt: toOptionalString(valueOf(raw, 'end_time', 'expires_at', 'expiresAt')),
     status: String(raw.status ?? 'USABLE') as Promotion['status'],
   };
 };

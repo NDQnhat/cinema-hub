@@ -27,9 +27,8 @@ const statusColors: Record<string, string> = {
 const BookingCard: React.FC<BookingCardProps> = ({ booking, onCancel }) => {
   const navigate = useNavigate();
   const [qrOpen, setQrOpen] = useState(false);
-  const canCancel = booking.status === 'PENDING'
-    || booking.status === 'CONFIRMED'
-    || (booking.status === 'PAID' && booking.refundable);
+  const canCancel = booking.status === 'PENDING' || booking.status === 'CONFIRMED';
+  const canViewRefund = booking.status === 'PAID' && booking.refundable;
   const hasIssuedTickets = booking.status === 'PAID' || booking.status === 'CHECKED_IN' || booking.status === 'COMPLETED';
   const tickets = booking.tickets?.length
     ? booking.tickets.map((ticket) => ({
@@ -100,7 +99,12 @@ const BookingCard: React.FC<BookingCardProps> = ({ booking, onCancel }) => {
         )}
         {canCancel && onCancel && (
           <Button variant="secondary" size="sm" className="flex-1 text-xs text-dark-200 hover:text-white" leftIcon={<XCircle size={14} aria-hidden="true" />} onClick={() => onCancel(booking.id)}>
-            {booking.status === 'PAID' ? 'Yêu cầu hoàn tiền' : 'Hủy vé'}
+            Hủy vé
+          </Button>
+        )}
+        {canViewRefund && (
+          <Button variant="secondary" size="sm" className="flex-1 text-xs text-dark-200 hover:text-white" leftIcon={<XCircle size={14} aria-hidden="true" />} onClick={() => navigate(`/my-bookings/${booking.id}`)}>
+            Hoàn tiền
           </Button>
         )}
       </div>

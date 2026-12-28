@@ -20,6 +20,12 @@ const comboService = {
       });
     }
   },
+  replaceBookingCombos: async (bookingId: number, comboItems: { comboId: number; quantity: number }[]): Promise<void> => {
+    const items = comboItems
+      .filter((item) => item.quantity > 0)
+      .map((item) => ({ concession_id: item.comboId, quantity: item.quantity }));
+    await axiosClient.put(`/combos/booking/${bookingId}`, { items });
+  },
 };
 
 export default comboService;

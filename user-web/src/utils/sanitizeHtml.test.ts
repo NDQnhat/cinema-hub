@@ -29,4 +29,23 @@ describe('sanitizeHtml', () => {
     expect(clean).toContain('href="https://cinemahub.vn"');
     expect(clean).toContain('rel="noopener noreferrer"');
   });
+
+  it('blocks noscript mXSS, math tags, srcset, protocol-relative, and backslash URLs', () => {
+    const dirty = [
+      '<noscript><img src=x onerror="alert(1)"></noscript>',
+      '<math><mtext><img src="x" onerror="alert(2)"></mtext></math>',
+      '<img src="https://ok.test/a.png" srcset="javascript:alert(3)" />',
+      '<a href="//evil.test/phish">Proto</a>',
+      '<a href="/\\evil.test/phish">Backslash</a>',
+    ].join('');
+    const clean = sanitizeHtml(dirty);
+    expect(clean).not.toContain('<noscript');
+    expect(clean).not.toContain('<math');
+    expect(clean).not.toContain('onerror');
+    expect(clean).not.toContain('srcset');
+    expect(clean).not.toContain('javascript:');
+    expect(clean).not.toContain('//evil.test');
+    expect(clean).not.toContain('/\\evil.test');
+    expect(clean).toContain('src="https://ok.test/a.png"');
+  });
 });

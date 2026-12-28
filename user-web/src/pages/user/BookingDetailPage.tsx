@@ -83,15 +83,19 @@ const BookingDetailPage: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [loadBooking]);
 
-  // Live countdown timer for 10-minute signed refund proof URL
+  // Live countdown timer for 10-minute signed refund proof URL (wall-clock diff prevents background-tab drift)
   useEffect(() => {
-    if (!proofModalOpen || !proofLink) return;
-    if (proofRemainingSec <= 0) return;
-    const timer = window.setInterval(() => {
-      setProofRemainingSec((prev) => (prev <= 1 ? 0 : prev - 1));
-    }, 1000);
+    if (!proofModalOpen || !proofLink?.expiresAt) return;
+    const expiresMs = Date.parse(proofLink.expiresAt);
+    if (Number.isNaN(expiresMs)) return;
+    const sync = () => {
+      const left = Math.max(0, Math.floor((expiresMs - Date.now()) / 1000));
+      setProofRemainingSec(left);
+    };
+    sync();
+    const timer = window.setInterval(sync, 1000);
     return () => window.clearInterval(timer);
-  }, [proofModalOpen, proofLink, proofRemainingSec]);
+  }, [proofModalOpen, proofLink?.expiresAt]);
 
   const handleCancelUnpaid = async () => {
     if (!booking) return;

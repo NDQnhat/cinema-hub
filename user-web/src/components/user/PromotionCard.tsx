@@ -54,7 +54,7 @@ const PromotionCard: React.FC<PromotionCardProps> = ({ promotion, onUse }) => {
         {promotion.description && (
           <p className="text-dark-400 text-xs mt-1 line-clamp-2">{promotion.description}</p>
         )}
-        {promotion.minOrderAmount && (
+        {promotion.minOrderAmount != null && promotion.minOrderAmount > 0 && (
           <p className="text-dark-500 text-xs mt-1">Đơn tối thiểu: {formatCurrency(promotion.minOrderAmount)}</p>
         )}
         {promotion.expiresAt && (

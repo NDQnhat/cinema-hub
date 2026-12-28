@@ -21,6 +21,7 @@ const CreateReviewPage: React.FC = () => {
     bookingIdParam ? Number(bookingIdParam) : undefined
   );
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -28,20 +29,30 @@ const CreateReviewPage: React.FC = () => {
     let cancelled = false;
     const numId = Number(movieId);
     const load = async () => {
+      setLoadError(null);
       try {
         if (bookingIdParam) {
-          const booking = await bookingService.getBookingById(Number(bookingIdParam));
+          const parsedBookingId = Number(bookingIdParam);
+          if (!Number.isFinite(parsedBookingId) || parsedBookingId <= 0) {
+            if (!cancelled) setLoadError('Mã đặt vé không hợp lệ.');
+            return;
+          }
+          const booking = await bookingService.getBookingById(parsedBookingId);
           if (!cancelled) setResolvedBookingId(booking.id);
           const targetMovieId = booking.movieId || numId;
           const m = await movieService.getMovieById(targetMovieId);
           if (!cancelled) setMovie(m);
         } else {
           if (!cancelled) setResolvedBookingId(undefined);
+          if (!Number.isFinite(numId) || numId <= 0) {
+            if (!cancelled) setLoadError('Mã phim không hợp lệ.');
+            return;
+          }
           const m = await movieService.getMovieById(numId);
           if (!cancelled) setMovie(m);
         }
-      } catch {
-        // fallback handled cleanly by movie null check
+      } catch (err) {
+        if (!cancelled) setLoadError(extractError(err) || 'Không thể tải thông tin phim để đánh giá.');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -51,7 +62,7 @@ const CreateReviewPage: React.FC = () => {
   }, [movieId, bookingIdParam]);
 
   const handleSubmit = async (rating: number, comment: string) => {
-    if (!movieId) return;
+    if (!movieId || loadError) return;
     setSubmitting(true);
     try {
       await reviewService.createReview({
@@ -83,12 +94,18 @@ const CreateReviewPage: React.FC = () => {
 
       <div className="glass-card p-6">
         <h1 className="text-2xl font-bold text-white mb-6 inline-flex items-center gap-2"><MessageSquare size={24} className="text-primary-400" aria-hidden="true" />Đánh giá phim</h1>
-        <ReviewForm
-          movieId={movie?.id || Number(movieId)}
-          movieTitle={movie?.title}
-          onSubmit={handleSubmit}
-          loading={submitting}
-        />
+        {loadError ? (
+          <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+            {loadError}
+          </div>
+        ) : (
+          <ReviewForm
+            movieId={movie?.id || Number(movieId)}
+            movieTitle={movie?.title}
+            onSubmit={handleSubmit}
+            loading={submitting}
+          />
+        )}
       </div>
     </div>
   );

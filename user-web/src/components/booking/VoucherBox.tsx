@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import type { Promotion } from '../../types';
-import { formatCurrency } from '../../utils/cn';
+import { extractError, formatCurrency } from '../../utils/cn';
 import Input from '../common/Input';
 import Button from '../common/Button';
 
@@ -33,8 +33,7 @@ const VoucherBox: React.FC<VoucherBoxProps> = ({
     try {
       await onApply(trimmed);
     } catch (e: unknown) {
-      const err = e as { message?: string };
-      setError(err?.message || 'Mã voucher không hợp lệ');
+      setError(extractError(e));
     }
   };
 
@@ -84,8 +83,7 @@ const VoucherBox: React.FC<VoucherBoxProps> = ({
                 onClick={() => {
                   setError('');
                   void onApply(promo.code).catch((e: unknown) => {
-                    const err = e as { message?: string };
-                    setError(err?.message || 'Mã voucher không hợp lệ');
+                    setError(extractError(e));
                   });
                 }}
                 className="w-full text-left p-3 rounded-lg border border-dark-700 hover:border-primary-500 bg-dark-800 hover:bg-primary-600/10 transition-all group disabled:opacity-50 disabled:cursor-not-allowed"

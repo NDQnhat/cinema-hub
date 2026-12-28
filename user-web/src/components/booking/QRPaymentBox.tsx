@@ -49,7 +49,7 @@ const QRPaymentBox: React.FC<QRPaymentBoxProps> = ({
         <p>Mã đơn hàng: <span className="text-white font-bold font-mono">{orderCode}</span></p>
       </div>
     )}
-    {amount && (
+    {amount != null && amount > 0 && (
       <div className="text-lg font-bold text-primary-400">{formatCurrency(amount)}</div>
     )}
     {transferContent && (

@@ -27,10 +27,10 @@ const NotificationBell: React.FC = () => {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const {
-    notifications,
+    dropdownNotifications: notifications,
     unreadCount,
-    loading,
-    fetchNotifications,
+    dropdownLoading: loading,
+    fetchDropdownNotifications,
     fetchUnreadCount,
     markAsRead,
     markAllAsRead,
@@ -50,7 +50,7 @@ const NotificationBell: React.FC = () => {
     const next = !open;
     setOpen(next);
     if (next) {
-      fetchNotifications(0, 8).catch(() => {});
+      fetchDropdownNotifications().catch(() => {});
     }
   };
 

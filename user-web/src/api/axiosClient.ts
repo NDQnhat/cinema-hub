@@ -47,7 +47,11 @@ const isAuthBypassUrl = (url?: string): boolean => {
     url.includes('/auth/login') ||
     url.includes('/auth/register') ||
     url.includes('/auth/refresh') ||
-    url.includes('/auth/logout')
+    url.includes('/auth/logout') ||
+    url.includes('/auth/change-password') ||
+    url.includes('/auth/google') ||
+    url.includes('/auth/forgot-password') ||
+    url.includes('/auth/reset-password')
   );
 };
 
@@ -60,7 +64,8 @@ axiosClient.interceptors.response.use(
       error.response?.status === 401 &&
       originalRequest &&
       !originalRequest._retry &&
-      !isAuthBypassUrl(originalRequest.url)
+      !isAuthBypassUrl(originalRequest.url) &&
+      Boolean(useAuthStore.getState().accessToken)
     ) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {

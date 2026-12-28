@@ -18,6 +18,29 @@ import { PageLoading } from '../../components/common/Loading';
 import { formatCurrency, formatDate, formatTime, extractError } from '../../utils/cn';
 import type { PaymentMethod } from '../../types';
 
+const sepayStorageKey = (bookingId: string) => `cinemahub_sepay_session_${bookingId}`;
+
+const readStoredSepaySession = (bookingId: string): InitiatePaymentResponse | null => {
+  try {
+    const raw = sessionStorage.getItem(sepayStorageKey(bookingId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as InitiatePaymentResponse;
+    if (parsed && parsed.orderCode && parsed.qrCode) return parsed;
+  } catch {
+    // ignore corrupted sessionStorage entry
+  }
+  return null;
+};
+
+const clearStoredSepaySession = (bookingId?: string) => {
+  if (!bookingId) return;
+  try {
+    sessionStorage.removeItem(sepayStorageKey(bookingId));
+  } catch {
+    // ignore storage errors
+  }
+};
+
 const CheckoutPage: React.FC = () => {
   const { bookingId } = useParams<{ bookingId: string }>();
   const navigate = useNavigate();
@@ -26,6 +49,7 @@ const CheckoutPage: React.FC = () => {
   const { paymentMethod, setPaymentMethod, setSepayData, orderCode, qrCode, amount, transferContent, paymentStatus, setPaymentStatus, resetPayment } = usePaymentStore();
 
   const [booking, setBooking] = useState<Booking | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [savedPromos, setSavedPromos] = useState<Promotion[]>([]);
   const [promoLoading, setPromoLoading] = useState(false);
@@ -51,6 +75,7 @@ const CheckoutPage: React.FC = () => {
       setAppliedPromotion(null, 0);
       setShowQR(false);
       setSepayPayment(null);
+      setLoadError(null);
       timeoutHandledRef.current = false;
       setLoading(true);
 
@@ -63,7 +88,25 @@ const CheckoutPage: React.FC = () => {
         setBooking(b);
         setSavedPromos(Array.isArray(promos) ? promos : []);
         setLoyaltyProfile(lp);
-      }).catch(() => {}).finally(() => {
+        if (b.status === 'PENDING' || b.status === 'CONFIRMED') {
+          const saved = readStoredSepaySession(bookingId);
+          if (saved?.qrCode && saved.orderCode) {
+            setSepayData({
+              qrCode: saved.qrCode,
+              orderCode: saved.orderCode,
+              amount: saved.amount,
+              transferContent: saved.transferContent,
+            });
+            setSepayPayment(saved);
+            setPaymentStatus('PENDING');
+            setShowQR(true);
+          }
+        } else {
+          clearStoredSepaySession(bookingId);
+        }
+      }).catch((err) => {
+        if (active) setLoadError(extractError(err));
+      }).finally(() => {
         if (active) setLoading(false);
       });
     }, 0);
@@ -73,10 +116,10 @@ const CheckoutPage: React.FC = () => {
       window.clearTimeout(timer);
       resetPayment();
     };
-  }, [bookingId, resetPayment, setAppliedPromotion]);
+  }, [bookingId, resetPayment, setAppliedPromotion, setPaymentStatus, setSepayData]);
 
   useEffect(() => {
-    if (!booking?.expiresAt || booking.status === 'PAID') {
+    if (!booking?.expiresAt || !['PENDING', 'CONFIRMED'].includes(booking.status)) {
       const clearTimer = window.setTimeout(() => setRemainingSeconds(null), 0);
       return () => window.clearTimeout(clearTimer);
     }
@@ -106,6 +149,7 @@ const CheckoutPage: React.FC = () => {
     timeoutHandledRef.current = true;
     void bookingService.expireBooking(Number(bookingId))
       .then(() => {
+        clearStoredSepaySession(bookingId);
         setBooking((current) => current ? { ...current, status: 'EXPIRED' } : current);
         setShowQR(false);
         setPaying(false);
@@ -117,6 +161,7 @@ const CheckoutPage: React.FC = () => {
           const fresh = await bookingService.getBookingById(Number(bookingId));
           setBooking(fresh);
           if (fresh.status === 'EXPIRED' || fresh.status === 'CANCELLED') {
+            clearStoredSepaySession(bookingId);
             setShowQR(false);
             setPaying(false);
             showError('Booking đã quá thời gian thanh toán và đã được hủy tự động');
@@ -140,11 +185,13 @@ const CheckoutPage: React.FC = () => {
         const res = await paymentService.checkSepayStatus(orderCode);
         if (cancelled) return;
         if (res.status === 'SUCCESS') {
+          clearStoredSepaySession(bookingId);
           setPaymentStatus('SUCCESS');
           navigate('/payment/result?status=success&bookingId=' + bookingId);
           return;
         }
         if (res.status === 'EXPIRED') {
+          clearStoredSepaySession(bookingId);
           setPaymentStatus('EXPIRED');
           setShowQR(false);
           showError('Mã QR thanh toán đã hết hạn');
@@ -205,8 +252,20 @@ const CheckoutPage: React.FC = () => {
   };
 
   const handlePay = async () => {
+    if (isTerminalOrExpired) { showError('Đơn đặt vé không còn ở trạng thái chờ thanh toán'); return; }
+    if (finalTotal === 0) {
+      setPaying(true);
+      try {
+        await paymentService.confirmFreeBooking(Number(bookingId));
+        navigate(`/payment/result?status=success&bookingId=${bookingId}`);
+      } catch (err) {
+        showError(extractError(err));
+      } finally {
+        setPaying(false);
+      }
+      return;
+    }
     if (!paymentMethod) { showError('Vui lòng chọn phương thức thanh toán'); return; }
-    if (isExpired) { showError('Booking đã hết hạn thanh toán'); return; }
     setPaying(true);
     try {
       if (paymentMethod === 'MOCK') {
@@ -222,7 +281,15 @@ const CheckoutPage: React.FC = () => {
         }
         setSepayData({ qrCode: res.qrCode, orderCode: res.orderCode, amount: res.amount, transferContent: res.transferContent });
         setSepayPayment(res);
+        setPaymentStatus('PENDING');
         setShowQR(true);
+        if (bookingId) {
+          try {
+            sessionStorage.setItem(sepayStorageKey(bookingId), JSON.stringify(res));
+          } catch {
+            // ignore storage quota errors
+          }
+        }
         return;
       }
       // Napas (backend provider: payOS, internal method code: VNPAY)
@@ -233,22 +300,24 @@ const CheckoutPage: React.FC = () => {
         returnUrl: resultUrl,
         cancelUrl: resultUrl,
       });
-      if (res.paymentUrl) {
-        let parsed: URL | null = null;
-        try {
-          parsed = new URL(res.paymentUrl, window.location.origin);
-        } catch {
-          parsed = null;
-        }
-        if (
-          parsed &&
-          (parsed.protocol === 'https:' ||
-            (parsed.protocol === 'http:' && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')))
-        ) {
-          window.location.href = parsed.toString();
-        } else {
-          showError('URL cổng thanh toán không hợp lệ');
-        }
+      if (!res.paymentUrl) {
+        showError('Không nhận được liên kết cổng thanh toán từ hệ thống. Vui lòng thử lại.');
+        return;
+      }
+      let parsed: URL | null = null;
+      try {
+        parsed = new URL(res.paymentUrl, window.location.origin);
+      } catch {
+        parsed = null;
+      }
+      if (
+        parsed &&
+        (parsed.protocol === 'https:' ||
+          (parsed.protocol === 'http:' && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')))
+      ) {
+        window.location.href = parsed.toString();
+      } else {
+        showError('URL cổng thanh toán không hợp lệ');
       }
     } catch (err) { showError(extractError(err)); }
     finally { setPaying(false); }
@@ -259,6 +328,7 @@ const CheckoutPage: React.FC = () => {
     setCancelling(true);
     try {
       await bookingService.cancelBooking(Number(bookingId));
+      clearStoredSepaySession(bookingId);
       showSuccess('Đã hủy booking');
       navigate('/movies');
     } catch (err) { showError(extractError(err)); }
@@ -270,11 +340,22 @@ const CheckoutPage: React.FC = () => {
 
   if (loading) return <PageLoading />;
 
+  if (loadError || !booking) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
+        <p className="text-red-400 font-semibold">{loadError || 'Không tìm thấy đơn đặt vé'}</p>
+        <Button variant="secondary" onClick={() => navigate('/my-bookings')}>Về danh sách vé của tôi</Button>
+      </div>
+    );
+  }
+
   const effectiveDiscount = discountAmount || booking?.discountAmount || 0;
   const pointsDiscount = booking?.pointsDiscount || 0;
   const baseTotal = (booking?.ticketTotal || 0) + (booking?.comboTotal || 0);
   const finalTotal = booking?.totalAmount ?? Math.max(0, baseTotal - effectiveDiscount - pointsDiscount);
+  const isTerminal = ['PAID', 'CHECKED_IN', 'COMPLETED', 'CANCELLED', 'EXPIRED', 'REFUNDED'].includes(booking.status);
   const isExpired = booking?.status === 'EXPIRED' || remainingSeconds === 0;
+  const isTerminalOrExpired = isTerminal || isExpired;
   const formattedRemaining = remainingSeconds === null
     ? '--:--'
     : `${String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:${String(remainingSeconds % 60).padStart(2, '0')}`;
@@ -287,7 +368,7 @@ const CheckoutPage: React.FC = () => {
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <h1 className="text-2xl font-bold text-white mb-8 inline-flex items-center gap-3"><CreditCard size={26} className="text-primary-400" aria-hidden="true" />Thanh toán</h1>
 
-      {booking && booking.status !== 'PAID' && (
+      {booking && (booking.status === 'PENDING' || booking.status === 'CONFIRMED' || booking.status === 'EXPIRED') && (
         <div className={`mb-6 rounded-lg border px-5 py-4 ${isExpired ? 'border-red-500/40 bg-red-500/10' : 'border-primary-500/30 bg-primary-500/10'}`}>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="inline-flex items-center gap-3">
@@ -353,7 +434,7 @@ const CheckoutPage: React.FC = () => {
           </div>
 
           {/* Loyalty Point Redemption */}
-          {loyaltyProfile && loyaltyProfile.currentPoints > 0 && booking && booking.status !== 'PAID' && (
+          {loyaltyProfile && loyaltyProfile.currentPoints > 0 && booking && (booking.status === 'PENDING' || booking.status === 'CONFIRMED') && (
             <div className="glass-card p-5">
               <h3 className="text-white font-bold mb-2 inline-flex items-center gap-2">
                 <Coins size={18} className="text-amber-400" aria-hidden="true" />Đổi điểm thưởng ({loyaltyProfile.currentPoints.toLocaleString('vi-VN')} điểm khả dụng)
@@ -405,13 +486,31 @@ const CheckoutPage: React.FC = () => {
 
           {/* QR box */}
           {showQR && (
-            <QRPaymentBox
-              qrCode={sepayQrCode}
-              orderCode={sepayOrderCode}
-              amount={sepayAmount}
-              transferContent={sepayTransferContent}
-              status={String(paymentStatus) === 'SUCCESS' ? 'PAID' : String(paymentStatus) === 'FAILED' ? 'FAILED' : 'PENDING'}
-            />
+            <div className="space-y-3">
+              <QRPaymentBox
+                qrCode={sepayQrCode}
+                orderCode={sepayOrderCode}
+                amount={sepayAmount}
+                transferContent={sepayTransferContent}
+                status={String(paymentStatus) === 'SUCCESS' ? 'PAID' : String(paymentStatus) === 'FAILED' ? 'FAILED' : 'PENDING'}
+              />
+              {String(paymentStatus) === 'FAILED' && (
+                <div className="flex justify-center">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      clearStoredSepaySession(bookingId);
+                      setShowQR(false);
+                      setSepayPayment(null);
+                      setPaymentStatus('PENDING');
+                    }}
+                  >
+                    Thử lại / Đổi phương thức thanh toán
+                  </Button>
+                </div>
+              )}
+            </div>
           )}
         </div>
 
@@ -450,8 +549,8 @@ const CheckoutPage: React.FC = () => {
           </div>
 
           {!showQR && (
-            <Button variant="primary" fullWidth size="lg" onClick={handlePay} loading={paying} disabled={!paymentMethod || isExpired}>
-              {isExpired ? 'Booking đã hết hạn' : 'Thanh toán ngay'}
+            <Button variant="primary" fullWidth size="lg" onClick={handlePay} loading={paying} disabled={isTerminalOrExpired || (finalTotal > 0 && !paymentMethod)}>
+              {isExpired ? 'Booking đã hết hạn' : isTerminal ? 'Đơn đã hoàn tất / đã hủy' : finalTotal === 0 ? 'Xác nhận đơn 0đ' : 'Thanh toán ngay'}
             </Button>
           )}
 
