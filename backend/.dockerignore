@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.agent-state/
+.git/
+bin/
+*.exe
+*.out
+*.test
+coverage.*
+tmp/
+*.log
+workflow/
+HANDOFF.md
+README.md

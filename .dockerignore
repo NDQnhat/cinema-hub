@@ -1,0 +1,13 @@
+.git/
+.github/
+.agent-state/
+.pnpm-store/
+backend-java/
+**/node_modules/
+**/dist/
+**/.env
+**/.env.*
+!**/.env.example
+**/*.log
+*.pem
+*.key
