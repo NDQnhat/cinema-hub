@@ -76,7 +76,7 @@ This repository contains the **Cinema Hub** 3-tier monorepo (`backend`, `user-we
 ---
 
 ## 4. Mandatory Verification Gate Before Completion or Commit
-1. **Backend Go:** `cd d:\PTIT-School\LTHDV\cinema_hub\backend; .\scripts\verify.ps1 -Race` -> **VET=0 BUILD=0 TEST=0**.
-2. **User Web:** `cd d:\PTIT-School\LTHDV\cinema_hub\user-web; npm run build` -> **exit code 0**.
-3. **Admin Web:** `cd d:\PTIT-School\LTHDV\cinema_hub\admin-web; npm run build` -> **exit code 0**.
+1. **Backend Go:** `cd d:\PTIT-School\LTHDV\cinema_hub\backend; .\scripts\verify.ps1 -Race` (plus `gofmt -l .` clean) -> **VET=0 BUILD=0 TEST=0**.
+2. **User Web:** `cd d:\PTIT-School\LTHDV\cinema_hub\user-web; npm run lint; npm run test:coverage; npm run build` -> **exit code 0** (0 ESLint errors/warnings, Vitest pass).
+3. **Admin Web:** `cd d:\PTIT-School\LTHDV\cinema_hub\admin-web; npm run lint; npm run test:coverage; npm run build` -> **exit code 0** (0 ESLint errors/warnings, Vitest pass).
 4. Review `git status` and diffs to ensure zero unintended files or secrets before running `git commit`.

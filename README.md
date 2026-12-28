@@ -138,8 +138,8 @@ docker compose up --build -d
   - **Frontend (`user-web/` & `admin-web/`):** `npm ci`, `npm run lint` (blocking, 0 errors/0 warnings), `npm run test:coverage` (Vitest + React Testing Library + V8 coverage artifact), `npm run build` (`tsc -b && vite build`), `npm audit` (advisory)
   - **Docker:** `docker compose config` validation + Buildx dry-run builds only for changed services
 - **`.github/workflows/cd.yml`** (Push to `main`, tags `v*`, or manual dispatch):
-  - Calls `ci.yml` -> builds & pushes `backend`, `user-web`, and `admin-web` images to **GHCR (`ghcr.io/<owner>/cinema-hub-<service>`)** tagged with `latest`, `sha-<commit>`, and semver tags.
-  - Optional SSH deploy job (`if: vars.DEPLOY_ENABLED == 'true'`): copies `docker-compose.prod.yml`, pulls images, restarts stack, and verifies `/api/v1/actuator/health`.
+  - Calls `ci.yml` -> builds & pushes only changed service images (`backend`, `user-web`, `admin-web`) to **GHCR (`ghcr.io/<owner>/cinema-hub-<service>`)** tagged with `latest`, `sha-<commit>`, and semver tags.
+  - Optional SSH deploy job (`if: needs.ci.outputs.any_service == 'true' && vars.DEPLOY_ENABLED == 'true'`): copies `docker-compose.prod.yml`, pulls images, restarts stack, and verifies `/api/v1/actuator/health`.
 
 ### GitHub Secrets & Variables (for Automated Server Deploy)
 | Type | Name | Description |
@@ -155,7 +155,7 @@ docker compose up --build -d
 
 ## Verification
 
-- **Backend Go (`backend/`):** `.\scripts\verify.ps1 -Race` (`VET=0 BUILD=0 TEST=0`, 21 packages, 194 routes)
-- **User Web (`user-web/`):** `npm run build` (`tsc -b && vite build`)
-- **Admin Web (`admin-web/`):** `npm run build` (`tsc -b && vite build`)
-- **Docker Compose:** `docker compose -f docker-compose.yml config -q`
+- **Backend Go (`backend/`):** `gofmt -l .` clean; `.\scripts\verify.ps1 -Race` (`VET=0 BUILD=0 TEST=0`, 21 packages, 194 routes)
+- **User Web (`user-web/`):** `npm run lint` (0E/0W) · `npm run test:coverage` (9 files, 30 Vitest tests) · `npm run build` (`tsc -b && vite build`)
+- **Admin Web (`admin-web/`):** `npm run lint` (0E/0W) · `npm run test:coverage` (8 files, 23 Vitest tests) · `npm run build` (`tsc -b && vite build`)
+- **Docker Compose:** `docker compose -f docker-compose.yml config -q` (full local stack verified healthy)

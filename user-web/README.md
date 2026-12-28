@@ -23,8 +23,11 @@ npm install
 npm run dev
 ```
 
-## Build & Verify
+## Lint, Test & Build
 
 ```powershell
-npm run build   # tsc -b && vite build
+npm run lint            # ESLint (0 errors, 0 warnings)
+npm test                # Vitest + React Testing Library (9 files, 30 tests)
+npm run test:coverage   # Run tests with V8 coverage summary
+npm run build           # tsc -b && vite build
 ```
