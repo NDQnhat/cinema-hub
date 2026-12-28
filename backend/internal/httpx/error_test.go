@@ -46,10 +46,10 @@ func TestWriteErrorAll18Mappings(t *testing.T) {
 		{"soft_delete", domain.NewSoftDeleteBlockedException("Blocked", preview), 409, "Blocked", "SOFT_DELETE_BLOCKED", true, 0, true},
 		{"mysql_1451", &mysql.MySQLError{Number: 1451}, 400, "Cannot complete request because related data still exists.", "", false, 0, false},
 		{"mysql_1452", &mysql.MySQLError{Number: 1452}, 400, "Cannot complete request because related data still exists.", "", false, 0, false},
-		{"mysql_1062", &mysql.MySQLError{Number: 1062}, 400, "Cannot complete request because related data still exists.", "", false, 0, false},
-		{"mysql_1048", &mysql.MySQLError{Number: 1048}, 400, "Cannot complete request because related data still exists.", "", false, 0, false},
-		{"mysql_1406", &mysql.MySQLError{Number: 1406}, 400, "Cannot complete request because related data still exists.", "", false, 0, false},
-		{"mysql_1264", &mysql.MySQLError{Number: 1264}, 400, "Cannot complete request because related data still exists.", "", false, 0, false},
+		{"mysql_1062", &mysql.MySQLError{Number: 1062}, 409, "Data already exists.", "", false, 0, false},
+		{"mysql_1048", &mysql.MySQLError{Number: 1048}, 400, "Invalid or missing required field value.", "", false, 0, false},
+		{"mysql_1406", &mysql.MySQLError{Number: 1406}, 400, "Input value exceeds maximum allowed length.", "", false, 0, false},
+		{"mysql_1264", &mysql.MySQLError{Number: 1264}, 400, "Invalid or missing required field value.", "", false, 0, false},
 		{"generic_500", errors.New("secret sql error"), 500, "Internal server error", "", false, 0, false},
 	}
 

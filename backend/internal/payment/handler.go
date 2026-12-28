@@ -57,6 +57,7 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 	r.With(security.RequireRole("USER")).Post("/payments/payos/create", h.createPayOSPayment)
 	r.With(security.RequireRole("USER")).Get("/payments/sepay/check-status/{orderCode}", h.checkSePayStatus)
 	r.With(security.RequireRole("USER")).Get("/payments/payos/check-status/{orderCode}", h.checkPayOSStatus)
+	r.With(security.RequireRole("USER")).Post("/payments/confirm-free/{bookingId}", h.confirmFreeBooking)
 	r.With(security.RequireRole("USER")).Post("/payments/mock-success/{bookingId}", h.mockPaymentSuccess)
 	r.Post("/payments/webhook", h.handleLegacyWebhook)
 	r.Post("/payments/payos/webhook", h.handlePayOSWebhook)
@@ -187,6 +188,23 @@ func (h *Handler) checkPayOSStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, httpx.NewSuccess(status, "payOS payment status"))
+}
+
+func (h *Handler) confirmFreeBooking(w http.ResponseWriter, r *http.Request) {
+	p := requirePrincipal(w, r)
+	if p == nil {
+		return
+	}
+	bookingID, err := parsePathInt64(r, "bookingId")
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	if err := h.paymentSvc.ConfirmFreeBooking(r.Context(), bookingID, p.ID); err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, httpx.NewSuccessNoData("Xác nhận đơn 0đ thành công"))
 }
 
 func (h *Handler) mockPaymentSuccess(w http.ResponseWriter, r *http.Request) {
@@ -530,7 +548,11 @@ func (h *Handler) adminUploadRefundProof(w http.ResponseWriter, r *http.Request)
 		httpx.WriteError(w, r, h.log, domain.NewBusinessException(err.Error()))
 		return
 	}
-	resp, err := h.refundSvc.UploadRefundProof(r.Context(), id, header.Filename, data)
+	p := requirePrincipal(w, r)
+	if p == nil {
+		return
+	}
+	resp, err := h.refundSvc.UploadRefundProof(r.Context(), id, header.Filename, data, p.ID)
 	if err != nil {
 		if errors.Is(err, cloudinary.ErrNotConfigured) {
 			msg := "Cloudinary chưa được cấu hình (thiếu CLOUDINARY_CLOUD_NAME / API_KEY / API_SECRET)"

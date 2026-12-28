@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ const (
 // AuthRateLimitConfig configures AuthRateLimit middleware mirroring AuthRateLimitFilter.java.
 type AuthRateLimitConfig struct {
 	TrustProxyHeaders bool
+	TrustProxyHops    int
 	Window            time.Duration
 	MaxBuckets        int
 	BasePath          string
@@ -79,7 +81,7 @@ func AuthRateLimit(cfg AuthRateLimitConfig) func(http.Handler) http.Handler {
 				return
 			}
 
-			clientIP := extractClientIP(r, cfg.TrustProxyHeaders)
+			clientIP := extractClientIP(r, cfg.TrustProxyHeaders, cfg.TrustProxyHops)
 			key := clientIP + "|" + relPath
 			now := nowFn()
 
@@ -137,7 +139,8 @@ func resolveAuthRateLimit(method, path string) int {
 		"/auth/register/verify",
 		"/auth/forgot-password",
 		"/auth/forgot-password/verify-otp",
-		"/auth/reset-password":
+		"/auth/reset-password",
+		"/auth/change-password":
 		return 10
 	case "/auth/refresh":
 		return 30
@@ -159,16 +162,40 @@ func stripBasePath(path, basePath string) string {
 	return path
 }
 
-func extractClientIP(r *http.Request, trustProxy bool) string {
-	if trustProxy {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			first := strings.TrimSpace(strings.SplitN(xff, ",", 2)[0])
-			if first != "" {
-				return first
+func extractClientIP(r *http.Request, trustProxy bool, hops int) string {
+	remote := remoteHostIP(r.RemoteAddr)
+	if !trustProxy {
+		return remote
+	}
+	if hops <= 0 {
+		hops = 1
+	}
+	values := r.Header.Values("X-Forwarded-For")
+	if len(values) == 0 {
+		return remote
+	}
+	var chain []string
+	for _, raw := range values {
+		for _, part := range strings.Split(raw, ",") {
+			candidate := strings.TrimSpace(part)
+			if candidate != "" {
+				chain = append(chain, candidate)
 			}
 		}
 	}
-	raw := strings.TrimSpace(r.RemoteAddr)
+	if len(chain) < hops {
+		return remote
+	}
+	picked := chain[len(chain)-hops]
+	addr, err := netip.ParseAddr(picked)
+	if err != nil {
+		return remote
+	}
+	return addr.Unmap().String()
+}
+
+func remoteHostIP(remoteAddr string) string {
+	raw := strings.TrimSpace(remoteAddr)
 	if host, _, err := net.SplitHostPort(raw); err == nil && host != "" {
 		return host
 	}

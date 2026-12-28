@@ -32,6 +32,7 @@ type Repository interface {
 	DecrementConcessionStock(ctx context.Context, id int64, quantity int) error
 	InsertBookingConcession(ctx context.Context, bookingID, concessionID int64, quantity int, unitPrice int64) error
 	UpdateBookingTotals(ctx context.Context, bookingID, subtotalFood, finalAmount int64) error
+	FailPendingPaymentsByBookingID(ctx context.Context, bookingID int64, now time.Time) error
 
 	FindUserIDByEmail(ctx context.Context, email string) (*int64, error)
 	FindRoleBySlug(ctx context.Context, slug string) (*RoleRecord, error)
@@ -371,6 +372,16 @@ func (r *SQLRepository) UpdateBookingTotals(ctx context.Context, bookingID, subt
 		`UPDATE bookings SET subtotal_food = ?, final_amount = ? WHERE id = ?`,
 		subtotalFood,
 		finalAmount,
+		bookingID,
+	)
+	return err
+}
+
+func (r *SQLRepository) FailPendingPaymentsByBookingID(ctx context.Context, bookingID int64, now time.Time) error {
+	_, err := r.execer(ctx).ExecContext(
+		ctx,
+		`UPDATE payments SET status = 'FAILED', updated_at = ? WHERE booking_id = ? AND status = 'PENDING'`,
+		now,
 		bookingID,
 	)
 	return err

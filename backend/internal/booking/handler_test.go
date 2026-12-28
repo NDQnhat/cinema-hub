@@ -232,10 +232,10 @@ func TestHandlerHappyPathsAndSSEThroughRouterMiddleware(t *testing.T) {
 		t.Fatalf("PUT /bookings/3/expire = %d body=%s", rec.Code, rec.Body.String())
 	}
 
-	// POST /bookings/2/refund-request returns 201.
+	// POST /bookings/2/refund-request returns 201 when bank details are provided.
 	mock.ExpectBegin()
 	mock.ExpectCommit()
-	req = httptest.NewRequest(http.MethodPost, "/api/v1/bookings/2/refund-request", bytes.NewBufferString(`{"reason":"Need refund"}`))
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/bookings/2/refund-request", bytes.NewBufferString(`{"reason":"Need refund","bank_bin":"970422","bank_name":"MB Bank","bank_account_no":"0123456789","bank_account_name":"ALICE"}`))
 	req.Header.Set("Authorization", tok("alice@cinema.vn"))
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)

@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"cinema-hub-backend-go/internal/config"
 	"cinema-hub-backend-go/internal/domain"
@@ -128,7 +129,16 @@ func (c *SePayClient) FetchRecentTransactions(ctx context.Context) []SePayTransa
 		return []SePayTransaction{}
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.apiURL, nil)
+	targetURL := c.apiURL
+	if !strings.Contains(targetURL, "limit=") {
+		sep := "?"
+		if strings.Contains(targetURL, "?") {
+			sep = "&"
+		}
+		targetURL = targetURL + sep + "limit=200"
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 	if err != nil {
 		c.log.Warn("Cannot build SePay transaction request", "error", err)
 		return []SePayTransaction{}
@@ -156,9 +166,14 @@ func (c *SePayClient) FetchRecentTransactions(ctx context.Context) []SePayTransa
 }
 
 // FindMatchingTransaction returns the first transaction matching MOV{orderCode} (case-insensitive
-// literal substring), successful-or-empty status, and amount >= requiredAmount.
-func (c *SePayClient) FindMatchingTransaction(ctx context.Context, orderCode string, requiredAmount int64) *SePayTransaction {
+// literal substring), successful-or-empty status, amount >= requiredAmount, and (when notBefore is set
+// and transaction_date is parseable) occurring no earlier than notBefore - 1m.
+func (c *SePayClient) FindMatchingTransaction(ctx context.Context, orderCode string, requiredAmount int64, notBefore ...time.Time) *SePayTransaction {
 	token := strings.ToLower(c.BuildTransferContent(orderCode))
+	var minTime time.Time
+	if len(notBefore) > 0 && !notBefore[0].IsZero() {
+		minTime = notBefore[0].Add(-1 * time.Minute)
+	}
 	transactions := c.FetchRecentTransactions(ctx)
 	for i := range transactions {
 		tx := transactions[i]
@@ -168,6 +183,11 @@ func (c *SePayClient) FindMatchingTransaction(ctx context.Context, orderCode str
 		if !hasSuccessfulSePayStatus(tx.Status) {
 			continue
 		}
+		if !minTime.IsZero() && strings.TrimSpace(tx.TransactionDate) != "" {
+			if txTime, ok := parseSePayDate(tx.TransactionDate); ok && txTime.Before(minTime) {
+				continue
+			}
+		}
 		if tx.Amount == nil || *tx.Amount < requiredAmount {
 			continue
 		}
@@ -175,6 +195,26 @@ func (c *SePayClient) FindMatchingTransaction(ctx context.Context, orderCode str
 		return &cp
 	}
 	return nil
+}
+
+func parseSePayDate(raw string) (time.Time, bool) {
+	s := strings.TrimSpace(raw)
+	layouts := []string{
+		time.RFC3339Nano,
+		"2006-01-02 15:04:05",
+		"2006-01-02T15:04:05",
+		"2006-01-02 15:04",
+	}
+	for _, layout := range layouts {
+		if layout == time.RFC3339Nano {
+			if t, err := time.Parse(layout, s); err == nil {
+				return t, true
+			}
+		} else if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
 }
 
 func hasSuccessfulSePayStatus(status string) bool {
@@ -223,8 +263,12 @@ func decodeSePayTransaction(item map[string]json.RawMessage) SePayTransaction {
 	tx.TransactionContent = firstRawString(item,
 		"transaction_content", "transactionContent", "content", "description", "reference", "memo",
 	)
-	if amt, ok := firstRawWholeAmount(item,
-		"amount_in", "amountIn", "transfer_amount", "transferAmount", "amount", "money", "value",
+	if hasExplicitAmountInKey(item) {
+		if amt, ok := firstRawWholeAmount(item, "amount_in", "amountIn"); ok {
+			tx.Amount = &amt
+		}
+	} else if amt, ok := firstRawWholeAmount(item,
+		"transfer_amount", "transferAmount", "amount", "money", "value",
 	); ok {
 		tx.Amount = &amt
 	}
@@ -252,6 +296,14 @@ func firstRawString(m map[string]json.RawMessage, keys ...string) string {
 		return string(trimmed)
 	}
 	return ""
+}
+
+func hasExplicitAmountInKey(m map[string]json.RawMessage) bool {
+	if _, ok := m["amount_in"]; ok {
+		return true
+	}
+	_, ok := m["amountIn"]
+	return ok
 }
 
 func firstRawWholeAmount(m map[string]json.RawMessage, keys ...string) (int64, bool) {

@@ -124,7 +124,7 @@ func TestWithTxNestedSwallowedErrorTruncatesInnerAfterCommit(t *testing.T) {
 
 	var events []string
 	mock.ExpectBegin()
-	mock.ExpectCommit()
+	mock.ExpectRollback()
 
 	err = WithTx(context.Background(), db, func(ctx context.Context, tx *Tx) error {
 		tx.AfterCommit(func() { events = append(events, "outer-hook-1") })
@@ -137,25 +137,14 @@ func TestWithTxNestedSwallowedErrorTruncatesInnerAfterCommit(t *testing.T) {
 			t.Fatal("expected inner error")
 		}
 
-		// Panic inside nested WithTx recovered by outer must also drop inner hooks.
-		func() {
-			defer func() { _ = recover() }()
-			_ = WithTx(ctx, db, func(innerCtx context.Context, _ *Tx) error {
-				AfterCommit(innerCtx, func() { events = append(events, "inner-panic-hook-should-drop") })
-				panic("inner boom")
-			})
-		}()
-
 		tx.AfterCommit(func() { events = append(events, "outer-hook-2") })
 		return nil
 	})
-	if err != nil {
-		t.Fatalf("outer WithTx failed: %v", err)
+	if err == nil {
+		t.Fatal("expected outer WithTx to fail rollback-only when nested WithTx errored")
 	}
-
-	want := []string{"outer-hook-1", "outer-hook-2"}
-	if !reflect.DeepEqual(events, want) {
-		t.Fatalf("events = %v, want %v", events, want)
+	if len(events) != 0 {
+		t.Fatalf("expected no AfterCommit hooks executed on rollback-only, got %v", events)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Errorf("unmet expectations: %v", err)

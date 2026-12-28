@@ -12,17 +12,23 @@ import (
 
 // FindBookingForUpdate locks a booking row FOR UPDATE.
 func (r *SQLRepository) FindBookingForUpdate(ctx context.Context, bookingID int64) (*BookingForUpdate, error) {
-	query := "SELECT id, user_id, status, expires_at, subtotal_food, discount_amount, final_amount " +
+	query := "SELECT id, user_id, status, expires_at, subtotal_ticket, subtotal_food, discount_amount, final_amount, points_used, points_discount " +
 		"FROM bookings WHERE id = ? FOR UPDATE"
-	var b BookingForUpdate
+	var (
+		b          BookingForUpdate
+		pointsUsed sql.NullInt64
+	)
 	err := r.q(ctx).QueryRowContext(ctx, query, bookingID).Scan(
-		&b.ID, &b.UserID, &b.Status, &b.ExpiresAt, &b.SubtotalFood, &b.DiscountAmount, &b.FinalAmount,
+		&b.ID, &b.UserID, &b.Status, &b.ExpiresAt, &b.SubtotalTicket, &b.SubtotalFood, &b.DiscountAmount, &b.FinalAmount, &pointsUsed, &b.PointsDiscount,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("lock booking: %w", err)
+	}
+	if pointsUsed.Valid {
+		b.PointsUsed = int(pointsUsed.Int64)
 	}
 	return &b, nil
 }
@@ -54,6 +60,63 @@ func (r *SQLRepository) DecrementConcessionStock(ctx context.Context, concession
 	_, err := r.q(ctx).ExecContext(ctx, "UPDATE concessions SET stock = stock - ? WHERE id = ?", quantity, concessionID)
 	if err != nil {
 		return fmt.Errorf("decrement concession stock: %w", err)
+	}
+	return nil
+}
+
+// IncrementConcessionStock adds quantity back to a locked concession row.
+func (r *SQLRepository) IncrementConcessionStock(ctx context.Context, concessionID int64, quantity int) error {
+	_, err := r.q(ctx).ExecContext(ctx, "UPDATE concessions SET stock = stock + ? WHERE id = ?", quantity, concessionID)
+	if err != nil {
+		return fmt.Errorf("increment concession stock: %w", err)
+	}
+	return nil
+}
+
+// ListBookingConcessions returns all existing concession rows attached to bookingID.
+func (r *SQLRepository) ListBookingConcessions(ctx context.Context, bookingID int64) ([]BookingConcessionRow, error) {
+	rows, err := r.q(ctx).QueryContext(ctx, "SELECT concession_id, quantity FROM booking_concessions WHERE booking_id = ? AND concession_id IS NOT NULL ORDER BY concession_id ASC", bookingID)
+	if err != nil {
+		return nil, fmt.Errorf("list booking concessions: %w", err)
+	}
+	defer rows.Close()
+	out := make([]BookingConcessionRow, 0)
+	for rows.Next() {
+		var row BookingConcessionRow
+		if err := rows.Scan(&row.ConcessionID, &row.Quantity); err != nil {
+			return nil, fmt.Errorf("scan booking concession: %w", err)
+		}
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate booking concessions: %w", err)
+	}
+	return out, nil
+}
+
+// DeleteBookingConcessions deletes all concession rows attached to bookingID.
+func (r *SQLRepository) DeleteBookingConcessions(ctx context.Context, bookingID int64) error {
+	_, err := r.q(ctx).ExecContext(ctx, "DELETE FROM booking_concessions WHERE booking_id = ?", bookingID)
+	if err != nil {
+		return fmt.Errorf("delete booking concessions: %w", err)
+	}
+	return nil
+}
+
+// SetBookingFoodAndFinal overwrites subtotal_food and final_amount on a locked booking row.
+func (r *SQLRepository) SetBookingFoodAndFinal(ctx context.Context, bookingID, subtotalFood, finalAmount int64) error {
+	_, err := r.q(ctx).ExecContext(ctx, "UPDATE bookings SET subtotal_food = ?, final_amount = ? WHERE id = ?", subtotalFood, finalAmount, bookingID)
+	if err != nil {
+		return fmt.Errorf("set booking food and final: %w", err)
+	}
+	return nil
+}
+
+// FailPendingPaymentsByBookingID invalidates stale PENDING payments when a booking's payable amount changes.
+func (r *SQLRepository) FailPendingPaymentsByBookingID(ctx context.Context, bookingID int64, now time.Time) error {
+	_, err := r.q(ctx).ExecContext(ctx, "UPDATE payments SET status = 'FAILED', updated_at = ? WHERE booking_id = ? AND status = 'PENDING'", now, bookingID)
+	if err != nil {
+		return fmt.Errorf("fail pending payments: %w", err)
 	}
 	return nil
 }
@@ -108,14 +171,16 @@ func (r *SQLRepository) HasPurchasedMovie(ctx context.Context, userID, movieID i
 	return purchased, nil
 }
 
-// HasCheckedInMovie checks whether userID holds a CHECKED_IN or COMPLETED booking (or checked-in ticket) for movieID.
+// HasCheckedInMovie checks whether userID holds a CHECKED_IN or COMPLETED booking (or a PAID booking with a checked-in ticket) for movieID.
 func (r *SQLRepository) HasCheckedInMovie(ctx context.Context, userID, movieID int64) (bool, error) {
 	query := "SELECT EXISTS(" +
 		"SELECT 1 FROM bookings b JOIN showtimes s ON s.id = b.showtime_id " +
 		"WHERE b.user_id = ? AND s.movie_id = ? AND (" +
-		"  b.status IN ('CHECKED_IN', 'COMPLETED') OR EXISTS (" +
-		"    SELECT 1 FROM booking_details bd JOIN tickets t ON t.booking_detail_id = bd.id " +
-		"    WHERE bd.booking_id = b.id AND t.checked_in = b'1'" +
+		"  b.status IN ('CHECKED_IN', 'COMPLETED') OR (" +
+		"    b.status = 'PAID' AND EXISTS (" +
+		"      SELECT 1 FROM booking_details bd JOIN tickets t ON t.booking_detail_id = bd.id " +
+		"      WHERE bd.booking_id = b.id AND t.checked_in = b'1'" +
+		"    )" +
 		"  )" +
 		")" +
 		")"

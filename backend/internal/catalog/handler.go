@@ -66,9 +66,10 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 	r.Get("/showtimes/by-cinema", h.GetShowtimesByCinemaAndDate)
 	r.Get("/showtimes/{id}", h.GetShowtimeByID)
 
-	// Combos (1 public, 1 ROLE_USER)
+	// Combos (1 public, 2 ROLE_USER)
 	r.Get("/combos", h.GetCombos)
 	r.With(security.RequireRole("USER")).Post("/combos/add-to-booking", h.AddComboToBooking)
+	r.With(security.RequireRole("USER")).Put("/combos/booking/{bookingId}", h.ReplaceBookingCombos)
 
 	// Reviews (1 ROLE_USER, 1 public)
 	r.With(security.RequireRole("USER")).Post("/reviews", h.CreateReview)
@@ -410,6 +411,28 @@ func (h *Handler) AddComboToBooking(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, httpx.NewSuccessNoData("Thêm combo thành công"))
+}
+
+func (h *Handler) ReplaceBookingCombos(w http.ResponseWriter, r *http.Request) {
+	principal := requirePrincipal(w, r)
+	if principal == nil {
+		return
+	}
+	bookingID, err := parsePathInt64(r, "bookingId")
+	if err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	var req ReplaceBookingCombosRequest
+	if err := httpx.DecodeJSONWithWriter(w, r, &req); err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	if err := h.svc.ReplaceBookingCombos(r.Context(), bookingID, principal.ID, req.Items); err != nil {
+		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, httpx.NewSuccessNoData("Cập nhật combo thành công"))
 }
 
 func (h *Handler) CreateReview(w http.ResponseWriter, r *http.Request) {

@@ -77,6 +77,7 @@ func NewRouter(deps Dependencies) http.Handler {
 	r.Use(httpx.NoCacheAPI)
 	r.Use(security.AuthRateLimit(security.AuthRateLimitConfig{
 		TrustProxyHeaders: cfg.TrustProxyHeaders,
+		TrustProxyHops:    cfg.TrustProxyHops,
 		Window:            security.DefaultRateLimitWindow,
 		MaxBuckets:        security.DefaultRateLimitMaxBuckets,
 		BasePath:          APIBasePath,

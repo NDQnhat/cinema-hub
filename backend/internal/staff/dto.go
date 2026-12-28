@@ -45,7 +45,7 @@ type BookingService interface {
 	GetAllBookings(ctx context.Context) ([]booking.BookingResponse, error)
 	GetBookingByID(ctx context.Context, id int64) (*booking.BookingResponse, error)
 	CreateBooking(ctx context.Context, userID, showtimeID int64, seatIDs []int64) (*booking.BookingResponse, error)
-	UpdateBookingStatus(ctx context.Context, bookingID int64, status *domain.BookingStatus) error
+	UpdateBookingStatusByStaff(ctx context.Context, bookingID int64, status *domain.BookingStatus) error
 }
 
 // PaymentService abstracts the reused payment.PaymentService methods needed by Wave 5B.
@@ -53,8 +53,8 @@ type PaymentService interface {
 	GetAllPayments(ctx context.Context) ([]payment.PaymentResponse, error)
 	GetPaymentByID(ctx context.Context, id int64) (*payment.PaymentResponse, error)
 	GetPaymentsByBookingID(ctx context.Context, bookingID int64) ([]payment.PaymentResponse, error)
-	CreatePayment(ctx context.Context, req *payment.PaymentRequest) (*payment.PaymentResponse, error)
-	UpdatePaymentPartial(ctx context.Context, id int64, req *payment.PaymentRequest) (*payment.PaymentResponse, error)
+	CreateStaffCounterPayment(ctx context.Context, req *payment.PaymentRequest) (*payment.PaymentResponse, error)
+	UpdateStaffCounterPayment(ctx context.Context, id int64, req *payment.PaymentRequest) (*payment.PaymentResponse, error)
 }
 
 // UserService abstracts the reused adminops.Service methods needed by Wave 5B.

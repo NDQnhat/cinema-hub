@@ -458,15 +458,17 @@ func TestServiceLoginGoogleRefreshLogoutProfileAndPasswordReset(t *testing.T) {
 		t.Fatalf("Logout nonexistent should succeed: %v", err)
 	}
 
-	// Google login merges non-destructively (keeps LOCAL + existing avatar, fills provider_id & email_verified_at).
+	// Google login on unverified LOCAL account protects against pre-hijack:
+	// fills provider_id & email_verified_at, switches provider to GOOGLE, and scrambles password.
+	origHash := uRepo.users[1].PasswordHash
 	mock.ExpectBegin()
 	mock.ExpectCommit()
 	if _, err := svc.LoginWithGoogle(context.Background(), "tok"); err != nil {
 		t.Fatalf("LoginWithGoogle merge failed: %v", err)
 	}
 	merged := uRepo.users[1]
-	if *merged.AuthProvider != "LOCAL" || *merged.AvatarURL != existingPic || *merged.ProviderID != "g-sub-1" || merged.EmailVerifiedAt == nil {
-		t.Fatalf("unexpected non-destructive Google merge: %+v", merged)
+	if *merged.AuthProvider != "GOOGLE" || merged.PasswordHash == origHash || *merged.AvatarURL != existingPic || *merged.ProviderID != "g-sub-1" || merged.EmailVerifiedAt == nil {
+		t.Fatalf("unexpected pre-hijack-safe Google merge: %+v", merged)
 	}
 
 	// Google login creates new GOOGLE user without welcome notification.
@@ -504,7 +506,11 @@ func TestServiceLoginGoogleRefreshLogoutProfileAndPasswordReset(t *testing.T) {
 		t.Fatalf("expected blank phone to clear to nil, got %+v err=%v", upd2, err)
 	}
 
-	// ChangePassword errors & revokeAll.
+	// ChangePassword errors & revokeAll (reset password after pre-hijack scramble test above).
+	if hash, err := svc.encoder.Hash("secret123"); err == nil {
+		uRepo.users[1].PasswordHash = hash
+	}
+	beforeChangeRevoke := rRepo.revokeAllHits
 	mock.ExpectBegin()
 	mock.ExpectRollback()
 	if err := svc.ChangePassword(context.Background(), 1, "wrong", "newpass123"); !errors.As(err, &credErr) {
@@ -520,8 +526,8 @@ func TestServiceLoginGoogleRefreshLogoutProfileAndPasswordReset(t *testing.T) {
 	if err := svc.ChangePassword(context.Background(), 1, "secret123", "newpass123"); err != nil {
 		t.Fatalf("ChangePassword failed: %v", err)
 	}
-	if rRepo.revokeAllHits != 1 {
-		t.Fatalf("expected RevokeAllByUserID called on changePassword")
+	if rRepo.revokeAllHits != beforeChangeRevoke+1 {
+		t.Fatalf("expected RevokeAllByUserID called on changePassword (before=%d after=%d)", beforeChangeRevoke, rRepo.revokeAllHits)
 	}
 
 	// Forgot-password anti-enumeration: unknown & inactive do NOT call SendOTP; active runs outside outer tx.
@@ -557,7 +563,7 @@ func TestServiceLoginGoogleRefreshLogoutProfileAndPasswordReset(t *testing.T) {
 	if err := svc.ResetPassword(context.Background(), ResetPasswordRequest{Email: "local@example.com", ResetToken: "tok", NewPassword: "newreset123"}); err != nil {
 		t.Fatalf("ResetPassword failed: %v", err)
 	}
-	if !otpMgr.sawOuterTxOnConsume || rRepo.revokeAllHits != 2 || notif.kinds[len(notif.kinds)-1] != "PASSWORD_RESET" {
+	if !otpMgr.sawOuterTxOnConsume || rRepo.revokeAllHits != beforeChangeRevoke+2 || notif.kinds[len(notif.kinds)-1] != "PASSWORD_RESET" {
 		t.Fatalf("expected ConsumeResetToken in tx, revokeAll, and PASSWORD_RESET notif")
 	}
 

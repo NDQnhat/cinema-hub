@@ -13,12 +13,16 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-const maxMultipartOverhead = 1 << 20 // 1 MiB overhead for form fields/headers
+const (
+	maxMultipartOverhead = 1 << 20 // 1 MiB overhead for form fields/headers
+	maxConcurrentUploads = 4
+)
 
 // Handler exposes POST /api/v1/uploads/image for Cloudinary image uploads.
 type Handler struct {
 	uploader Uploader
 	log      *slog.Logger
+	sem      chan struct{}
 }
 
 // NewHandler creates a Cloudinary upload HTTP handler.
@@ -26,7 +30,11 @@ func NewHandler(uploader Uploader, log *slog.Logger) *Handler {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Handler{uploader: uploader, log: log}
+	return &Handler{
+		uploader: uploader,
+		log:      log,
+		sem:      make(chan struct{}, maxConcurrentUploads),
+	}
 }
 
 // RegisterRoutes mounts POST /uploads/image behind RequireAuth.
@@ -46,6 +54,14 @@ func (h *Handler) UploadImage(w http.ResponseWriter, r *http.Request) {
 	principal := security.PrincipalFromContext(r.Context())
 	if principal == nil {
 		httpx.WriteError(w, r, h.log, domain.NewUnauthorizedException("Vui lòng đăng nhập để tải ảnh lên"))
+		return
+	}
+
+	select {
+	case h.sem <- struct{}{}:
+		defer func() { <-h.sem }()
+	default:
+		httpx.WriteError(w, r, h.log, domain.NewTooManyRequestsException("Hệ thống đang xử lý quá nhiều ảnh cùng lúc, vui lòng thử lại sau"))
 		return
 	}
 

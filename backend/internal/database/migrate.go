@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"cinema-hub-backend-go/internal/config"
 )
@@ -132,6 +133,19 @@ func RunMigrations(ctx context.Context, cfg *config.Config, dir string) (*Migrat
 		return nil, fmt.Errorf("acquire dedicated migration conn: %w", err)
 	}
 	defer conn.Close()
+
+	var acquired sql.NullInt64
+	if err := conn.QueryRowContext(ctx, `SELECT GET_LOCK('cinema_hub_migrations', 30)`).Scan(&acquired); err != nil {
+		return nil, fmt.Errorf("acquire migration advisory lock: %w", err)
+	}
+	if !acquired.Valid || acquired.Int64 != 1 {
+		return nil, fmt.Errorf("could not acquire migration advisory lock within 30s")
+	}
+	defer func() {
+		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_, _ = conn.ExecContext(releaseCtx, `SELECT RELEASE_LOCK('cinema_hub_migrations')`)
+	}()
 
 	return RunMigrationsOnConn(ctx, conn, migrations)
 }

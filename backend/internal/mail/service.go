@@ -255,6 +255,16 @@ func (s *Service) Close(ctx context.Context) error {
 	}
 }
 
+// CanAccept reports whether the outbound mail queue is open and currently has spare capacity.
+func (s *Service) CanAccept() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return !s.closed && len(s.queue) < cap(s.queue)
+}
+
 func (s *Service) enqueue(msg Message) error {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

@@ -29,9 +29,14 @@ const (
 	MaxSeatsPerBooking = 20
 	SeatHoldDuration   = 10 * time.Minute
 	RefundWindow       = 12 * time.Hour
+	WalkInEmail        = "walkin@cinemahub.local"
 	reminderWindow     = 2 * time.Hour
 	reminderTimeLayout = "15:04 02/01/2006"
 )
+
+func isWalkInEmail(email string) bool {
+	return strings.EqualFold(strings.TrimSpace(email), WalkInEmail)
+}
 
 // ServiceOption customizes optional Service dependencies (primarily for deterministic testing).
 type ServiceOption func(*Service)
@@ -186,6 +191,7 @@ func (s *Service) GetSeatsByShowtime(ctx context.Context, showtimeID int64) ([]S
 		return nil, err
 	}
 
+	now := s.currentTime()
 	resp := make([]ShowtimeSeatResponse, 0, len(seats))
 	for _, ss := range seats {
 		if !ss.HasSeat || ss.SeatIsDeleted {
@@ -194,6 +200,13 @@ func (s *Service) GetSeatsByShowtime(ctx context.Context, showtimeID int64) ([]S
 		isInactive := ss.SeatIsActive != nil && !*ss.SeatIsActive
 		if isInactive && ss.Status == domain.ShowtimeSeatStatusAvailable {
 			continue
+		}
+		displayStatus := ss.Status
+		if ss.Status == domain.ShowtimeSeatStatusHeld && ss.HeldUntil != nil && !ss.HeldUntil.After(now) {
+			if isInactive {
+				continue
+			}
+			displayStatus = domain.ShowtimeSeatStatusAvailable
 		}
 		resp = append(resp, ShowtimeSeatResponse{
 			ID:           ss.ID,
@@ -204,7 +217,7 @@ func (s *Service) GetSeatsByShowtime(ctx context.Context, showtimeID int64) ([]S
 			SeatCode:     ss.SeatRow + strconv.Itoa(ss.SeatNumber),
 			SeatTypeID:   ss.SeatTypeID,
 			SeatTypeName: ss.SeatTypeName,
-			Status:       ss.Status,
+			Status:       displayStatus,
 			Price:        ss.Price,
 			BookedAt:     nil,
 		})
@@ -289,6 +302,9 @@ func (s *Service) CreateBooking(ctx context.Context, userID, showtimeID int64, s
 		if user == nil {
 			return domain.NewResourceNotFoundException(fmt.Sprintf("User not found: %d", userID))
 		}
+		if user.IsActive != nil && !*user.IsActive {
+			return domain.NewAccountDisabledError("Tài khoản đã bị vô hiệu hóa")
+		}
 
 		showtime, err := s.repo.FindShowtimeWithDetails(txCtx, showtimeID)
 		if err != nil {
@@ -336,6 +352,9 @@ func (s *Service) CreateBooking(ctx context.Context, userID, showtimeID int64, s
 			meta, ok := seatMetaBySeatID[ss.SeatID]
 			if !ok || !meta.HasSeat || showtime.RoomID == nil || meta.SeatRoomID != *showtime.RoomID {
 				return domain.NewBusinessException("Seat does not belong to showtime screen")
+			}
+			if meta.SeatIsDeleted || (meta.SeatIsActive != nil && !*meta.SeatIsActive) {
+				return domain.NewBusinessException(fmt.Sprintf("Seat %d is not available.", ss.SeatID))
 			}
 		}
 
@@ -432,8 +451,8 @@ func (s *Service) CreateBooking(ctx context.Context, userID, showtimeID int64, s
 			}
 		}
 
-		// Queue booking-created email strictly AfterCommit.
-		if s.mailSvc != nil && strings.TrimSpace(user.Email) != "" {
+		// Queue booking-created email strictly AfterCommit (skip shared walk-in account).
+		if s.mailSvc != nil && strings.TrimSpace(user.Email) != "" && !isWalkInEmail(user.Email) {
 			info := mail.BookingEmailInfo{
 				ToEmail:     user.Email,
 				FullName:    user.FullName,
@@ -589,7 +608,75 @@ func (s *Service) ExpireBooking(ctx context.Context, bookingID, userID int64) er
 	})
 }
 
-// UpdateBookingStatus implements AdminBookingController PUT /admin/bookings/{id}.
+func isAllowedAdminBookingTransition(from, to domain.BookingStatus) bool {
+	if from == to {
+		return true
+	}
+	switch from {
+	case domain.BookingStatusPending:
+		return to == domain.BookingStatusConfirmed ||
+			to == domain.BookingStatusPaid ||
+			to == domain.BookingStatusCancelled ||
+			to == domain.BookingStatusExpired
+	case domain.BookingStatusConfirmed:
+		return to == domain.BookingStatusPending ||
+			to == domain.BookingStatusPaid ||
+			to == domain.BookingStatusCancelled ||
+			to == domain.BookingStatusExpired
+	case domain.BookingStatusPaid:
+		return to == domain.BookingStatusCheckedIn ||
+			to == domain.BookingStatusCompleted ||
+			to == domain.BookingStatusRefunded
+	case domain.BookingStatusCheckedIn:
+		return to == domain.BookingStatusCompleted
+	default:
+		// Terminal states: CANCELLED, EXPIRED, REFUNDED, COMPLETED.
+		return false
+	}
+}
+
+// UpdateBookingStatusByStaff restricts STAFF status changes to safe counter transitions:
+// PENDING/CONFIRMED -> CANCELLED or PAID (only when a SUCCESS payment exists).
+func (s *Service) UpdateBookingStatusByStaff(ctx context.Context, bookingID int64, status *domain.BookingStatus) error {
+	if status == nil {
+		return domain.NewBusinessException("Status is required")
+	}
+	target := *status
+	if !target.IsValid() {
+		return domain.NewBusinessException("Invalid booking status: " + string(target))
+	}
+	if target == domain.BookingStatusRefunded {
+		return domain.NewForbiddenException("Chỉ ADMIN mới có quyền hoàn tiền đơn đặt vé")
+	}
+	if target != domain.BookingStatusCancelled && target != domain.BookingStatusPaid && target != domain.BookingStatusConfirmed {
+		return domain.NewForbiddenException("Nhân viên chỉ được phép xác nhận, hủy đơn chưa thanh toán hoặc hoàn tất thanh toán hợp lệ")
+	}
+	return database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
+		b, err := s.lockBookingOrNotFound(txCtx, bookingID)
+		if err != nil {
+			return err
+		}
+		if b.Status == target {
+			return nil
+		}
+		if b.Status != domain.BookingStatusPending && b.Status != domain.BookingStatusConfirmed {
+			return domain.NewBusinessException(fmt.Sprintf("Cannot transition booking from %s to %s", b.Status, target))
+		}
+		if target == domain.BookingStatusPaid {
+			return s.FinalizeSuccessfulBookingTx(txCtx, bookingID)
+		}
+		if target == domain.BookingStatusCancelled {
+			return s.cancelOrExpireUnpaidBookingTx(txCtx, b, domain.BookingStatusCancelled)
+		}
+		if !b.ExpiresAt.IsZero() && !b.ExpiresAt.After(s.currentTime()) {
+			return domain.NewBusinessException("Booking has expired")
+		}
+		return s.repo.UpdateBookingStatus(txCtx, b.ID, target)
+	})
+}
+
+// UpdateBookingStatus implements AdminBookingController PUT /admin/bookings/{id}
+// with an explicit state-machine allowlist.
 func (s *Service) UpdateBookingStatus(ctx context.Context, bookingID int64, status *domain.BookingStatus) error {
 	if status == nil {
 		return domain.NewBusinessException("Status is required")
@@ -606,6 +693,9 @@ func (s *Service) UpdateBookingStatus(ctx context.Context, bookingID int64, stat
 		}
 		if b.Status == target {
 			return nil
+		}
+		if !isAllowedAdminBookingTransition(b.Status, target) {
+			return domain.NewBusinessException(fmt.Sprintf("Invalid booking status transition: %s -> %s", b.Status, target))
 		}
 
 		if target == domain.BookingStatusPaid {
@@ -630,13 +720,7 @@ func (s *Service) UpdateBookingStatus(ctx context.Context, bookingID int64, stat
 			return s.RefundPaymentTx(txCtx, successPaymentID, false, "Refunded by booking status update")
 		}
 
-		if (target == domain.BookingStatusCancelled || target == domain.BookingStatusExpired) &&
-			(b.Status == domain.BookingStatusPaid || b.Status == domain.BookingStatusCheckedIn) {
-			return domain.NewBusinessException("Paid bookings must be refunded instead of cancelled or expired")
-		}
-
 		if target == domain.BookingStatusCancelled || target == domain.BookingStatusExpired {
-			// Matches Java BookingServiceImpl.updateBookingStatus: no notification emitted here.
 			return s.cancelOrExpireUnpaidBookingTx(txCtx, b, target)
 		}
 
@@ -644,7 +728,7 @@ func (s *Service) UpdateBookingStatus(ctx context.Context, bookingID int64, stat
 	})
 }
 
-// DeleteBookingByAdmin hard-deletes unpaid/uncompleted bookings after releasing seats and restoring promo/combos.
+// DeleteBookingByAdmin hard-deletes unpaid/uncompleted bookings after releasing seats, restoring promo/combos, and refunding spent loyalty points.
 func (s *Service) DeleteBookingByAdmin(ctx context.Context, bookingID int64) error {
 	return database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
 		b, err := s.lockBookingOrNotFound(txCtx, bookingID)
@@ -667,6 +751,9 @@ func (s *Service) DeleteBookingByAdmin(ctx context.Context, bookingID int64) err
 			return err
 		}
 		if err := s.RestoreConcessionStockTx(txCtx, bookingID); err != nil {
+			return err
+		}
+		if err := s.RefundSpentPointsForUnpaidBookingTx(txCtx, b); err != nil {
 			return err
 		}
 		if err := s.repo.DeleteBookingDetailsByBookingID(txCtx, bookingID); err != nil {
@@ -692,10 +779,44 @@ func normalizeOptionalStrPtr(p *string) *string {
 	return &t
 }
 
+func (s *Service) validateRefundEligibilityTx(txCtx context.Context, b *BookingRecord, now time.Time) (*ShowtimeRecord, error) {
+	if b.Status != domain.BookingStatusPaid {
+		return nil, domain.NewBusinessException("Chỉ đơn đặt vé đã thanh toán (PAID) mới có thể gửi yêu cầu hoàn tiền")
+	}
+	tickets, err := s.repo.FindTicketsByBookingID(txCtx, b.ID)
+	if err != nil {
+		return nil, err
+	}
+	if hasUsedOrCheckedInTicket(tickets) {
+		return nil, domain.NewBusinessException("Không thể hoàn tiền vì vé đã được soát vào rạp")
+	}
+	var showtime *ShowtimeRecord
+	if b.ShowtimeID != nil {
+		showtime, err = s.repo.FindShowtimeWithDetails(txCtx, *b.ShowtimeID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if showtime == nil || showtime.StartTime == nil || !now.Before(showtime.StartTime.Add(-RefundWindow)) {
+		return nil, domain.NewBusinessException("Chỉ có thể gửi yêu cầu hoàn tiền trước giờ chiếu tối thiểu 12 giờ")
+	}
+	return showtime, nil
+}
+
+func validateRefundBankInfo(input RefundSubmitRequest) error {
+	if normalizeOptionalStrPtr(input.BankBIN) == nil || normalizeOptionalStrPtr(input.BankAccountNo) == nil || normalizeOptionalStrPtr(input.BankAccountName) == nil {
+		return domain.NewBusinessException("Vui lòng nhập đầy đủ ngân hàng, số tài khoản và tên chủ tài khoản")
+	}
+	return nil
+}
+
 func (s *Service) SubmitRefundRequestWithBank(ctx context.Context, bookingID, userID int64, input RefundSubmitRequest) (*RefundRequestResponse, error) {
 	trimmedReason := strings.TrimSpace(input.Reason)
 	if trimmedReason == "" {
 		return nil, domain.NewBusinessException("Vui lòng nhập lý do yêu cầu hoàn tiền")
+	}
+	if err := validateRefundBankInfo(input); err != nil {
+		return nil, err
 	}
 
 	var response *RefundRequestResponse
@@ -710,28 +831,10 @@ func (s *Service) SubmitRefundRequestWithBank(ctx context.Context, bookingID, us
 		if b.UserID == nil || *b.UserID != userID {
 			return domain.NewForbiddenException("Bạn không có quyền gửi yêu cầu hoàn tiền cho đơn này")
 		}
-		if b.Status != domain.BookingStatusPaid {
-			return domain.NewBusinessException("Chỉ đơn đặt vé đã thanh toán (PAID) mới có thể gửi yêu cầu hoàn tiền")
-		}
-
-		tickets, err := s.repo.FindTicketsByBookingID(txCtx, bookingID)
+		now := s.currentTime()
+		showtime, err := s.validateRefundEligibilityTx(txCtx, b, now)
 		if err != nil {
 			return err
-		}
-		if hasUsedOrCheckedInTicket(tickets) {
-			return domain.NewBusinessException("Không thể hoàn tiền vì vé đã được soát vào rạp")
-		}
-
-		var showtime *ShowtimeRecord
-		if b.ShowtimeID != nil {
-			showtime, err = s.repo.FindShowtimeWithDetails(txCtx, *b.ShowtimeID)
-			if err != nil {
-				return err
-			}
-		}
-		now := s.currentTime()
-		if showtime == nil || showtime.StartTime == nil || now.After(showtime.StartTime.Add(-RefundWindow)) {
-			return domain.NewBusinessException("Chỉ có thể gửi yêu cầu hoàn tiền trước giờ chiếu tối thiểu 12 giờ")
 		}
 
 		dup, err := s.repo.ExistsActiveRefundRequest(txCtx, bookingID)
@@ -1199,8 +1302,9 @@ func (s *Service) MarkSeatsBookedSafelyTx(ctx context.Context, b *BookingRecord,
 	if err != nil {
 		return err
 	}
+	now := s.currentTime()
 	for _, seat := range locked {
-		ownedByOther, err := s.repo.ExistsActiveBookingForSeatExcl(ctx, seat.ID, b.ID)
+		ownedByOther, err := s.repo.ExistsActiveBookingForSeatExcl(ctx, seat.ID, b.ID, now)
 		if err != nil {
 			return err
 		}
@@ -1253,8 +1357,9 @@ func (s *Service) ReleaseSeatsForBookingTx(ctx context.Context, bookingID int64)
 
 	releaseIDs := make([]int64, 0, len(locked))
 	events := make([]SeatStatusEvent, 0, len(locked))
+	now := s.currentTime()
 	for _, seat := range locked {
-		ownedByOther, err := s.repo.ExistsActiveBookingForSeatExcl(ctx, seat.ID, bookingID)
+		ownedByOther, err := s.repo.ExistsActiveBookingForSeatExcl(ctx, seat.ID, bookingID, now)
 		if err != nil {
 			return err
 		}
@@ -1380,6 +1485,9 @@ func (s *Service) EarnPointsForBookingTx(ctx context.Context, b *BookingRecord) 
 	if b == nil || b.ID == 0 || b.UserID == nil {
 		return nil
 	}
+	if user, err := s.repo.FindUserByID(ctx, *b.UserID); err == nil && user != nil && isWalkInEmail(user.Email) {
+		return nil
+	}
 	alreadyEarned, err := s.repo.ExistsPointLogByBookingAndAction(ctx, b.ID, domain.PointActionTypeEarn)
 	if err != nil {
 		return err
@@ -1473,7 +1581,9 @@ func (s *Service) ReversePointsForBookingTx(ctx context.Context, b *BookingRecor
 	}
 
 	now := s.currentTime()
-	profile.CurrentPoints = max(0, profile.CurrentPoints-earnedToReverse+spentToRestore)
+	// Allow negative current_points (debt) so refunding a booking whose earned points were
+	// already spent cannot mint free points on subsequent refunds.
+	profile.CurrentPoints = profile.CurrentPoints - earnedToReverse + spentToRestore
 	profile.TotalEarned = max(0, profile.TotalEarned-earnedToReverse)
 	profile.TotalSpend = max(0, profile.TotalSpend-b.FinalAmount)
 	profile.TotalTickets = max(0, profile.TotalTickets-len(details))
@@ -1660,7 +1770,7 @@ func (s *Service) queuePaymentSuccessEmail(ctx context.Context, b *BookingRecord
 	if err != nil {
 		return err
 	}
-	if user == nil || strings.TrimSpace(user.Email) == "" {
+	if user == nil || strings.TrimSpace(user.Email) == "" || isWalkInEmail(user.Email) {
 		return nil
 	}
 
@@ -1910,8 +2020,8 @@ func (s *Service) ResubmitRefundRequest(ctx context.Context, bookingID, userID i
 	if trimmedReason == "" {
 		return nil, domain.NewBusinessException("Vui lòng nhập lý do yêu cầu hoàn tiền")
 	}
-	if normalizeOptionalStrPtr(input.BankBIN) == nil || normalizeOptionalStrPtr(input.BankAccountNo) == nil || normalizeOptionalStrPtr(input.BankAccountName) == nil {
-		return nil, domain.NewBusinessException("Vui lòng nhập đầy đủ ngân hàng, số tài khoản và tên chủ tài khoản")
+	if err := validateRefundBankInfo(input); err != nil {
+		return nil, err
 	}
 
 	var response *RefundRequestResponse
@@ -1926,8 +2036,9 @@ func (s *Service) ResubmitRefundRequest(ctx context.Context, bookingID, userID i
 		if b.UserID == nil || *b.UserID != userID {
 			return domain.NewForbiddenException("Bạn không có quyền cập nhật yêu cầu hoàn tiền cho đơn này")
 		}
-		if b.Status != domain.BookingStatusPaid {
-			return domain.NewBusinessException("Chỉ đơn đặt vé đã thanh toán (PAID) mới có thể gửi lại yêu cầu hoàn tiền")
+		now := s.currentTime()
+		if _, err := s.validateRefundEligibilityTx(txCtx, b, now); err != nil {
+			return err
 		}
 
 		latest, err := s.repo.FindLatestRefundRequestByBookingID(txCtx, bookingID)
@@ -1941,7 +2052,6 @@ func (s *Service) ResubmitRefundRequest(ctx context.Context, bookingID, userID i
 			return domain.NewConflictException("Chỉ có thể chỉnh sửa và gửi lại yêu cầu hoàn tiền đã bị từ chối")
 		}
 
-		now := s.currentTime()
 		latest.Reason = trimmedReason
 		latest.Status = domain.RefundRequestStatusPending
 		latest.BankBIN = normalizeOptionalStrPtr(input.BankBIN)
@@ -1950,6 +2060,9 @@ func (s *Service) ResubmitRefundRequest(ctx context.Context, bookingID, userID i
 		latest.BankLogoURL = normalizeOptionalStrPtr(input.BankLogoURL)
 		latest.BankAccountNo = normalizeOptionalStrPtr(input.BankAccountNo)
 		latest.BankAccountName = normalizeOptionalStrPtr(input.BankAccountName)
+		latest.ProofPublicID = nil
+		latest.ProofFormat = nil
+		latest.ProofUploadedAt = nil
 		latest.AdminNote = nil
 		latest.RejectionReasonCode = nil
 		latest.ReviewedByID = nil

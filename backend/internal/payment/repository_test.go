@@ -65,8 +65,8 @@ func TestSQLRepositoryJoinedQueriesExactSePayGuardAndLocks(t *testing.T) {
 		WithArgs(int64(10)).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "booking_code", "user_id", "showtime_id", "subtotal_ticket", "subtotal_food",
-			"discount_amount", "final_amount", "status", "expires_at", "points_used", "points_discount",
-		}).AddRow(10, "BK10", int64(5), int64(7), []byte("100000"), []byte("20000"), []byte("10000"), []byte("110000"), "PENDING", now, 0, []byte("0")))
+			"discount_amount", "final_amount", "status", "expires_at", "created_at", "points_used", "points_discount",
+		}).AddRow(10, "BK10", int64(5), int64(7), []byte("100000"), []byte("20000"), []byte("10000"), []byte("110000"), "PENDING", now, now, 0, []byte("0")))
 	if b, err := repo.LockBookingByID(ctx, 10); err != nil || b == nil || b.FinalAmount != 110000 {
 		t.Fatalf("LockBookingByID failed: %+v err=%v", b, err)
 	}
@@ -205,7 +205,7 @@ func TestSQLRepositoryRemainingMethodsAndHelpers(t *testing.T) {
 		t.Fatalf("FindPaymentBookingIDByTxCode failed: %v err=%v", bid, err)
 	}
 
-	// FindSePayCandidateByBookingCode: SEPAY preferred, fallback when absent, nil when none.
+	// FindSePayCandidateByBookingCode: SEPAY only (no fallback to PAYOS/CASH).
 	mock.ExpectQuery(regexp.QuoteMeta("WHERE b.booking_code = ? AND p.provider = 'SEPAY'")).
 		WithArgs("BK1").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "booking_id"}).AddRow(int64(7), int64(10)))
@@ -215,16 +215,10 @@ func TestSQLRepositoryRemainingMethodsAndHelpers(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta("WHERE b.booking_code = ? AND p.provider = 'SEPAY'")).
 		WithArgs("BK2").
 		WillReturnError(sql.ErrNoRows)
-	mock.ExpectQuery(regexp.QuoteMeta("WHERE b.booking_code = ?")).
-		WithArgs("BK2").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "booking_id"}).AddRow(int64(8), int64(11)))
-	if c, err := repo.FindSePayCandidateByBookingCode(ctx, "BK2"); err != nil || c == nil || c.PaymentID != 8 {
-		t.Fatalf("FindSePayCandidateByBookingCode fallback failed: %+v err=%v", c, err)
+	if c, err := repo.FindSePayCandidateByBookingCode(ctx, "BK2"); err != nil || c != nil {
+		t.Fatalf("FindSePayCandidateByBookingCode non-SEPAY expected nil, got %+v err=%v", c, err)
 	}
 	mock.ExpectQuery(regexp.QuoteMeta("WHERE b.booking_code = ? AND p.provider = 'SEPAY'")).
-		WithArgs("NONE").
-		WillReturnError(sql.ErrNoRows)
-	mock.ExpectQuery(regexp.QuoteMeta("WHERE b.booking_code = ?")).
 		WithArgs("NONE").
 		WillReturnError(sql.ErrNoRows)
 	if c, err := repo.FindSePayCandidateByBookingCode(ctx, "NONE"); err != nil || c != nil {

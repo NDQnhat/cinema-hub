@@ -456,16 +456,15 @@ func TestPromotionService_ValidationUppercaseCountersAndRace(t *testing.T) {
 		{"blank code", PromotionRequest{Code: &blank, DiscountType: &pct, DiscountValue: &val10}, "Promotion code is required"},
 		{"nil type", PromotionRequest{Code: &code, DiscountValue: &val10}, "discountType is required"},
 		{"nil discount value", PromotionRequest{Code: &code, DiscountType: &pct}, "discountValue is required"},
-		{"neg discount value", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &neg, StartTime: &start, EndTime: &end}, "discountValue must be greater than or equal to 0"},
+		{"neg discount value", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &neg, StartTime: &start, EndTime: &end}, "discountValue must be greater than 0"},
 		{"percent > 100", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &val101, StartTime: &start, EndTime: &end}, "PERCENT discountValue must not exceed 100"},
 		{"neg min order", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &val10, MinOrderValue: &neg, StartTime: &start, EndTime: &end}, "minOrderValue must be greater than or equal to 0"},
 		{"neg max discount", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &val10, MaxDiscount: &neg, StartTime: &start, EndTime: &end}, "maxDiscount must be greater than or equal to 0"},
 		{"missing times", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &val10}, "startTime and endTime are required"},
 		{"end <= start", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &val10, StartTime: &end, EndTime: &start}, "endTime must be after startTime"},
 		{"neg usage limit", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &val10, StartTime: &start, EndTime: &end, UsageLimit: &negInt}, "usageLimit must be greater than or equal to 0"},
-		{"neg used count", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &val10, StartTime: &start, EndTime: &end, UsedCount: &negInt}, "usedCount must be greater than or equal to 0"},
-		{"used > limit", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &val10, StartTime: &start, EndTime: &end, UsageLimit: &lim5, UsedCount: &used6}, "usedCount must not exceed usageLimit"},
 	}
+	_, _ = lim5, used6
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.name != "blank code" && tc.name != "nil type" && tc.name != "nil discount value" {
@@ -490,12 +489,12 @@ func TestPromotionService_ValidationUppercaseCountersAndRace(t *testing.T) {
 		t.Fatalf("CreatePromotion got %+v err=%v", created, err)
 	}
 
-	// Update initializes null counters and overwrites used_count if non-nil.
+	// Update initializes null counters and ignores client-supplied used_count (prevents counter reset).
 	used3 := 3
 	mock.ExpectBegin()
 	mock.ExpectCommit()
 	updated, err := svc.UpdatePromotion(context.Background(), 42, PromotionRequest{UsedCount: &used3})
-	if err != nil || !initCalled || updated.UsedCount != 3 {
+	if err != nil || !initCalled || updated.UsedCount != 0 {
 		t.Fatalf("UpdatePromotion got %+v initCalled=%v err=%v", updated, initCalled, err)
 	}
 

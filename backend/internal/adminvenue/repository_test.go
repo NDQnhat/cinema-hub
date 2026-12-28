@@ -197,8 +197,8 @@ func TestRepositoryShowtimeOverlapSeatInitAndPricing(t *testing.T) {
 		t.Fatalf("ExistsShowtimeOverlapExclID = (%v, %v)", conflict, err)
 	}
 
-	// Note: intentionally no is_active filter on seats query for Java parity.
-	mock.ExpectQuery("SELECT s.id, s.seat_type_id, st.extra_price FROM seats s LEFT JOIN seat_types st ON st.id = s.seat_type_id WHERE s.room_id = ? AND s.is_deleted = b'0' ORDER BY s.id ASC").
+	// Only active non-deleted seats are initialized for showtime booking.
+	mock.ExpectQuery("SELECT s.id, s.seat_type_id, st.extra_price FROM seats s LEFT JOIN seat_types st ON st.id = s.seat_type_id WHERE s.room_id = ? AND s.is_deleted = b'0' AND (s.is_active IS NULL OR s.is_active != b'0') ORDER BY s.id ASC").
 		WithArgs(int64(2)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "seat_type_id", "extra_price"}).
 			AddRow(10, 1, "0").
@@ -243,7 +243,7 @@ func TestRepositoryShowtimeOverlapSeatInitAndPricing(t *testing.T) {
 		t.Fatalf("DeleteShowtime: %v", err)
 	}
 
-	mock.ExpectQuery("SELECT s.id, s.movie_id, s.room_id, r.name, c.id, c.name, c.address, s.start_time, s.end_time, s.base_price, s.status, s.created_at, m.title FROM showtimes s JOIN movies m ON m.id = s.movie_id JOIN rooms r ON r.id = s.room_id JOIN cinemas c ON c.id = r.cinema_id ORDER BY s.start_time DESC").
+	mock.ExpectQuery("SELECT s.id, s.movie_id, s.room_id, r.name, c.id, c.name, c.address, s.start_time, s.end_time, s.base_price, s.status, s.created_at, m.title FROM showtimes s JOIN movies m ON m.id = s.movie_id JOIN rooms r ON r.id = s.room_id JOIN cinemas c ON c.id = r.cinema_id WHERE r.is_deleted = b'0' AND c.is_deleted = b'0' ORDER BY s.start_time DESC").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "movie_id", "room_id", "room_name", "cinema_id", "cinema_name", "cinema_address", "start_time", "end_time", "base_price", "status", "created_at", "title"}).
 			AddRow(55, 1, 2, "R2", 1, "CGV", "Addr", start, end, "80000", "SCHEDULED", start, "Dune"))
 	all, err := repo.ListAllShowtimes(ctx)

@@ -657,6 +657,9 @@ func (s *Service) DeleteMovie(ctx context.Context, id int64) error {
 			if booked {
 				return domain.NewBusinessException("Cannot delete movie with showtimes that already have bookings.")
 			}
+			if err := s.repo.DeleteSeatHoldsByShowtimes(txCtx, showtimeIDs); err != nil {
+				return err
+			}
 			if err := s.repo.DeleteShowtimeSeatsByShowtimes(txCtx, showtimeIDs); err != nil {
 				return err
 			}
@@ -665,6 +668,9 @@ func (s *Service) DeleteMovie(ctx context.Context, id int64) error {
 			}
 		}
 
+		if err := s.repo.DeleteReviewsByMovie(txCtx, id); err != nil {
+			return err
+		}
 		if err := s.repo.DeleteMovieGenres(txCtx, id); err != nil {
 			return err
 		}

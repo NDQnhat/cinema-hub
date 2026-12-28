@@ -36,6 +36,7 @@ type Config struct {
 	ServerPort         int
 	CORSAllowedOrigins []string
 	TrustProxyHeaders  bool
+	TrustProxyHops     int
 	SchedulerEnabled   bool
 	MigrationsDir      string
 	MigrationsEnabled  bool
@@ -140,6 +141,7 @@ func LoadFromEnv() (*Config, error) {
 	}
 
 	trustProxy := getEnvBool("TRUST_PROXY_HEADERS", false, &errs)
+	trustProxyHops := getEnvInt("TRUST_PROXY_HOPS", 1, &errs)
 	schedulerEnabled := getEnvBool("SCHEDULER_ENABLED", true, &errs)
 	dataSeederEnabled := getEnvBool("DATA_SEEDER_ENABLED", false, &errs)
 	cookieSecure := getEnvBool("COOKIE_SECURE", false, &errs)
@@ -164,6 +166,7 @@ func LoadFromEnv() (*Config, error) {
 		ServerPort:         serverPort,
 		CORSAllowedOrigins: corsOrigins,
 		TrustProxyHeaders:  trustProxy,
+		TrustProxyHops:     trustProxyHops,
 		SchedulerEnabled:   schedulerEnabled,
 		MigrationsDir:      getEnv("MIGRATIONS_DIR", "migrations"),
 		MigrationsEnabled:  migrationsEnabled,
@@ -264,6 +267,9 @@ func (c *Config) Validate() error {
 	}
 	if c.PayOSExpireMinutes <= 0 {
 		errs = append(errs, fmt.Errorf("PAYOS_EXPIRE_MINUTES must be > 0, got %d", c.PayOSExpireMinutes))
+	}
+	if c.TrustProxyHops < 0 {
+		errs = append(errs, fmt.Errorf("TRUST_PROXY_HOPS must be >= 0, got %d", c.TrustProxyHops))
 	}
 	return errors.Join(errs...)
 }

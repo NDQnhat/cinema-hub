@@ -25,6 +25,7 @@ type UserRecord struct {
 	ID       int64
 	Email    string
 	FullName string
+	IsActive *bool
 }
 
 // RoomRecord holds room metadata needed for lazy seat map init and pricing.
@@ -293,7 +294,7 @@ type Repository interface {
 	FindBookingDetailsByBookingID(ctx context.Context, bookingID int64) ([]BookingDetailRecord, error)
 	FindBookingDetailsByBookingIDs(ctx context.Context, bookingIDs []int64) ([]BookingDetailRecord, error)
 	DeleteBookingDetailsByBookingID(ctx context.Context, bookingID int64) error
-	ExistsActiveBookingForSeatExcl(ctx context.Context, showtimeSeatID, excludeBookingID int64) (bool, error)
+	ExistsActiveBookingForSeatExcl(ctx context.Context, showtimeSeatID, excludeBookingID int64, now time.Time) (bool, error)
 
 	FindTicketsByBookingID(ctx context.Context, bookingID int64) ([]TicketRecord, error)
 	FindTicketsByBookingIDs(ctx context.Context, bookingIDs []int64) ([]TicketRecord, error)
@@ -358,15 +359,23 @@ func (r *SQLRepository) q(ctx context.Context) queryExecer {
 }
 
 func (r *SQLRepository) FindUserByID(ctx context.Context, id int64) (*UserRecord, error) {
-	const query = `SELECT id, email, full_name FROM users WHERE id = ?`
-	var u UserRecord
-	err := r.q(ctx).QueryRowContext(ctx, query, id).Scan(&u.ID, &u.Email, &u.FullName)
+	const query = `SELECT id, email, full_name, is_active FROM users WHERE id = ?`
+	var (
+		u        UserRecord
+		isActive any
+	)
+	err := r.q(ctx).QueryRowContext(ctx, query, id).Scan(&u.ID, &u.Email, &u.FullName, &isActive)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	activePtr, err := scanNullableBitBool(isActive)
+	if err != nil {
+		return nil, fmt.Errorf("parse users.is_active: %w", err)
+	}
+	u.IsActive = activePtr
 	return &u, nil
 }
 
@@ -866,10 +875,13 @@ func (r *SQLRepository) FindUpcomingPaidBookings(ctx context.Context, start, end
 		SELECT b.id, b.booking_code, b.user_id, st.start_time, m.title, rm.name, c.name
 		FROM bookings b
 		JOIN showtimes st ON st.id = b.showtime_id
+		LEFT JOIN users u ON u.id = b.user_id
 		LEFT JOIN movies m ON m.id = st.movie_id
 		LEFT JOIN rooms rm ON rm.id = st.room_id
 		LEFT JOIN cinemas c ON c.id = rm.cinema_id
-		WHERE b.status = 'PAID' AND st.start_time BETWEEN ? AND ?
+		WHERE b.status = 'PAID'
+		  AND st.start_time BETWEEN ? AND ?
+		  AND (u.email IS NULL OR LOWER(u.email) <> 'walkin@cinemahub.local')
 		ORDER BY b.id ASC`
 	rows, err := r.q(ctx).QueryContext(ctx, query, start, end)
 	if err != nil {
@@ -959,17 +971,20 @@ func (r *SQLRepository) DeleteBookingDetailsByBookingID(ctx context.Context, boo
 	return err
 }
 
-func (r *SQLRepository) ExistsActiveBookingForSeatExcl(ctx context.Context, showtimeSeatID, excludeBookingID int64) (bool, error) {
+func (r *SQLRepository) ExistsActiveBookingForSeatExcl(ctx context.Context, showtimeSeatID, excludeBookingID int64, now time.Time) (bool, error) {
 	const query = `
 		SELECT 1
 		FROM booking_details bd
 		JOIN bookings b ON b.id = bd.booking_id
 		WHERE bd.showtime_seat_id = ?
 		  AND b.id <> ?
-		  AND b.status IN ('PENDING', 'CONFIRMED', 'PAID', 'CHECKED_IN')
+		  AND (
+		    b.status IN ('PAID', 'CHECKED_IN', 'COMPLETED')
+		    OR (b.status IN ('PENDING', 'CONFIRMED') AND b.expires_at > ?)
+		  )
 		LIMIT 1`
 	var exists int
-	err := r.q(ctx).QueryRowContext(ctx, query, showtimeSeatID, excludeBookingID).Scan(&exists)
+	err := r.q(ctx).QueryRowContext(ctx, query, showtimeSeatID, excludeBookingID, now).Scan(&exists)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -1475,6 +1490,9 @@ func (r *SQLRepository) UpdateRefundRequestForResubmit(ctx context.Context, req 
 		    bank_logo_url = ?,
 		    bank_account_no = ?,
 		    bank_account_name = ?,
+		    proof_public_id = NULL,
+		    proof_format = NULL,
+		    proof_uploaded_at = NULL,
 		    admin_note = NULL,
 		    rejection_reason_code = NULL,
 		    reviewed_by = NULL,
@@ -1634,7 +1652,7 @@ func (r *SQLRepository) ListNotificationsByUserID(ctx context.Context, userID in
 		SELECT id, user_id, title, message, type, metadata, is_read, created_at
 		FROM notifications
 		WHERE user_id = ?
-		ORDER BY created_at DESC
+		ORDER BY created_at DESC, id DESC
 		LIMIT ? OFFSET ?`
 	rows, err := r.q(ctx).QueryContext(ctx, query, userID, limit, offset)
 	if err != nil {

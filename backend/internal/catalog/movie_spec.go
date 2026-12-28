@@ -19,13 +19,13 @@ func buildMovieSearchQuery(filter MovieSearchFilter, limit, offset int) movieSea
 	var args []any
 
 	if filter.Keyword != nil && strings.TrimSpace(*filter.Keyword) != "" {
-		// Java does not trim keyword before wrapping with % wildcards.
-		pattern := "%" + strings.ToLower(*filter.Keyword) + "%"
+		escaper := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+		pattern := "%" + escaper.Replace(strings.ToLower(*filter.Keyword)) + "%"
 		joins = append(joins,
 			"LEFT JOIN movie_actors ma ON ma.movie_id = m.id",
 			"LEFT JOIN actors a ON a.id = ma.actor_id",
 		)
-		where = append(where, "(LOWER(m.title) LIKE ? OR LOWER(a.full_name) LIKE ?)")
+		where = append(where, `(LOWER(m.title) LIKE ? ESCAPE '\\' OR LOWER(a.full_name) LIKE ? ESCAPE '\\')`)
 		args = append(args, pattern, pattern)
 	}
 

@@ -334,9 +334,19 @@ func TestHandlerContractsEnvelopesErrorsAndMessages(t *testing.T) {
 		t.Fatalf("update showtime neg base_price: code=%d body=%s", rec.Code, rec.Body.String())
 	}
 
-	// MySQL integrity codes (1048/1062/1406/1451) map to 400
-	for _, code := range []uint16{1048, 1062, 1406, 1451} {
-		repo.err = &mysql.MySQLError{Number: code, Message: "constraint"}
+	// MySQL integrity codes map to accurate HTTP statuses and messages
+	cases := []struct {
+		code   uint16
+		status int
+		msg    string
+	}{
+		{1048, http.StatusBadRequest, "Invalid or missing required field value."},
+		{1062, http.StatusConflict, "Data already exists."},
+		{1406, http.StatusBadRequest, "Input value exceeds maximum allowed length."},
+		{1451, http.StatusBadRequest, "Cannot complete request because related data still exists."},
+	}
+	for _, tc := range cases {
+		repo.err = &mysql.MySQLError{Number: tc.code, Message: "constraint"}
 		mock.ExpectBegin()
 		mock.ExpectRollback()
 		rec = do("POST", "/api/v1/admin/cinemas", `{}`)
@@ -345,8 +355,8 @@ func TestHandlerContractsEnvelopesErrorsAndMessages(t *testing.T) {
 			Message string `json:"message"`
 		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &env)
-		if rec.Code != http.StatusBadRequest || env.Success || env.Message != "Cannot complete request because related data still exists." {
-			t.Fatalf("mysql %d: code=%d body=%s", code, rec.Code, rec.Body.String())
+		if rec.Code != tc.status || env.Success || env.Message != tc.msg {
+			t.Fatalf("mysql %d: code=%d want=%d body=%s", tc.code, rec.Code, tc.status, rec.Body.String())
 		}
 	}
 }

@@ -126,9 +126,11 @@ type Repository interface {
 	DeleteMovieGenres(ctx context.Context, movieID int64) error
 	InsertMovieGenres(ctx context.Context, movieID int64, genreIDs []int32) error
 	DeleteMovieActors(ctx context.Context, movieID int64) error
+	DeleteReviewsByMovie(ctx context.Context, movieID int64) error
 	InsertMovieActors(ctx context.Context, movieID int64, actorIDs []int64) error
 	HasActiveShowtime(ctx context.Context, movieID int64, now time.Time) (bool, error)
 	LockShowtimeIDsByMovie(ctx context.Context, movieID int64) ([]int64, error)
+	DeleteSeatHoldsByShowtimes(ctx context.Context, showtimeIDs []int64) error
 	HasBookingsForShowtimes(ctx context.Context, showtimeIDs []int64) (bool, error)
 	DeleteShowtimeSeatsByShowtimes(ctx context.Context, showtimeIDs []int64) error
 	DeleteShowtimesByMovie(ctx context.Context, movieID int64) error
@@ -605,6 +607,24 @@ func (r *SQLRepository) InsertMovieGenres(ctx context.Context, movieID int64, ge
 func (r *SQLRepository) DeleteMovieActors(ctx context.Context, movieID int64) error {
 	if _, err := r.q(ctx).ExecContext(ctx, "DELETE FROM movie_actors WHERE movie_id = ?", movieID); err != nil {
 		return fmt.Errorf("delete movie actors: %w", err)
+	}
+	return nil
+}
+
+func (r *SQLRepository) DeleteReviewsByMovie(ctx context.Context, movieID int64) error {
+	if _, err := r.q(ctx).ExecContext(ctx, "DELETE FROM reviews WHERE movie_id = ?", movieID); err != nil {
+		return fmt.Errorf("delete movie reviews: %w", err)
+	}
+	return nil
+}
+
+func (r *SQLRepository) DeleteSeatHoldsByShowtimes(ctx context.Context, showtimeIDs []int64) error {
+	if len(showtimeIDs) == 0 {
+		return nil
+	}
+	query := "DELETE FROM seat_holds WHERE showtime_id IN (" + makePlaceholders(len(showtimeIDs)) + ")"
+	if _, err := r.q(ctx).ExecContext(ctx, query, int64Args(showtimeIDs)...); err != nil {
+		return fmt.Errorf("delete seat holds: %w", err)
 	}
 	return nil
 }

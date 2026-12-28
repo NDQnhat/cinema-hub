@@ -564,19 +564,21 @@ func TestRouteParityAgainstJavaControllers(t *testing.T) {
 		"GET /api/v1/refunds/{id}/proof-url",
 		"GET /api/v1/staff/payments/sepay/check-status/{orderCode}",
 		"POST /api/v1/admin/refunds/{id}/proof",
+		"POST /api/v1/payments/confirm-free/{bookingId}",
 		"POST /api/v1/staff/payments/sepay/create",
 		"POST /api/v1/uploads/image",
 		"PUT /api/v1/bookings/{id}/refund-request",
+		"PUT /api/v1/combos/booking/{bookingId}",
 	}
 	expectedAll = append(expectedAll, goldenGoExtensionRoutes...)
 	sort.Strings(expectedAll)
 
-	if len(chiRoutes) != 194 {
-		t.Errorf("len(chiRoutes) = %d, want 194", len(chiRoutes))
+	if len(chiRoutes) != 196 {
+		t.Errorf("len(chiRoutes) = %d, want 196", len(chiRoutes))
 	}
 	onlyExpected, onlyChi := diffRouteSets(expectedAll, chiRoutes)
 	if len(onlyExpected) > 0 || len(onlyChi) > 0 {
-		t.Fatalf("Expected (184+3+7) vs chi.Walk mismatch:\n  missingInGo=%v\n  extraInGo=%v", onlyExpected, onlyChi)
+		t.Fatalf("Expected (184+3+9) vs chi.Walk mismatch:\n  missingInGo=%v\n  extraInGo=%v", onlyExpected, onlyChi)
 	}
 
 	for _, forbidden := range forbiddenRoutes {

@@ -264,6 +264,11 @@ func (s *LoyaltyService) RedeemPointsForBooking(ctx context.Context, bookingID, 
 		if err := s.repo.UpdateBookingRedemption(txCtx, b.ID, pointsToUse, discount, nextFinal); err != nil {
 			return err
 		}
+		if nextFinal != b.FinalAmount {
+			if err := s.repo.FailPendingPaymentsByBookingID(txCtx, b.ID, now); err != nil {
+				return err
+			}
+		}
 		action := domain.PointActionTypeSpend
 		reason := "Đổi điểm giảm giá đơn #" + b.BookingCode
 		bkID := b.ID

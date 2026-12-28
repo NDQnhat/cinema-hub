@@ -310,6 +310,7 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, h.log, err)
 		return
 	}
+	http.SetCookie(w, buildRefreshCookie("", 0, h.cookieSecure))
 	httpx.WriteJSON(w, http.StatusOK, httpx.NewSuccessNoData("Password changed successfully"))
 }
 

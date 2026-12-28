@@ -245,7 +245,7 @@ func (h *Handler) updateBookingStatus(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, h.log, domain.NewForbiddenException(MsgStaffBookingRefundBlocked))
 		return
 	}
-	if err := h.bookingSvc.UpdateBookingStatus(r.Context(), id, req.Status); err != nil {
+	if err := h.bookingSvc.UpdateBookingStatusByStaff(r.Context(), id, req.Status); err != nil {
 		httpx.WriteError(w, r, h.log, err)
 		return
 	}
@@ -303,7 +303,11 @@ func (h *Handler) createPayment(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, h.log, err)
 		return
 	}
-	resp, err := h.paymentSvc.CreatePayment(r.Context(), &req)
+	if req.Status != nil && *req.Status == domain.PaymentStatusRefunded {
+		httpx.WriteError(w, r, h.log, domain.NewForbiddenException(MsgStaffPaymentRefundBlocked))
+		return
+	}
+	resp, err := h.paymentSvc.CreateStaffCounterPayment(r.Context(), &req)
 	if err != nil {
 		httpx.WriteError(w, r, h.log, err)
 		return
@@ -327,7 +331,7 @@ func (h *Handler) updatePayment(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, h.log, domain.NewForbiddenException(MsgStaffPaymentRefundBlocked))
 		return
 	}
-	resp, err := h.paymentSvc.UpdatePaymentPartial(r.Context(), id, &req)
+	resp, err := h.paymentSvc.UpdateStaffCounterPayment(r.Context(), id, &req)
 	if err != nil {
 		httpx.WriteError(w, r, h.log, err)
 		return
@@ -358,6 +362,10 @@ func (h *Handler) getUserByID(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.userSvc.GetUserByID(r.Context(), id)
 	if err != nil {
 		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	if resp.Role != nil && (strings.EqualFold(*resp.Role, "ROLE_ADMIN") || strings.EqualFold(*resp.Role, "ROLE_STAFF")) {
+		httpx.WriteError(w, r, h.log, domain.NewForbiddenException("Không có quyền xem thông tin tài khoản quản trị hoặc nhân viên"))
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, httpx.NewSuccess(resp, "Success"))

@@ -190,6 +190,9 @@ func (s *OTPService) SendOTP(ctx context.Context, email string, purpose domain.O
 
 		masked := maskEmail(normalizedEmail)
 		if s.mailSender != nil {
+			if capChecker, ok := s.mailSender.(interface{ CanAccept() bool }); ok && !capChecker.CanAccept() {
+				return false, domain.NewBusinessException("Hệ thống gửi email đang bận, vui lòng thử lại sau ít phút")
+			}
 			tx.AfterCommit(func() {
 				if err := s.mailSender.SendHTMLEmail(normalizedEmail, subject, htmlBody, plainFallback); err != nil {
 					s.log.Warn("Failed to enqueue OTP email after commit", "purpose", purpose, "email", masked, "error", err)

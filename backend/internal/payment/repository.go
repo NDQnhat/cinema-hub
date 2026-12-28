@@ -44,6 +44,7 @@ type BookingRecord struct {
 	FinalAmount    int64
 	Status         domain.BookingStatus
 	ExpiresAt      time.Time
+	CreatedAt      *time.Time
 	PointsUsed     int
 	PointsDiscount int64
 }
@@ -120,10 +121,12 @@ type Repository interface {
 	LockBookingByID(ctx context.Context, id int64) (*BookingRecord, error)
 	UpdateBookingStatus(ctx context.Context, id int64, status domain.BookingStatus) error
 	UpdateBookingRedemption(ctx context.Context, id int64, pointsUsed int, pointsDiscount, finalAmount int64) error
+	FailPendingPaymentsByBookingID(ctx context.Context, bookingID int64, now time.Time) error
 
 	FindPaymentBookingID(ctx context.Context, id int64) (*int64, error)
 	FindPaymentBookingIDByTxCode(ctx context.Context, txCode string) (*int64, error)
 	FindSePayCandidateByBookingCode(ctx context.Context, bookingCode string) (*SePayCandidate, error)
+	HasOtherPendingPayment(ctx context.Context, bookingID, excludePaymentID int64) (bool, error)
 	FindPaymentByTxCode(ctx context.Context, txCode string) (*PaymentRecord, error)
 	LockPaymentByID(ctx context.Context, id int64) (*PaymentRecord, error)
 	LockPaymentByTxCode(ctx context.Context, txCode string) (*PaymentRecord, error)
@@ -139,6 +142,7 @@ type Repository interface {
 	DeletePaymentByID(ctx context.Context, id int64) error
 
 	LockRefundRequestByID(ctx context.Context, id int64) (*booking.RefundRequestRecord, error)
+	FindPendingRefundRequestIDByBookingID(ctx context.Context, bookingID int64) (*int64, error)
 	FindRefundRequestByIDWithDetails(ctx context.Context, id int64) (*booking.RefundRequestRecord, error)
 	FindAllRefundRequestsWithDetails(ctx context.Context, status *domain.RefundRequestStatus) ([]booking.RefundRequestRecord, error)
 	UpdateRefundRequestDecision(ctx context.Context, id int64, status domain.RefundRequestStatus, adminNote string, reviewedBy int64, reviewedAt time.Time) error
@@ -196,7 +200,7 @@ func (r *SQLRepository) FindUserByID(ctx context.Context, id int64) (*UserRecord
 func (r *SQLRepository) LockBookingByID(ctx context.Context, id int64) (*BookingRecord, error) {
 	const query = `
 		SELECT id, booking_code, user_id, showtime_id, subtotal_ticket, subtotal_food,
-		       discount_amount, final_amount, status, expires_at, points_used, points_discount
+		       discount_amount, final_amount, status, expires_at, created_at, points_used, points_discount
 		FROM bookings
 		WHERE id = ? FOR UPDATE`
 	var (
@@ -208,13 +212,14 @@ func (r *SQLRepository) LockBookingByID(ctx context.Context, id int64) (*Booking
 		discountRaw   any
 		finalRaw      any
 		statusRaw     sql.NullString
+		createdAt     sql.NullTime
 		pointsUsed    sql.NullInt64
 		pointsDiscRaw any
 	)
 	err := r.q(ctx).QueryRowContext(ctx, query, id).Scan(
 		&rec.ID, &rec.BookingCode, &userID, &showtimeID,
 		&subTicketRaw, &subFoodRaw, &discountRaw, &finalRaw,
-		&statusRaw, &rec.ExpiresAt, &pointsUsed, &pointsDiscRaw,
+		&statusRaw, &rec.ExpiresAt, &createdAt, &pointsUsed, &pointsDiscRaw,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -224,6 +229,7 @@ func (r *SQLRepository) LockBookingByID(ctx context.Context, id int64) (*Booking
 	}
 	rec.UserID = nullInt64Ptr(userID)
 	rec.ShowtimeID = nullInt64Ptr(showtimeID)
+	rec.CreatedAt = nullTimePtr(createdAt)
 	if rec.SubtotalTicket, err = parseDecimalVND(subTicketRaw); err != nil {
 		return nil, fmt.Errorf("parse subtotal_ticket: %w", err)
 	}
@@ -263,6 +269,11 @@ func (r *SQLRepository) UpdateBookingRedemption(ctx context.Context, id int64, p
 	return err
 }
 
+func (r *SQLRepository) FailPendingPaymentsByBookingID(ctx context.Context, bookingID int64, now time.Time) error {
+	_, err := r.q(ctx).ExecContext(ctx, `UPDATE payments SET status = 'FAILED', updated_at = ? WHERE booking_id = ? AND status = 'PENDING'`, now, bookingID)
+	return err
+}
+
 func (r *SQLRepository) FindPaymentBookingID(ctx context.Context, id int64) (*int64, error) {
 	var bookingID int64
 	err := r.q(ctx).QueryRowContext(ctx, `SELECT booking_id FROM payments WHERE id = ?`, id).Scan(&bookingID)
@@ -297,21 +308,6 @@ func (r *SQLRepository) FindSePayCandidateByBookingCode(ctx context.Context, boo
 		LIMIT 1`
 	var c SePayCandidate
 	err := r.q(ctx).QueryRowContext(ctx, sePayQuery, bookingCode).Scan(&c.PaymentID, &c.BookingID)
-	if err == nil {
-		return &c, nil
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
-	}
-
-	const fallbackQuery = `
-		SELECT p.id, p.booking_id
-		FROM payments p
-		JOIN bookings b ON b.id = p.booking_id
-		WHERE b.booking_code = ?
-		ORDER BY p.created_at DESC, p.id DESC
-		LIMIT 1`
-	err = r.q(ctx).QueryRowContext(ctx, fallbackQuery, bookingCode).Scan(&c.PaymentID, &c.BookingID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -319,6 +315,24 @@ func (r *SQLRepository) FindSePayCandidateByBookingCode(ctx context.Context, boo
 		return nil, err
 	}
 	return &c, nil
+}
+
+// HasOtherPendingPayment returns true if bookingID has another PENDING payment row distinct from excludePaymentID.
+func (r *SQLRepository) HasOtherPendingPayment(ctx context.Context, bookingID, excludePaymentID int64) (bool, error) {
+	const query = `
+		SELECT 1
+		FROM payments
+		WHERE booking_id = ? AND id <> ? AND status = 'PENDING'
+		LIMIT 1`
+	var exists int
+	err := r.q(ctx).QueryRowContext(ctx, query, bookingID, excludePaymentID).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 const paymentSingleSelect = `
@@ -604,6 +618,22 @@ const refundRequestWithDetailsSelect = `
 	LEFT JOIN movies m ON m.id = st.movie_id
 	LEFT JOIN users u ON u.id = r.user_id
 	LEFT JOIN users rv ON rv.id = r.reviewed_by`
+
+func (r *SQLRepository) FindPendingRefundRequestIDByBookingID(ctx context.Context, bookingID int64) (*int64, error) {
+	var id int64
+	err := r.q(ctx).QueryRowContext(
+		ctx,
+		`SELECT id FROM refund_requests WHERE booking_id = ? AND status = 'PENDING' ORDER BY id DESC LIMIT 1`,
+		bookingID,
+	).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &id, nil
+}
 
 func (r *SQLRepository) FindRefundRequestByIDWithDetails(ctx context.Context, id int64) (*booking.RefundRequestRecord, error) {
 	rec, err := scanRefundRequestWithDetails(r.q(ctx).QueryRowContext(ctx, refundRequestWithDetailsSelect+` WHERE r.id = ?`, id))

@@ -49,13 +49,13 @@ func (f *fakePaymentService) GetPaymentByID(_ context.Context, id int64) (*payme
 func (f *fakePaymentService) GetPaymentsByBookingID(_ context.Context, _ int64) ([]payment.PaymentResponse, error) {
 	return f.byBkResp, nil
 }
-func (f *fakePaymentService) CreatePayment(_ context.Context, req *payment.PaymentRequest) (*payment.PaymentResponse, error) {
+func (f *fakePaymentService) CreateStaffCounterPayment(_ context.Context, req *payment.PaymentRequest) (*payment.PaymentResponse, error) {
 	f.createReq = req
 	if f.createErr != nil {
 		return nil, f.createErr
 	}
 	if req.Status != nil && *req.Status == domain.PaymentStatusRefunded {
-		return nil, domain.NewBusinessException("Use the refund endpoint to refund a payment")
+		return nil, domain.NewForbiddenException("Chỉ ADMIN mới có quyền hoàn tiền")
 	}
 	if f.createResp != nil {
 		return f.createResp, nil
@@ -63,7 +63,7 @@ func (f *fakePaymentService) CreatePayment(_ context.Context, req *payment.Payme
 	st := domain.PaymentStatusSuccess
 	return &payment.PaymentResponse{ID: 42, Provider: domain.PaymentProviderCash, Amount: 90000, Status: &st}, nil
 }
-func (f *fakePaymentService) UpdatePaymentPartial(_ context.Context, id int64, req *payment.PaymentRequest) (*payment.PaymentResponse, error) {
+func (f *fakePaymentService) UpdateStaffCounterPayment(_ context.Context, id int64, req *payment.PaymentRequest) (*payment.PaymentResponse, error) {
 	f.partialCalls++
 	f.partialID = id
 	f.partialReq = req
@@ -199,12 +199,12 @@ func TestStaffPortalSecurityAndAll15Endpoints(t *testing.T) {
 		t.Fatalf("PUT /staff/payments/1 partial = %d calls=%d body=%s", rec.Code, paymentSvc.partialCalls, rec.Body.String())
 	}
 
-	// POST /staff/payments REFUNDED -> 400 (exact Java parity).
+	// POST /staff/payments REFUNDED -> 403 (fail-closed, consistent with PUT /staff/payments/{id}).
 	rec = httptest.NewRecorder()
 	req = withPrincipal(httptest.NewRequest(http.MethodPost, "/api/v1/staff/payments", strings.NewReader(`{"booking_id":10,"transaction_code":"T1","status":"REFUNDED"}`)), staffP)
 	r.ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("POST /staff/payments REFUNDED = %d, want 400 body=%s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("POST /staff/payments REFUNDED = %d, want 403 body=%s", rec.Code, rec.Body.String())
 	}
 
 	// POST /staff/payments CASH/SEPAY -> 201.

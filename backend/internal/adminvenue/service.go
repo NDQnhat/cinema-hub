@@ -983,10 +983,12 @@ func (s *Service) UpdateShowtime(ctx context.Context, id int64, req ShowtimeRequ
 			if movie == nil {
 				return domain.NewResourceNotFoundException(fmt.Sprintf("Movie not found: %d", movieID))
 			}
+			origRoomID := showtime.RoomID
 			showtime.MovieID = movie.ID
 			if req.RoomID != nil {
 				showtime.RoomID = targetRoom.ID
 			}
+			roomChanged := showtime.RoomID != origRoomID
 
 			now := s.now()
 			startTime := alignWallClock(showtime.StartTime, now.Location())
@@ -1025,7 +1027,33 @@ func (s *Service) UpdateShowtime(ctx context.Context, id int64, req ShowtimeRequ
 			if err := s.repo.UpdateShowtime(txCtx, *showtime); err != nil {
 				return err
 			}
-			if err := s.refreshAvailableSeatPrices(txCtx, *showtime, targetRoom.RoomType); err != nil {
+			if roomChanged {
+				if err := s.repo.DeleteShowtimeSeatsByShowtime(txCtx, showtime.ID); err != nil {
+					return err
+				}
+				seats, err := s.repo.ListSeatsForShowtimeInit(txCtx, targetRoom.ID)
+				if err != nil {
+					return err
+				}
+				if len(seats) > 0 {
+					pricer := s.newSurchargeMemo(targetRoom.RoomType, showtime.StartTime)
+					inserts := make([]ShowtimeSeatInsert, 0, len(seats))
+					for _, seat := range seats {
+						price, err := pricer.totalPrice(txCtx, showtime.BasePrice, seat.SeatTypeID, seat.ExtraPrice)
+						if err != nil {
+							return err
+						}
+						inserts = append(inserts, ShowtimeSeatInsert{
+							ShowtimeID: showtime.ID,
+							SeatID:     seat.SeatID,
+							Price:      price,
+						})
+					}
+					if err := s.repo.InsertShowtimeSeats(txCtx, inserts); err != nil {
+						return err
+					}
+				}
+			} else if err := s.refreshAvailableSeatPrices(txCtx, *showtime, targetRoom.RoomType); err != nil {
 				return err
 			}
 

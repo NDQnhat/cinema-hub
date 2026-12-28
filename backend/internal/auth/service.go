@@ -3,7 +3,9 @@ package auth
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -372,7 +374,32 @@ func (s *Service) LoginWithGoogle(ctx context.Context, idToken string) (*LoginRe
 			if !user.IsActive {
 				return domain.NewAccountDisabledError("Tài khoản đã bị vô hiệu hóa")
 			}
+			if user.ProviderID != nil && strings.TrimSpace(*user.ProviderID) != "" && *user.ProviderID != info.Sub {
+				return domain.NewForbiddenException("Tài khoản đã được liên kết với một tài khoản Google khác")
+			}
 			needsUpdate := false
+			// Pre-hijack protection: if an unverified LOCAL account is claimed via verified Google OAuth,
+			// replace its password with a random secret so an attacker who pre-registered the email cannot log in.
+			if user.EmailVerifiedAt == nil && (user.AuthProvider == nil || strings.EqualFold(*user.AuthProvider, "LOCAL")) {
+				if hasElevatedRole(user.Roles) {
+					return domain.NewForbiddenException("Không thể tự động liên kết Google cho tài khoản quản trị chưa xác thực")
+				}
+				randomSecret, genErr := generateUUIDv4()
+				if genErr != nil {
+					return genErr
+				}
+				newHash, hashErr := s.encoder.Hash(randomSecret)
+				if hashErr != nil {
+					return hashErr
+				}
+				if err := s.userRepo.UpdatePassword(txCtx, user.ID, newHash, nil, now); err != nil {
+					return err
+				}
+				provider := "GOOGLE"
+				user.AuthProvider = &provider
+				user.PasswordHash = newHash
+				needsUpdate = true
+			}
 			if user.EmailVerifiedAt == nil {
 				v := now
 				user.EmailVerifiedAt = &v
@@ -384,7 +411,6 @@ func (s *Service) LoginWithGoogle(ctx context.Context, idToken string) (*LoginRe
 				needsUpdate = true
 			}
 			if user.AuthProvider == nil || strings.TrimSpace(*user.AuthProvider) == "" {
-				// Preserve existing "LOCAL" for pre-existing local accounts.
 				provider := "GOOGLE"
 				user.AuthProvider = &provider
 				needsUpdate = true
@@ -476,7 +502,14 @@ func (s *Service) RefreshToken(ctx context.Context, token string) (*LoginRespons
 		}
 
 		now := s.now()
-		if rt.IsRevoked || rt.ExpiryDate.Before(now) {
+		if rt.IsRevoked {
+			// Reuse detection: invalidate all active refresh tokens for this user.
+			if _, revErr := s.refreshRepo.RevokeAllByUserID(txCtx, rt.UserID); revErr != nil {
+				return revErr
+			}
+			return domain.NewBusinessException("Refresh token is expired or revoked")
+		}
+		if rt.ExpiryDate.Before(now) {
 			return domain.NewBusinessException("Refresh token is expired or revoked")
 		}
 
@@ -561,6 +594,9 @@ func (s *Service) UpdateProfile(ctx context.Context, userID int64, req UpdatePro
 		if user == nil {
 			return domain.NewResourceNotFoundException(fmt.Sprintf("User not found: %d", userID))
 		}
+		if !user.IsActive {
+			return domain.NewAccountDisabledError("Tài khoản đã bị vô hiệu hóa")
+		}
 
 		fullName := strings.TrimSpace(req.FullName)
 		phoneToSave := user.Phone
@@ -614,6 +650,9 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, oldPassword,
 		if user == nil {
 			return domain.NewResourceNotFoundException(fmt.Sprintf("User not found: %d", userID))
 		}
+		if !user.IsActive {
+			return domain.NewAccountDisabledError("Tài khoản đã bị vô hiệu hóa")
+		}
 
 		if !s.encoder.Verify(oldPassword, user.PasswordHash) {
 			// httpx.WriteError maps this to HTTP 401 INVALID_CREDENTIALS ("Email hoặc mật khẩu không đúng").
@@ -648,7 +687,15 @@ func (s *Service) RequestPasswordResetOTP(ctx context.Context, email string) err
 		return err
 	}
 	if user != nil && user.IsActive {
-		return s.otpSvc.SendOTP(ctx, normalizedEmail, domain.OtpPurposeResetPassword, user.FullName)
+		if err := s.otpSvc.SendOTP(ctx, normalizedEmail, domain.OtpPurposeResetPassword, user.FullName); err != nil {
+			// Anti-enumeration: never expose per-email 429 rate-limit/cooldown errors to callers.
+			var rateErr *domain.TooManyRequestsException
+			if errors.As(err, &rateErr) {
+				slog.Warn("Suppressed password reset OTP rate-limit error for anti-enumeration", "email", maskEmail(normalizedEmail))
+				return nil
+			}
+			return err
+		}
 	}
 	return nil
 }
@@ -723,10 +770,16 @@ func (s *Service) PurgeExpiredAndRevokedTokens(ctx context.Context) error {
 }
 
 func mapToUserResponse(user *User) UserResponse {
-	var roleID *int32
-	if len(user.Roles) > 0 {
-		id := user.Roles[0].ID
+	primary := resolvePrimaryRole(user.Roles)
+	var (
+		roleID   *int32
+		roleSlug *string
+	)
+	if primary != nil {
+		id := primary.ID
+		slug := primary.Slug
 		roleID = &id
+		roleSlug = &slug
 	}
 	var dob *string
 	if user.DateOfBirth != nil {
@@ -747,27 +800,42 @@ func mapToUserResponse(user *User) UserResponse {
 		LastLoginAt:     formatTimePtr(user.LastLoginAt),
 		CreatedAt:       formatTimePtr(user.CreatedAt),
 		UpdatedAt:       formatTimePtr(user.UpdatedAt),
-		Role:            resolvePrimaryRoleSlug(user.Roles),
+		Role:            roleSlug,
 	}
 }
 
-func resolvePrimaryRoleSlug(roles []Role) *string {
+func resolvePrimaryRole(roles []Role) *Role {
 	if len(roles) == 0 {
 		return nil
 	}
-	for _, r := range roles {
-		if strings.EqualFold(r.Slug, "ROLE_ADMIN") {
-			slug := r.Slug
-			return &slug
+	for i := range roles {
+		if strings.EqualFold(roles[i].Slug, "ROLE_ADMIN") {
+			return &roles[i]
 		}
 	}
-	for _, r := range roles {
-		if strings.EqualFold(r.Slug, "ROLE_STAFF") {
-			slug := r.Slug
-			return &slug
+	for i := range roles {
+		if strings.EqualFold(roles[i].Slug, "ROLE_STAFF") {
+			return &roles[i]
 		}
 	}
-	slug := roles[0].Slug
+	return &roles[0]
+}
+
+func hasElevatedRole(roles []Role) bool {
+	for _, r := range roles {
+		if strings.EqualFold(r.Slug, "ROLE_ADMIN") || strings.EqualFold(r.Slug, "ROLE_STAFF") {
+			return true
+		}
+	}
+	return false
+}
+
+func resolvePrimaryRoleSlug(roles []Role) *string {
+	primary := resolvePrimaryRole(roles)
+	if primary == nil {
+		return nil
+	}
+	slug := primary.Slug
 	return &slug
 }
 

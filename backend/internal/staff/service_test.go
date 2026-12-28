@@ -246,6 +246,10 @@ func (f *fakeStaffRepo) UpdateBookingTotals(_ context.Context, bookingID, subtot
 	return nil
 }
 
+func (f *fakeStaffRepo) FailPendingPaymentsByBookingID(_ context.Context, _ int64, _ time.Time) error {
+	return nil
+}
+
 func (f *fakeStaffRepo) FindUserIDByEmail(_ context.Context, email string) (*int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -346,7 +350,7 @@ func (f *fakeBookingService) CreateBooking(_ context.Context, userID, showtimeID
 	return &booking.BookingResponse{ID: 500, BookingCode: "BK500", UserID: ptrI64(userID), ShowtimeID: ptrI64(showtimeID), Status: domain.BookingStatusPending, Tickets: []booking.TicketResponse{}, Combos: []booking.BookingComboItemResponse{}}, nil
 }
 
-func (f *fakeBookingService) UpdateBookingStatus(_ context.Context, bookingID int64, status *domain.BookingStatus) error {
+func (f *fakeBookingService) UpdateBookingStatusByStaff(_ context.Context, bookingID int64, status *domain.BookingStatus) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.updateCalls = append(f.updateCalls, bookingStatusCall{id: bookingID, status: status})

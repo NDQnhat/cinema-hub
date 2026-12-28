@@ -486,7 +486,7 @@ func TestHandlerValidationAliasesJSONContractsAnd1048(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Cannot complete request because related data still exists.") {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Invalid or missing required field value.") {
 		t.Fatalf("mysql 1048 = %d; body=%s", rec.Code, rec.Body.String())
 	}
 

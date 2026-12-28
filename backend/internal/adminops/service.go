@@ -475,13 +475,11 @@ func (s *Service) CreatePromotion(ctx context.Context, req PromotionRequest) (Pr
 	var resp PromotionResponse
 	err := database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
 		var rec PromotionRecord
-		applyPromotionRequest(&rec, req)
+		applyPromotionRequest(&rec, req, true)
+		zero := 0
+		rec.UsedCount = &zero
 		if err := s.validatePromotion(txCtx, &rec, nil); err != nil {
 			return err
-		}
-		if rec.UsedCount == nil {
-			zero := 0
-			rec.UsedCount = &zero
 		}
 		now := s.now()
 		rec.CreatedAt = &now
@@ -524,7 +522,7 @@ func (s *Service) UpdatePromotion(ctx context.Context, id int64, req PromotionRe
 				existing.UsedCount = &zeroUsed
 			}
 		}
-		applyPromotionRequest(existing, req)
+		applyPromotionRequest(existing, req, false)
 		if err := s.validatePromotion(txCtx, existing, &id); err != nil {
 			return err
 		}
@@ -553,7 +551,7 @@ func (s *Service) DeletePromotion(ctx context.Context, id int64) error {
 	})
 }
 
-func applyPromotionRequest(rec *PromotionRecord, req PromotionRequest) {
+func applyPromotionRequest(rec *PromotionRecord, req PromotionRequest, isCreate bool) {
 	if req.Code != nil {
 		rec.Code = strings.ToUpper(strings.TrimSpace(*req.Code))
 	}
@@ -579,9 +577,9 @@ func applyPromotionRequest(rec *PromotionRecord, req PromotionRequest) {
 		v := *req.UsageLimit
 		rec.UsageLimit = &v
 	}
-	if req.UsedCount != nil {
-		v := *req.UsedCount
-		rec.UsedCount = &v
+	if isCreate {
+		zero := 0
+		rec.UsedCount = &zero
 	}
 	if req.StartTime != nil {
 		rec.StartTime = req.StartTime.Time
@@ -599,12 +597,17 @@ func (s *Service) validatePromotion(ctx context.Context, rec *PromotionRecord, c
 	if strings.TrimSpace(rec.Code) == "" {
 		return domain.NewBusinessException("Promotion code is required")
 	}
+	if len([]rune(strings.TrimSpace(rec.Code))) > 50 {
+		return domain.NewBusinessException("Promotion code must not exceed 50 characters")
+	}
+	if rec.Description != nil && len([]rune(*rec.Description)) > 255 {
+		return domain.NewBusinessException("Promotion description must not exceed 255 characters")
+	}
 	if rec.DiscountType == "" || !rec.DiscountType.IsValid() {
 		return domain.NewBusinessException("discountType is required")
 	}
-	// On create, discount_value may be unset if caller omitted it; guard via helper in create path too.
-	if rec.DiscountValue < 0 {
-		return domain.NewBusinessException("discountValue must be greater than or equal to 0")
+	if rec.DiscountValue <= 0 {
+		return domain.NewBusinessException("discountValue must be greater than 0")
 	}
 	if rec.DiscountType == domain.DiscountTypePercent && rec.DiscountValue > 100 {
 		return domain.NewBusinessException("PERCENT discountValue must not exceed 100")
@@ -814,6 +817,9 @@ func (s *Service) UpdateUser(ctx context.Context, actorID *int64, id int64, req 
 		var normalizedEmail *string
 		if req.Email != nil {
 			e := strings.ToLower(strings.TrimSpace(*req.Email))
+			if e == "" {
+				return domain.NewBusinessException("Email cannot be blank")
+			}
 			normalizedEmail = &e
 			if !strings.EqualFold(e, existing.Email) {
 				exists, err := s.repo.ExistsUserByEmail(txCtx, e)
@@ -824,6 +830,12 @@ func (s *Service) UpdateUser(ctx context.Context, actorID *int64, id int64, req 
 					return domain.NewConflictException(msgEmailTaken)
 				}
 			}
+		}
+		if req.FullName != nil && strings.TrimSpace(*req.FullName) == "" {
+			return domain.NewBusinessException("Full name cannot be blank")
+		}
+		if req.AvatarURL != nil && len([]rune(*req.AvatarURL)) > 500 {
+			return domain.NewBusinessException("Avatar URL must not exceed 500 characters")
 		}
 
 		var passwordHash *string
@@ -867,7 +879,7 @@ func (s *Service) UpdateUser(ctx context.Context, actorID *int64, id int64, req 
 
 		now := s.now()
 		if err := s.repo.UpdateUser(txCtx, *existing, passwordHash, now); err != nil {
-			if mapped := mapUserDuplicateErr(err, false); mapped != nil {
+			if mapped := mapUserDuplicateErr(err, true); mapped != nil {
 				return mapped
 			}
 			return err

@@ -13,8 +13,9 @@ type txContextKey struct{}
 // Tx wraps *sql.Tx and maintains an ordered list of AfterCommit callbacks that run
 // strictly after Commit succeeds so SMTP / SSE I/O never holds DB locks or connections.
 type Tx struct {
-	tx          *sql.Tx
-	afterCommit []func()
+	tx           *sql.Tx
+	afterCommit  []func()
+	rollbackOnly bool
 }
 
 // Raw returns the underlying *sql.Tx.
@@ -116,6 +117,7 @@ func joinExistingTx(ctx context.Context, existing *Tx, fn func(ctx context.Conte
 	err := fn(ctx, existing)
 	if err != nil {
 		existing.afterCommit = existing.afterCommit[:prev]
+		existing.rollbackOnly = true
 	}
 	return err
 }
@@ -136,6 +138,11 @@ func runNewTx(ctx context.Context, sqlTx *sql.Tx, fn func(ctx context.Context, t
 		_ = sqlTx.Rollback()
 		tx.afterCommit = nil
 		return err
+	}
+	if tx.rollbackOnly {
+		_ = sqlTx.Rollback()
+		tx.afterCommit = nil
+		return errors.New("transaction marked rollback-only by nested failure")
 	}
 
 	if err := sqlTx.Commit(); err != nil {

@@ -42,17 +42,30 @@ var allowedImageContentTypes = map[string]string{
 	"image/webp": ".webp",
 }
 
-// allowedFolders defines the strict allow-list of logical upload folders.
+// allowedFolders defines public upload folders accepted by POST /api/v1/uploads/image.
 // Boolean value indicates whether ROLE_ADMIN is required.
+// Private folders like "refund-proofs" are intentionally excluded so they can only be
+// uploaded via UploadAuthenticatedImage.
 var allowedFolders = map[string]bool{
-	"avatars":       false, // any authenticated user
-	"movies":        true,
-	"actors":        true,
-	"directors":     true,
-	"news":          true,
-	"combos":        true,
-	"users":         true,
+	"avatars":   false, // any authenticated user
+	"movies":    true,
+	"actors":    true,
+	"directors": true,
+	"news":      true,
+	"combos":    true,
+	"users":     true,
+}
+
+var allowedPrivateFolders = map[string]bool{
 	"refund-proofs": true,
+}
+
+var allowedDownloadFormats = map[string]bool{
+	"jpg":  true,
+	"jpeg": true,
+	"png":  true,
+	"gif":  true,
+	"webp": true,
 }
 
 // UploadRequest contains validated image bytes and target folder.
@@ -166,7 +179,7 @@ func (c *Client) IsConfigured() bool {
 	return (c.apiKey != "" && c.apiSecret != "") || c.uploadPreset != ""
 }
 
-// ValidateFolder returns the normalized folder name and whether ADMIN role is required.
+// ValidateFolder returns the normalized public folder name and whether ADMIN role is required.
 func ValidateFolder(raw string) (folder string, adminOnly bool, ok bool) {
 	f := strings.ToLower(strings.TrimSpace(raw))
 	if f == "" {
@@ -177,6 +190,12 @@ func ValidateFolder(raw string) (folder string, adminOnly bool, ok bool) {
 		return "", false, false
 	}
 	return f, adminOnly, true
+}
+
+// ValidatePrivateFolder validates folders restricted to authenticated/private Cloudinary delivery.
+func ValidatePrivateFolder(raw string) (string, bool) {
+	f := strings.ToLower(strings.TrimSpace(raw))
+	return f, allowedPrivateFolders[f]
 }
 
 // DetectAndValidateImage validates non-empty size, MaxImageBytes cap, and raster magic bytes.
@@ -320,9 +339,9 @@ func (c *Client) UploadAuthenticatedImage(ctx context.Context, req UploadRequest
 	if c == nil || c.cloudName == "" || c.apiKey == "" || c.apiSecret == "" {
 		return UploadResult{}, ErrNotConfigured
 	}
-	folder, _, ok := ValidateFolder(req.Folder)
+	folder, ok := ValidatePrivateFolder(req.Folder)
 	if !ok {
-		return UploadResult{}, fmt.Errorf("Thư mục upload không hợp lệ: %q", req.Folder)
+		return UploadResult{}, fmt.Errorf("Thư mục upload riêng tư không hợp lệ: %q", req.Folder)
 	}
 	_, ext, err := DetectAndValidateImage(req.Data)
 	if err != nil {
@@ -420,8 +439,8 @@ func (c *Client) GeneratePrivateDownloadURL(publicID, format string, ttl time.Du
 		return "", time.Time{}, ErrNotConfigured
 	}
 	pid := strings.TrimSpace(publicID)
-	if pid == "" {
-		return "", time.Time{}, errors.New("public_id is required")
+	if pid == "" || strings.Contains(pid, "..") {
+		return "", time.Time{}, errors.New("public_id is invalid")
 	}
 	if ttl <= 0 {
 		ttl = SignedURLTTL
@@ -434,6 +453,9 @@ func (c *Client) GeneratePrivateDownloadURL(publicID, format string, ttl time.Du
 	if fmtStr == "" {
 		fmtStr = "jpg"
 	}
+	if !allowedDownloadFormats[fmtStr] {
+		return "", time.Time{}, fmt.Errorf("unsupported download format: %q", fmtStr)
+	}
 
 	signParams := map[string]string{
 		"expires_at": exp,
@@ -444,14 +466,14 @@ func (c *Client) GeneratePrivateDownloadURL(publicID, format string, ttl time.Du
 	}
 	sig := SignParams(signParams, c.apiSecret)
 
-	// Build URL manually using net/url values for strict encoding.
+	// Build URL manually using strict path and query escaping.
 	endpoint := fmt.Sprintf(
 		"%s/v1_1/%s/image/download?api_key=%s&expires_at=%s&format=%s&public_id=%s&signature=%s&timestamp=%s&type=authenticated",
 		c.baseURL,
-		c.cloudName,
-		c.apiKey,
+		url.PathEscape(c.cloudName),
+		queryEscape(c.apiKey),
 		exp,
-		fmtStr,
+		queryEscape(fmtStr),
 		queryEscape(pid),
 		sig,
 		ts,

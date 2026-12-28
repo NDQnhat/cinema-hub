@@ -352,6 +352,29 @@ func (s *RefundService) RefundDirectPaymentByAdmin(
 		if loaded == nil {
 			return domain.NewResourceNotFoundException(fmt.Sprintf("Payment not found: %d", paymentID))
 		}
+		if pendingReqID, err := s.repo.FindPendingRefundRequestIDByBookingID(txCtx, loaded.BookingID); err != nil {
+			return err
+		} else if pendingReqID != nil {
+			reviewerID := adminID
+			if actorID != nil {
+				reviewerID = *actorID
+			}
+			closeNote := "Đã hoàn tiền trực tiếp từ trang quản lý thanh toán: " + auditMessage
+			if err := s.repo.UpdateRefundRequestDecision(txCtx, *pendingReqID, domain.RefundRequestStatusApproved, closeNote, reviewerID, now); err != nil {
+				return err
+			}
+			if err := s.repo.InsertAuditLog(txCtx, AuditLogRecord{
+				UserID:     actorID,
+				Action:     "REFUND_APPROVED",
+				EntityName: "refund_requests",
+				EntityID:   *pendingReqID,
+				OldData:    marshalAuditJSON(map[string]any{"status": string(domain.RefundRequestStatusPending)}),
+				NewData:    marshalAuditJSON(map[string]any{"status": string(domain.RefundRequestStatusApproved), "source": "DIRECT_PAYMENT_REFUND"}),
+				CreatedAt:  now,
+			}); err != nil {
+				return err
+			}
+		}
 		mapped := mapPaymentResponse(*loaded)
 		resp = &mapped
 
@@ -364,7 +387,7 @@ func (s *RefundService) RefundDirectPaymentByAdmin(
 			if loaded.UserFullName != nil {
 				fullName = *loaded.UserFullName
 			}
-			amount := int64(0)
+			amount := loaded.Amount
 			if loaded.BookingFinalAmount != nil {
 				amount = *loaded.BookingFinalAmount
 			}
@@ -487,7 +510,7 @@ func marshalAuditJSON(data map[string]any) *string {
 
 // UploadRefundProof uploads a private (authenticated) refund transfer receipt to Cloudinary
 // and stores only public_id + format + uploaded_at in refund_requests.
-func (s *RefundService) UploadRefundProof(ctx context.Context, requestID int64, filename string, data []byte) (*booking.RefundRequestResponse, error) {
+func (s *RefundService) UploadRefundProof(ctx context.Context, requestID int64, filename string, data []byte, adminID ...int64) (*booking.RefundRequestResponse, error) {
 	if s.cloudinary == nil || !s.cloudinary.IsConfigured() {
 		return nil, cloudinary.ErrNotConfigured
 	}
@@ -497,6 +520,9 @@ func (s *RefundService) UploadRefundProof(ctx context.Context, requestID int64, 
 	}
 	if existing == nil {
 		return nil, domain.NewResourceNotFoundException(fmt.Sprintf("Không tìm thấy yêu cầu hoàn tiền: %d", requestID))
+	}
+	if existing.Status == domain.RefundRequestStatusRejected {
+		return nil, domain.NewBusinessException("Không thể tải ảnh chứng từ cho yêu cầu hoàn tiền đã bị từ chối")
 	}
 
 	upRes, err := s.cloudinary.UploadAuthenticatedImage(ctx, cloudinary.UploadRequest{
@@ -509,8 +535,24 @@ func (s *RefundService) UploadRefundProof(ctx context.Context, requestID int64, 
 	}
 
 	now := s.now()
+	var actorID *int64
+	if len(adminID) > 0 && adminID[0] > 0 {
+		id := adminID[0]
+		actorID = &id
+	}
 	if err := database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
-		return s.repo.UpdateRefundProof(txCtx, requestID, upRes.PublicID, upRes.Format, now)
+		if err := s.repo.UpdateRefundProof(txCtx, requestID, upRes.PublicID, upRes.Format, now); err != nil {
+			return err
+		}
+		return s.repo.InsertAuditLog(txCtx, AuditLogRecord{
+			UserID:     actorID,
+			Action:     "REFUND_PROOF_UPLOADED",
+			EntityName: "refund_requests",
+			EntityID:   requestID,
+			OldData:    marshalAuditJSON(map[string]any{"status": string(existing.Status)}),
+			NewData:    marshalAuditJSON(map[string]any{"format": upRes.Format, "uploaded": true}),
+			CreatedAt:  now,
+		})
 	}); err != nil {
 		return nil, err
 	}

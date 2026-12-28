@@ -236,4 +236,23 @@ func TestHandlerRBACAndUnconfigured503(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "https://res.cloudinary.com/demo/image/upload/v1/cinema-hub/movies/ok.png") {
 		t.Fatalf("ADMIN upload status = %d body=%s", rec.Code, rec.Body.String())
 	}
+
+	// Private folder "refund-proofs" MUST be rejected on public upload endpoint even for ADMIN.
+	rec = httptest.NewRecorder()
+	r2.ServeHTTP(rec, withUser(newMultipartImageRequest(t, "/uploads/image", "refund-proofs", "proof.png", validPNG), "ROLE_ADMIN"))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("ADMIN public upload to refund-proofs = %d, want 400 body=%s", rec.Code, rec.Body.String())
+	}
+
+	// GeneratePrivateDownloadURL rejects path traversal and invalid formats, and escapes query params.
+	if _, _, err := client.GeneratePrivateDownloadURL("../secret", "png", 0); err == nil {
+		t.Fatal("expected error for public_id traversal")
+	}
+	if _, _, err := client.GeneratePrivateDownloadURL("cinema-hub/refund-proofs/abc", "svg", 0); err == nil {
+		t.Fatal("expected error for unsupported format svg")
+	}
+	dlURL, _, err := client.GeneratePrivateDownloadURL("cinema-hub/refund-proofs/abc", "png", 0)
+	if err != nil || !strings.Contains(dlURL, "type=authenticated") || !strings.Contains(dlURL, "format=png") {
+		t.Fatalf("GeneratePrivateDownloadURL failed: url=%s err=%v", dlURL, err)
+	}
 }

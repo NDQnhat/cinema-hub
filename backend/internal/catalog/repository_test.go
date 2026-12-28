@@ -94,7 +94,7 @@ func TestSearchMovieIDsZeroTotalSkipsIDQueryAndDurationSort(t *testing.T) {
 	ctx := context.Background()
 
 	kw := "nope"
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT COUNT(DISTINCT m.id) FROM movies m LEFT JOIN movie_actors ma ON ma.movie_id = m.id LEFT JOIN actors a ON a.id = ma.actor_id WHERE (LOWER(m.title) LIKE ? OR LOWER(a.full_name) LIKE ?)")).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT COUNT(DISTINCT m.id) FROM movies m LEFT JOIN movie_actors ma ON ma.movie_id = m.id LEFT JOIN actors a ON a.id = ma.actor_id WHERE (LOWER(m.title) LIKE ? ESCAPE '\\' OR LOWER(a.full_name) LIKE ? ESCAPE '\\')`)).
 		WithArgs("%nope%", "%nope%").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 
@@ -165,8 +165,8 @@ func TestCinemaShowtimeComboReviewPromotionNewsQueries(t *testing.T) {
 		t.Fatalf("CountRoomsByCinema = (%v, %v)", counts, err)
 	}
 
-	// Showtime joins movie, room, cinema in one query.
-	mock.ExpectQuery(regexp.QuoteMeta("JOIN movies m ON m.id = s.movie_id JOIN rooms r ON r.id = s.room_id JOIN cinemas c ON c.id = r.cinema_id WHERE s.movie_id = ? AND s.start_time >= ? AND s.start_time < ? ORDER BY s.start_time ASC")).
+	// Showtime joins movie, room, cinema in one query (filtering soft-deleted venues).
+	mock.ExpectQuery(regexp.QuoteMeta("JOIN movies m ON m.id = s.movie_id JOIN rooms r ON r.id = s.room_id JOIN cinemas c ON c.id = r.cinema_id WHERE s.movie_id = ? AND s.start_time >= ? AND s.start_time < ? AND r.is_deleted = b'0' AND c.is_deleted = b'0' ORDER BY s.start_time ASC")).
 		WithArgs(int64(3), now, now.Add(24*time.Hour)).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "movie_id", "room_id", "room_name", "cinema_id", "cinema_name", "cinema_address",
@@ -239,10 +239,10 @@ func TestActionLockingConditionalUpdateAndDupEntry(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.Local)
 
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT id, user_id, status, expires_at, subtotal_food, discount_amount, final_amount FROM bookings WHERE id = ? FOR UPDATE")).
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT id, user_id, status, expires_at, subtotal_ticket, subtotal_food, discount_amount, final_amount, points_used, points_discount FROM bookings WHERE id = ? FOR UPDATE")).
 		WithArgs(int64(42)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "user_id", "status", "expires_at", "subtotal_food", "discount_amount", "final_amount"}).
-			AddRow(42, 7, "PENDING", now.Add(10*time.Minute), nil, nil, []byte("100000")))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "user_id", "status", "expires_at", "subtotal_ticket", "subtotal_food", "discount_amount", "final_amount", "points_used", "points_discount"}).
+			AddRow(42, 7, "PENDING", now.Add(10*time.Minute), []byte("100000"), nil, nil, []byte("100000"), 0, []byte("0")))
 	if b, err := repo.FindBookingForUpdate(ctx, 42); err != nil || b == nil || b.FinalAmount.Int64 != 100000 {
 		t.Fatalf("FindBookingForUpdate = (%+v, %v)", b, err)
 	}

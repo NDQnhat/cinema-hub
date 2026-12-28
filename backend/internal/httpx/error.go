@@ -162,8 +162,20 @@ func WriteError(w http.ResponseWriter, r *http.Request, log *slog.Logger, err er
 		log.Warn("Soft delete blocked", "request_id", reqID, "message", softDelErr.Message)
 		writeErrorBody(w, http.StatusConflict, softDelErr.Message, "SOFT_DELETE_BLOCKED", nil, softDelErr.Preview, reqID)
 
-	case errors.As(err, &mysqlErr) && (mysqlErr.Number == 1451 || mysqlErr.Number == 1452 || mysqlErr.Number == 1062 || mysqlErr.Number == 1048 || mysqlErr.Number == 1406 || mysqlErr.Number == 1264):
-		log.Warn("Data integrity violation", "request_id", reqID, "mysql_code", mysqlErr.Number)
+	case errors.As(err, &mysqlErr) && mysqlErr.Number == 1062:
+		log.Warn("Duplicate key violation", "request_id", reqID, "mysql_code", mysqlErr.Number)
+		writeErrorBody(w, http.StatusConflict, "Data already exists.", "", nil, nil, reqID)
+
+	case errors.As(err, &mysqlErr) && mysqlErr.Number == 1406:
+		log.Warn("Data too long violation", "request_id", reqID, "mysql_code", mysqlErr.Number)
+		writeErrorBody(w, http.StatusBadRequest, "Input value exceeds maximum allowed length.", "", nil, nil, reqID)
+
+	case errors.As(err, &mysqlErr) && (mysqlErr.Number == 1048 || mysqlErr.Number == 1264):
+		log.Warn("Invalid column constraint violation", "request_id", reqID, "mysql_code", mysqlErr.Number)
+		writeErrorBody(w, http.StatusBadRequest, "Invalid or missing required field value.", "", nil, nil, reqID)
+
+	case errors.As(err, &mysqlErr) && (mysqlErr.Number == 1451 || mysqlErr.Number == 1452):
+		log.Warn("Foreign key constraint violation", "request_id", reqID, "mysql_code", mysqlErr.Number)
 		writeErrorBody(w, http.StatusBadRequest, "Cannot complete request because related data still exists.", "", nil, nil, reqID)
 
 	default:

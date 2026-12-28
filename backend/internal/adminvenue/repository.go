@@ -845,6 +845,7 @@ const showtimeSelectAllQuery = "SELECT s.id, s.movie_id, s.room_id, r.name, c.id
 	"JOIN movies m ON m.id = s.movie_id " +
 	"JOIN rooms r ON r.id = s.room_id " +
 	"JOIN cinemas c ON c.id = r.cinema_id " +
+	"WHERE r.is_deleted = b'0' AND c.is_deleted = b'0' " +
 	"ORDER BY s.start_time DESC"
 
 func (r *SQLRepository) ListAllShowtimes(ctx context.Context) ([]catalog.ShowtimeRecord, error) {
@@ -990,11 +991,11 @@ func (r *SQLRepository) CreateShowtime(ctx context.Context, rec ShowtimeWriteRec
 	return id, nil
 }
 
-// ListSeatsForShowtimeInit preserves Java ShowtimeServiceImpl.createShowtime (includes is_active = b'0' non-deleted seats).
+// ListSeatsForShowtimeInit returns active, non-deleted seats for showtime seat initialization.
 func (r *SQLRepository) ListSeatsForShowtimeInit(ctx context.Context, roomID int64) ([]SeatInitRow, error) {
 	const query = "SELECT s.id, s.seat_type_id, st.extra_price " +
 		"FROM seats s LEFT JOIN seat_types st ON st.id = s.seat_type_id " +
-		"WHERE s.room_id = ? AND s.is_deleted = b'0' ORDER BY s.id ASC"
+		"WHERE s.room_id = ? AND s.is_deleted = b'0' AND (s.is_active IS NULL OR s.is_active != b'0') ORDER BY s.id ASC"
 	rows, err := r.q(ctx).QueryContext(ctx, query, roomID)
 	if err != nil {
 		return nil, fmt.Errorf("list seats for showtime init: %w", err)

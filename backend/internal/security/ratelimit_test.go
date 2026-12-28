@@ -103,6 +103,7 @@ func TestAuthRateLimitTrustProxyMaxBucketsAndConcurrency(t *testing.T) {
 	now := time.Date(2026, 12, 26, 10, 0, 0, 0, time.UTC)
 	mw := AuthRateLimit(AuthRateLimitConfig{
 		TrustProxyHeaders: true,
+		TrustProxyHops:    1,
 		Window:            60 * time.Second,
 		MaxBuckets:        3,
 		BasePath:          "/api/v1",
@@ -111,6 +112,29 @@ func TestAuthRateLimitTrustProxyMaxBucketsAndConcurrency(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
+	// Spoofing leftmost X-Forwarded-For while rightmost (proxy-appended) IP is constant
+	// MUST still hit HTTP 429 after 30 requests on /auth/refresh.
+	var spoofOK, spoof429 int
+	for i := range 35 {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/refresh", nil)
+		req.RemoteAddr = "127.0.0.1:1234"
+		req.Header.Set("X-Forwarded-For", fmt.Sprintf("198.51.100.%d, 203.0.113.9", i))
+		rec := httptest.NewRecorder()
+		mw.ServeHTTP(rec, req)
+		switch rec.Code {
+		case http.StatusOK:
+			spoofOK++
+		case http.StatusTooManyRequests:
+			spoof429++
+		default:
+			t.Fatalf("unexpected status %d", rec.Code)
+		}
+	}
+	if spoofOK != 30 || spoof429 != 5 {
+		t.Fatalf("expected leftmost XFF spoofing to be blocked (30 ok, 5 429), got ok=%d 429=%d", spoofOK, spoof429)
+	}
+
+	// Concurrent distinct rightmost IPs stay bounded safely.
 	var okCount, tooManyCount, unexpectedCount atomic.Int64
 	var wg sync.WaitGroup
 	for g := range 10 {
@@ -120,7 +144,7 @@ func TestAuthRateLimitTrustProxyMaxBucketsAndConcurrency(t *testing.T) {
 			for i := range 20 {
 				req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/refresh", nil)
 				req.RemoteAddr = "127.0.0.1:1234"
-				req.Header.Set("X-Forwarded-For", fmt.Sprintf("203.0.113.%d, 10.0.0.1", (id+i)%6))
+				req.Header.Set("X-Forwarded-For", fmt.Sprintf("10.0.0.1, 203.0.113.%d", (id+i)%6))
 				rec := httptest.NewRecorder()
 				mw.ServeHTTP(rec, req)
 				switch rec.Code {

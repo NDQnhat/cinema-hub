@@ -188,9 +188,9 @@ func TestProductionRouterCompositionNoPanicAndRBAC(t *testing.T) {
 		t.Fatalf("chi.Walk: %v", err)
 	}
 
-	// 3 actuator + 14 auth + 27 catalog + 32 admincatalog + 25 adminvenue + 24 adminops + 21 booking + 26 payment + 15 staff + 7 Go extensions = 194 routes.
-	if len(routes) != 194 {
-		t.Fatalf("total registered routes = %d, want 194", len(routes))
+	// 3 actuator + 14 auth + 27 catalog + 32 admincatalog + 25 adminvenue + 24 adminops + 21 booking + 26 payment + 15 staff + 9 Go extensions = 196 routes.
+	if len(routes) != 196 {
+		t.Fatalf("total registered routes = %d, want 196", len(routes))
 	}
 	for _, mustExist := range []string{
 		"GET /api/v1/actuator/health",

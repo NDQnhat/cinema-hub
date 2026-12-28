@@ -26,7 +26,7 @@ func (s *Service) ReleaseExpiredHeldSeats(ctx context.Context) error {
 		releaseIDs := make([]int64, 0, len(expired))
 		events := make([]SeatStatusEvent, 0, len(expired))
 		for _, seat := range expired {
-			if seat.Status != domain.ShowtimeSeatStatusHeld || seat.HeldUntil == nil || !seat.HeldUntil.Before(now) {
+			if seat.Status != domain.ShowtimeSeatStatusHeld || seat.HeldUntil == nil || seat.HeldUntil.After(now) {
 				continue
 			}
 			releaseIDs = append(releaseIDs, seat.ID)

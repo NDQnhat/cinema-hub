@@ -431,7 +431,7 @@ func (f *fakeRepo) DeleteBookingDetailsByBookingID(_ context.Context, bookingID 
 	return nil
 }
 
-func (f *fakeRepo) ExistsActiveBookingForSeatExcl(_ context.Context, showtimeSeatID, excludeBookingID int64) (bool, error) {
+func (f *fakeRepo) ExistsActiveBookingForSeatExcl(_ context.Context, showtimeSeatID, excludeBookingID int64, now time.Time) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, d := range f.details {
@@ -440,8 +440,12 @@ func (f *fakeRepo) ExistsActiveBookingForSeatExcl(_ context.Context, showtimeSea
 		}
 		if b := f.bookings[d.BookingID]; b != nil {
 			switch b.Status {
-			case domain.BookingStatusPending, domain.BookingStatusConfirmed, domain.BookingStatusPaid, domain.BookingStatusCheckedIn:
+			case domain.BookingStatusPaid, domain.BookingStatusCheckedIn, domain.BookingStatusCompleted:
 				return true, nil
+			case domain.BookingStatusPending, domain.BookingStatusConfirmed:
+				if b.ExpiresAt.IsZero() || b.ExpiresAt.After(now) {
+					return true, nil
+				}
 			}
 		}
 	}
@@ -1274,7 +1278,14 @@ func TestRefundRequestAndNotificationsAndAuditJSON(t *testing.T) {
 	// Submit happy -> PENDING
 	mock.ExpectBegin()
 	mock.ExpectCommit()
-	rr, err := svc.SubmitRefundRequest(context.Background(), 1, 1, "  Bận việc đột xuất  ")
+	bin, bName, accNo, accName := "970422", "MB Bank", "0123456789", "NGUYEN VAN A"
+	rr, err := svc.SubmitRefundRequestWithBank(context.Background(), 1, 1, RefundSubmitRequest{
+		Reason:          "  Bận việc đột xuất  ",
+		BankBIN:         &bin,
+		BankName:        &bName,
+		BankAccountNo:   &accNo,
+		BankAccountName: &accName,
+	})
 	if err != nil || rr.Status != domain.RefundRequestStatusPending || rr.Reason != "Bận việc đột xuất" {
 		t.Fatalf("SubmitRefundRequest failed: rr=%+v err=%v", rr, err)
 	}
@@ -1282,7 +1293,13 @@ func TestRefundRequestAndNotificationsAndAuditJSON(t *testing.T) {
 	mock.ExpectBegin()
 	mock.ExpectRollback()
 	var ce *domain.ConflictException
-	if _, err := svc.SubmitRefundRequest(context.Background(), 1, 1, "Again"); !errors.As(err, &ce) {
+	if _, err := svc.SubmitRefundRequestWithBank(context.Background(), 1, 1, RefundSubmitRequest{
+		Reason:          "Again",
+		BankBIN:         &bin,
+		BankName:        &bName,
+		BankAccountNo:   &accNo,
+		BankAccountName: &accName,
+	}); !errors.As(err, &ce) {
 		t.Fatalf("expected ConflictException on duplicate refund request, got %v", err)
 	}
 	// Within 12h window -> 400
@@ -1292,7 +1309,13 @@ func TestRefundRequestAndNotificationsAndAuditJSON(t *testing.T) {
 	repo.payments[2] = &PaymentRecord{ID: 2, BookingID: 2, Status: domain.PaymentStatusSuccess, Amount: 100000}
 	mock.ExpectBegin()
 	mock.ExpectRollback()
-	if _, err := svc.SubmitRefundRequest(context.Background(), 2, 1, "Late"); err == nil {
+	if _, err := svc.SubmitRefundRequestWithBank(context.Background(), 2, 1, RefundSubmitRequest{
+		Reason:          "Late",
+		BankBIN:         &bin,
+		BankName:        &bName,
+		BankAccountNo:   &accNo,
+		BankAccountName: &accName,
+	}); err == nil {
 		t.Fatal("expected <12h rejection")
 	}
 

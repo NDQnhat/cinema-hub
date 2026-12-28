@@ -325,7 +325,11 @@ func (s *PaymentService) HandleLegacyWebhook(ctx context.Context, payload map[st
 			return nil
 		}
 
-		if rawAmount := strings.TrimSpace(payload["vnp_Amount"]); rawAmount != "" {
+		if vnpResponseCode == payOSSuccessCode {
+			rawAmount := strings.TrimSpace(payload["vnp_Amount"])
+			if rawAmount == "" {
+				return domain.NewBusinessException("vnp_Amount is required")
+			}
 			paidAmount, parseErr := ParseWholeVNDString(rawAmount)
 			if parseErr != nil {
 				return domain.NewBusinessException("Invalid payment amount format")
@@ -573,8 +577,8 @@ func (s *PaymentService) createSePayQrPaymentInternal(ctx context.Context, booki
 			if existing.BookingID != b.ID {
 				return domain.NewConflictException("Payment order code collision, please retry")
 			}
-			if existing.Status == domain.PaymentStatusSuccess {
-				return domain.NewBusinessException("Booking is already paid")
+			if existing.Status == domain.PaymentStatusSuccess || existing.Status == domain.PaymentStatusRefunded {
+				return domain.NewBusinessException("Booking is already paid or refunded")
 			}
 			existing.Provider = domain.PaymentProviderSePay
 			existing.TransactionCode = strPtr(txCode)
@@ -627,11 +631,12 @@ func (s *PaymentService) checkSePayPaymentStatusInternal(ctx context.Context, or
 	cleanCode := strings.TrimPrefix(orderCode, movPrefix)
 
 	var (
-		candidate      *SePayCandidate
-		terminal       string
-		throttled      bool
-		requiredAmount int64
-		bookingCode    string
+		candidate        *SePayCandidate
+		terminal         string
+		throttled        bool
+		requiredAmount   int64
+		bookingCode      string
+		bookingCreatedAt time.Time
 	)
 	if err := database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
 		var err error
@@ -681,6 +686,9 @@ func (s *PaymentService) checkSePayPaymentStatusInternal(ctx context.Context, or
 			return err
 		}
 		bookingCode = b.BookingCode
+		if b.CreatedAt != nil {
+			bookingCreatedAt = *b.CreatedAt
+		}
 		requiredAmount = b.FinalAmount
 		return nil
 	}); err != nil {
@@ -696,7 +704,7 @@ func (s *PaymentService) checkSePayPaymentStatusInternal(ctx context.Context, or
 		return "PENDING", nil
 	}
 
-	matched := s.sePayClient.FindMatchingTransaction(ctx, bookingCode, requiredAmount)
+	matched := s.sePayClient.FindMatchingTransaction(ctx, bookingCode, requiredAmount, bookingCreatedAt)
 	if matched == nil {
 		return "PENDING", nil
 	}
@@ -932,17 +940,178 @@ func (s *PaymentService) CreatePayment(ctx context.Context, req *PaymentRequest)
 	return resp, nil
 }
 
+// ConfirmFreeBooking finalizes an owned unexpired PENDING/CONFIRMED booking whose authoritative
+// final_amount is exactly 0 VND (e.g., 100% promo + loyalty discount).
+func (s *PaymentService) ConfirmFreeBooking(ctx context.Context, bookingID, userID int64) error {
+	return database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
+		b, err := s.lockBookingForOwnedPaymentTx(txCtx, bookingID, userID)
+		if err != nil {
+			return err
+		}
+		if b.Status == domain.BookingStatusPaid {
+			return nil
+		}
+		if b.Status != domain.BookingStatusPending && b.Status != domain.BookingStatusConfirmed {
+			return domain.NewBusinessException("Invalid booking status for payment")
+		}
+		if b.FinalAmount != 0 {
+			return domain.NewBusinessException("Booking still has a remaining balance to pay")
+		}
+		now := s.now()
+		txCode := "FREE_" + b.BookingCode
+		existing, err := s.repo.LockPaymentByTxCode(txCtx, txCode)
+		if err != nil {
+			return err
+		}
+		if existing != nil {
+			if existing.BookingID != b.ID {
+				return domain.NewConflictException("Payment order code collision, please retry")
+			}
+			existing.Amount = 0
+			existing.Status = domain.PaymentStatusSuccess
+			existing.PaidAt = &now
+			existing.UpdatedAt = &now
+			if err := s.repo.UpdatePayment(txCtx, existing); err != nil {
+				return err
+			}
+		} else {
+			if _, err := s.repo.InsertPayment(txCtx, &PaymentRecord{
+				BookingID:       b.ID,
+				Provider:        domain.PaymentProviderCash,
+				TransactionCode: strPtr(txCode),
+				Amount:          0,
+				Status:          domain.PaymentStatusSuccess,
+				PaidAt:          &now,
+				CreatedAt:       &now,
+				UpdatedAt:       &now,
+			}); err != nil {
+				return err
+			}
+		}
+		return s.bookingHooks.FinalizeSuccessfulBookingTx(txCtx, b.ID)
+	})
+}
+
+// CreateStaffCounterPayment records a counter POS payment (CASH/SEPAY only) enforcing exact booking amount.
+func (s *PaymentService) CreateStaffCounterPayment(ctx context.Context, req *PaymentRequest) (*PaymentResponse, error) {
+	if req == nil {
+		return nil, &httpx.ValidationError{Errors: []string{"request body is required"}}
+	}
+	if req.Status != nil && *req.Status == domain.PaymentStatusRefunded {
+		return nil, domain.NewForbiddenException("Chỉ ADMIN mới có quyền hoàn tiền")
+	}
+	if req.Status != nil && *req.Status == domain.PaymentStatusFailed {
+		return nil, domain.NewForbiddenException("Nhân viên không được tạo giao dịch thất bại để hủy đơn")
+	}
+	if req.Provider != nil && *req.Provider != domain.PaymentProviderCash && *req.Provider != domain.PaymentProviderSePay {
+		return nil, domain.NewForbiddenException("Nhân viên chỉ được phép ghi nhận thanh toán CASH hoặc SEPAY")
+	}
+	parsedAmount, parsedPaidAt, err := req.Validate()
+	if err != nil {
+		return nil, err
+	}
+	rawResp, err := normalizeOptionalJSON(req.RawResponse)
+	if err != nil {
+		return nil, err
+	}
+
+	var resp *PaymentResponse
+	err = database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
+		b, err := s.lockBookingOrNotFound(txCtx, *req.BookingID)
+		if err != nil {
+			return err
+		}
+		if b.Status != domain.BookingStatusPending && b.Status != domain.BookingStatusConfirmed {
+			return domain.NewBusinessException("Chỉ có thể ghi nhận thanh toán cho đơn PENDING hoặc CONFIRMED")
+		}
+		amount := b.FinalAmount
+		if parsedAmount != nil {
+			if *parsedAmount != b.FinalAmount {
+				return domain.NewBusinessException(fmt.Sprintf("Số tiền thanh toán (%d) phải khớp với tổng đơn (%d)", *parsedAmount, b.FinalAmount))
+			}
+			amount = *parsedAmount
+		}
+		provider := domain.PaymentProviderCash
+		if req.Provider != nil {
+			provider = *req.Provider
+		}
+		status := domain.PaymentStatusPending
+		if req.Status != nil {
+			status = *req.Status
+		}
+		now := s.now()
+		txCode := req.TransactionCode
+		rec := &PaymentRecord{
+			BookingID:       b.ID,
+			Provider:        provider,
+			TransactionCode: &txCode,
+			Amount:          amount,
+			Status:          status,
+			PaidAt:          parsedPaidAt,
+			RawResponse:     rawResp,
+			CreatedAt:       &now,
+			UpdatedAt:       &now,
+		}
+		if status == domain.PaymentStatusSuccess && rec.PaidAt == nil {
+			rec.PaidAt = &now
+		}
+		id, err := s.repo.InsertPayment(txCtx, rec)
+		if err != nil {
+			return err
+		}
+		rec.ID = id
+		if err := s.applyAdminStatusHooksTx(txCtx, b.ID, status); err != nil {
+			return err
+		}
+		loaded, err := s.repo.FindPaymentByIDWithDetails(txCtx, id)
+		if err != nil {
+			return err
+		}
+		if loaded != nil {
+			mapped := mapPaymentResponse(*loaded)
+			resp = &mapped
+		} else {
+			mapped := mapPaymentResponse(*rec)
+			resp = &mapped
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
+// UpdateStaffCounterPayment enforces counter STAFF guardrails (no REFUNDED/SUCCESS tampering,
+// CASH/SEPAY only, exact booking FinalAmount when marking SUCCESS).
+func (s *PaymentService) UpdateStaffCounterPayment(ctx context.Context, id int64, req *PaymentRequest) (*PaymentResponse, error) {
+	if req == nil {
+		req = &PaymentRequest{}
+	}
+	if req.Status != nil && *req.Status == domain.PaymentStatusRefunded {
+		return nil, domain.NewForbiddenException("Chỉ ADMIN mới có quyền hoàn tiền")
+	}
+	if req.Provider != nil && *req.Provider != domain.PaymentProviderCash && *req.Provider != domain.PaymentProviderSePay {
+		return nil, domain.NewForbiddenException("Nhân viên chỉ được phép ghi nhận thanh toán CASH hoặc SEPAY")
+	}
+	parsedAmount, parsedPaidAt, err := req.ValidatePartial()
+	if err != nil {
+		return nil, err
+	}
+	return s.updatePaymentValidatedWithRole(ctx, id, req, parsedAmount, parsedPaidAt, true)
+}
+
 // UpdatePayment updates an existing payment record under bookings -> payments lock order.
 func (s *PaymentService) UpdatePayment(ctx context.Context, id int64, req *PaymentRequest) (*PaymentResponse, error) {
 	parsedAmount, parsedPaidAt, err := req.Validate()
 	if err != nil {
 		return nil, err
 	}
-	return s.updatePaymentValidated(ctx, id, req, parsedAmount, parsedPaidAt)
+	return s.updatePaymentValidatedWithRole(ctx, id, req, parsedAmount, parsedPaidAt, false)
 }
 
 // UpdatePaymentPartial updates supplied fields of an existing payment record without requiring
-// booking_id or transaction_code, matching StaffPaymentController PUT /staff/payments/{id} parity.
+// booking_id or transaction_code.
 func (s *PaymentService) UpdatePaymentPartial(ctx context.Context, id int64, req *PaymentRequest) (*PaymentResponse, error) {
 	if req == nil {
 		req = &PaymentRequest{}
@@ -951,15 +1120,16 @@ func (s *PaymentService) UpdatePaymentPartial(ctx context.Context, id int64, req
 	if err != nil {
 		return nil, err
 	}
-	return s.updatePaymentValidated(ctx, id, req, parsedAmount, parsedPaidAt)
+	return s.updatePaymentValidatedWithRole(ctx, id, req, parsedAmount, parsedPaidAt, false)
 }
 
-func (s *PaymentService) updatePaymentValidated(
+func (s *PaymentService) updatePaymentValidatedWithRole(
 	ctx context.Context,
 	id int64,
 	req *PaymentRequest,
 	parsedAmount *int64,
 	parsedPaidAt *time.Time,
+	isStaff bool,
 ) (*PaymentResponse, error) {
 	if req.Status != nil && *req.Status == domain.PaymentStatusRefunded {
 		return nil, domain.NewBusinessException("Use the refund endpoint to refund a payment")
@@ -990,8 +1160,23 @@ func (s *PaymentService) updatePaymentValidated(
 			return domain.NewResourceNotFoundException(fmt.Sprintf("Payment not found: %d", id))
 		}
 
-		if req.Status != nil && p.Status == domain.PaymentStatusSuccess && *req.Status == domain.PaymentStatusFailed {
-			return domain.NewBusinessException("Successful payments cannot be marked failed")
+		if p.Status == domain.PaymentStatusRefunded {
+			return domain.NewBusinessException("Refunded payments cannot be modified")
+		}
+		if isStaff && p.Status == domain.PaymentStatusSuccess {
+			return domain.NewForbiddenException("Nhân viên không được phép chỉnh sửa giao dịch đã thành công")
+		}
+		if req.Status != nil && p.Status == domain.PaymentStatusSuccess && (*req.Status == domain.PaymentStatusFailed || *req.Status == domain.PaymentStatusPending) {
+			return domain.NewBusinessException("Successful payments cannot be reverted to pending or failed")
+		}
+		if isStaff && req.Status != nil && *req.Status == domain.PaymentStatusSuccess {
+			effectiveAmt := p.Amount
+			if parsedAmount != nil {
+				effectiveAmt = *parsedAmount
+			}
+			if effectiveAmt != b.FinalAmount {
+				return domain.NewBusinessException(fmt.Sprintf("Số tiền thanh toán (%d) phải khớp với tổng đơn (%d)", effectiveAmt, b.FinalAmount))
+			}
 		}
 		if req.Provider != nil {
 			p.Provider = *req.Provider
@@ -1006,7 +1191,7 @@ func (s *PaymentService) updatePaymentValidated(
 		if parsedPaidAt != nil {
 			p.PaidAt = parsedPaidAt
 		}
-		if req.RawResponse != nil {
+		if req.RawResponse != nil && !isStaff {
 			p.RawResponse = rawResp
 		}
 
@@ -1145,6 +1330,13 @@ func (s *PaymentService) applyPayOSStatusTx(
 		p.Status = domain.PaymentStatusFailed
 		if err := s.repo.UpdatePayment(ctx, p); err != nil {
 			return err
+		}
+		hasOther, err := s.repo.HasOtherPendingPayment(ctx, b.ID, p.ID)
+		if err != nil {
+			return err
+		}
+		if hasOther {
+			return nil
 		}
 		return s.bookingHooks.FinalizeFailedBookingTx(ctx, b.ID)
 	default:

@@ -291,6 +291,8 @@ func TestHandlerAuthControllerMappingAndAll14RoutesAndCookies(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"is_active":false`) {
 		t.Fatalf("GET /auth/me expected 200 with is_active:false preserved, got %d body=%s", rec.Code, rec.Body.String())
 	}
+	// Restore active status for profile/password tests (deactivated users are rejected with 403 in-tx).
+	uRepo.users[1].IsActive = true
 
 	// 13. PUT /auth/me rejects whitespace-only phone, accepts "" phone clearing to null.
 	rec = doJSONReq(router, http.MethodPut, "/api/v1/auth/me", `{"full_name":"Updated","phone":"   "}`, userTok)

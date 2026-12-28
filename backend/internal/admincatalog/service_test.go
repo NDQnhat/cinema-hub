@@ -364,12 +364,18 @@ func TestServiceMovieCreateUpdateDeleteAndAfterCommitCacheEviction(t *testing.T)
 	mock.ExpectQuery("SELECT EXISTS(SELECT 1 FROM bookings WHERE showtime_id IN (?,?))").
 		WithArgs(int64(10), int64(20)).
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
+	mock.ExpectExec("DELETE FROM seat_holds WHERE showtime_id IN (?,?)").
+		WithArgs(int64(10), int64(20)).
+		WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec("DELETE FROM showtime_seats WHERE showtime_id IN (?,?)").
 		WithArgs(int64(10), int64(20)).
 		WillReturnResult(sqlmock.NewResult(0, 8))
 	mock.ExpectExec("DELETE FROM showtimes WHERE movie_id = ?").
 		WithArgs(int64(42)).
 		WillReturnResult(sqlmock.NewResult(0, 2))
+	mock.ExpectExec("DELETE FROM reviews WHERE movie_id = ?").
+		WithArgs(int64(42)).
+		WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec("DELETE FROM movie_genres_mapping WHERE movie_id = ?").
 		WithArgs(int64(42)).
 		WillReturnResult(sqlmock.NewResult(0, 1))

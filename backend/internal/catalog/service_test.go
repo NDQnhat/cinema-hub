@@ -211,6 +211,22 @@ func (f *fakeRepo) DecrementConcessionStock(ctx context.Context, concessionID in
 	}
 	return nil
 }
+func (f *fakeRepo) IncrementConcessionStock(_ context.Context, _ int64, _ int) error {
+	f.record("inc_stock")
+	return nil
+}
+func (f *fakeRepo) ListBookingConcessions(_ context.Context, _ int64) ([]BookingConcessionRow, error) {
+	return nil, nil
+}
+func (f *fakeRepo) DeleteBookingConcessions(_ context.Context, _ int64) error {
+	return nil
+}
+func (f *fakeRepo) SetBookingFoodAndFinal(_ context.Context, _, _, _ int64) error {
+	return nil
+}
+func (f *fakeRepo) FailPendingPaymentsByBookingID(_ context.Context, _ int64, _ time.Time) error {
+	return nil
+}
 func (f *fakeRepo) InsertBookingConcession(ctx context.Context, bookingID, concessionID int64, quantity int, unitPrice int64) error {
 	f.record("insert_bc")
 	if f.insertBookingConcessionFn != nil {

@@ -224,6 +224,10 @@ func (v *GoogleTokenVerifier) VerifyIDToken(ctx context.Context, idToken string)
 		return nil, domain.NewBusinessException("Tài khoản Google chưa xác thực email")
 	}
 
+	if strings.TrimSpace(claims.Subject) == "" {
+		return nil, domain.NewBusinessException("Google token thiếu định danh người dùng (sub)")
+	}
+
 	email := normalizeEmail(claims.Email)
 	if email == "" {
 		return nil, domain.NewBusinessException("Không lấy được email từ tài khoản Google")
@@ -278,16 +282,19 @@ func (v *GoogleTokenVerifier) resolvePublicKey(ctx context.Context, kid string) 
 	}
 
 	if expired || (!found && cooldownElapsed) {
-		v.mu.Lock()
-		v.lastRefreshAt = now
-		v.mu.Unlock()
-
 		refreshed, err := v.fetchJWKS(ctx)
 		if err != nil {
+			// Apply cooldown on unknown-kid refresh failure so forged kids cannot flood Google JWKS.
+			if !expired {
+				v.mu.Lock()
+				v.lastRefreshAt = now
+				v.mu.Unlock()
+			}
 			return nil, err
 		}
 
 		v.mu.Lock()
+		v.lastRefreshAt = now
 		v.cachedKeys = refreshed
 		v.cacheExpiry = v.now().Add(v.cacheTTL)
 		key = refreshed[kid]

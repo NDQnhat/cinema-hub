@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -302,7 +303,7 @@ func acceptsGzip(headerVal string) bool {
 			for _, p := range tokens[1:] {
 				kv := strings.SplitN(strings.TrimSpace(p), "=", 2)
 				if len(kv) == 2 && strings.EqualFold(strings.TrimSpace(kv[0]), "q") {
-					if strings.TrimSpace(kv[1]) == "0" || strings.TrimSpace(kv[1]) == "0.0" || strings.TrimSpace(kv[1]) == "0.000" {
+					if qVal, parseErr := strconv.ParseFloat(strings.TrimSpace(kv[1]), 64); parseErr == nil && qVal <= 0 {
 						rejected = true
 					}
 				}

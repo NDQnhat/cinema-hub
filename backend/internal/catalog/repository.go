@@ -47,9 +47,18 @@ type BookingForUpdate struct {
 	UserID         sql.NullInt64
 	Status         sql.NullString
 	ExpiresAt      sql.NullTime
+	SubtotalTicket nullDecimalInt64
 	SubtotalFood   nullDecimalInt64
 	DiscountAmount nullDecimalInt64
 	FinalAmount    nullDecimalInt64
+	PointsUsed     int
+	PointsDiscount nullDecimalInt64
+}
+
+// BookingConcessionRow represents an existing booking_concessions line item.
+type BookingConcessionRow struct {
+	ConcessionID int64
+	Quantity     int
 }
 
 // ConcessionForUpdate represents locked concession columns for combo additions.
@@ -117,8 +126,13 @@ type Repository interface {
 	FindBookingForUpdate(ctx context.Context, bookingID int64) (*BookingForUpdate, error)
 	FindConcessionForUpdate(ctx context.Context, concessionID int64) (*ConcessionForUpdate, error)
 	DecrementConcessionStock(ctx context.Context, concessionID int64, quantity int) error
+	IncrementConcessionStock(ctx context.Context, concessionID int64, quantity int) error
+	ListBookingConcessions(ctx context.Context, bookingID int64) ([]BookingConcessionRow, error)
+	DeleteBookingConcessions(ctx context.Context, bookingID int64) error
 	InsertBookingConcession(ctx context.Context, bookingID, concessionID int64, quantity int, unitPrice int64) error
 	AddBookingFoodAmount(ctx context.Context, bookingID, addedAmount int64) error
+	SetBookingFoodAndFinal(ctx context.Context, bookingID, subtotalFood, finalAmount int64) error
+	FailPendingPaymentsByBookingID(ctx context.Context, bookingID int64, now time.Time) error
 
 	// Reviews
 	ListReviewsByMovie(ctx context.Context, movieID int64) ([]ReviewResponse, error)
@@ -629,9 +643,9 @@ func scanShowtime(scanner interface{ Scan(dest ...any) error }) (ShowtimeRecord,
 	return rec, nil
 }
 
-// GetShowtimeByID fetches one showtime with movie, room, and cinema joined.
+// GetShowtimeByID fetches one showtime with movie, room, and cinema joined (excluding soft-deleted venues).
 func (r *SQLRepository) GetShowtimeByID(ctx context.Context, id int64) (*ShowtimeRecord, error) {
-	row := r.q(ctx).QueryRowContext(ctx, showtimeSelectBase+"WHERE s.id = ?", id)
+	row := r.q(ctx).QueryRowContext(ctx, showtimeSelectBase+"WHERE s.id = ? AND r.is_deleted = b'0' AND c.is_deleted = b'0'", id)
 	rec, err := scanShowtime(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -644,13 +658,13 @@ func (r *SQLRepository) GetShowtimeByID(ctx context.Context, id int64) (*Showtim
 
 // ListShowtimesByMovieAndWindow fetches showtimes for a movie in [start, end) joining movie/room/cinema.
 func (r *SQLRepository) ListShowtimesByMovieAndWindow(ctx context.Context, movieID int64, start, end time.Time) ([]ShowtimeRecord, error) {
-	query := showtimeSelectBase + "WHERE s.movie_id = ? AND s.start_time >= ? AND s.start_time < ? ORDER BY s.start_time ASC"
+	query := showtimeSelectBase + "WHERE s.movie_id = ? AND s.start_time >= ? AND s.start_time < ? AND r.is_deleted = b'0' AND c.is_deleted = b'0' ORDER BY s.start_time ASC"
 	return r.listShowtimes(ctx, query, movieID, start, end)
 }
 
 // ListShowtimesByCinemaAndWindow fetches showtimes for a cinema in [start, end) joining movie/room/cinema.
 func (r *SQLRepository) ListShowtimesByCinemaAndWindow(ctx context.Context, cinemaID int64, start, end time.Time) ([]ShowtimeRecord, error) {
-	query := showtimeSelectBase + "WHERE c.id = ? AND s.start_time >= ? AND s.start_time < ? ORDER BY s.start_time ASC"
+	query := showtimeSelectBase + "WHERE c.id = ? AND s.start_time >= ? AND s.start_time < ? AND r.is_deleted = b'0' AND c.is_deleted = b'0' ORDER BY s.start_time ASC"
 	return r.listShowtimes(ctx, query, cinemaID, start, end)
 }
 

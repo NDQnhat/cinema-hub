@@ -499,7 +499,13 @@ func (s *Service) AddComboToBooking(ctx context.Context, bookingID, concessionID
 		if err := s.repo.InsertBookingConcession(txCtx, b.ID, c.ID, quantity, c.Price); err != nil {
 			return err
 		}
-		return s.repo.UpdateBookingTotals(txCtx, b.ID, nextFood, nextFinal)
+		if err := s.repo.UpdateBookingTotals(txCtx, b.ID, nextFood, nextFinal); err != nil {
+			return err
+		}
+		if nextFinal != b.FinalAmount {
+			return s.repo.FailPendingPaymentsByBookingID(txCtx, b.ID, s.now())
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

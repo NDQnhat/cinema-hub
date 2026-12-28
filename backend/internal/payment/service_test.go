@@ -98,6 +98,19 @@ func (f *fakeRepo) UpdateBookingRedemption(_ context.Context, id int64, pointsUs
 	return nil
 }
 
+func (f *fakeRepo) FailPendingPaymentsByBookingID(_ context.Context, bookingID int64, now time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, p := range f.payments {
+		if p.BookingID == bookingID && p.Status == domain.PaymentStatusPending {
+			p.Status = domain.PaymentStatusFailed
+			t := now
+			p.UpdatedAt = &t
+		}
+	}
+	return nil
+}
+
 func (f *fakeRepo) FindPaymentBookingID(_ context.Context, id int64) (*int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -124,7 +137,7 @@ func (f *fakeRepo) FindPaymentBookingIDByTxCode(_ context.Context, txCode string
 func (f *fakeRepo) FindSePayCandidateByBookingCode(_ context.Context, bookingCode string) (*SePayCandidate, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var bestSePay, bestAny *PaymentRecord
+	var bestSePay *PaymentRecord
 	for _, p := range f.payments {
 		b := f.bookings[p.BookingID]
 		if b == nil || b.BookingCode != bookingCode {
@@ -135,18 +148,39 @@ func (f *fakeRepo) FindSePayCandidateByBookingCode(_ context.Context, bookingCod
 				bestSePay = p
 			}
 		}
-		if bestAny == nil || p.ID > bestAny.ID {
-			bestAny = p
-		}
 	}
-	chosen := bestSePay
-	if chosen == nil {
-		chosen = bestAny
-	}
-	if chosen == nil {
+	if bestSePay == nil {
 		return nil, nil
 	}
-	return &SePayCandidate{PaymentID: chosen.ID, BookingID: chosen.BookingID}, nil
+	return &SePayCandidate{PaymentID: bestSePay.ID, BookingID: bestSePay.BookingID}, nil
+}
+
+func (f *fakeRepo) HasOtherPendingPayment(_ context.Context, bookingID, excludePaymentID int64) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, p := range f.payments {
+		if p.BookingID == bookingID && p.ID != excludePaymentID && p.Status == domain.PaymentStatusPending {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (f *fakeRepo) FindPendingRefundRequestIDByBookingID(_ context.Context, bookingID int64) (*int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var bestID int64
+	for _, rr := range f.refundReqs {
+		if rr.BookingID != nil && *rr.BookingID == bookingID && rr.Status == domain.RefundRequestStatusPending {
+			if rr.ID > bestID {
+				bestID = rr.ID
+			}
+		}
+	}
+	if bestID == 0 {
+		return nil, nil
+	}
+	return &bestID, nil
 }
 
 func (f *fakeRepo) FindPaymentByTxCode(_ context.Context, txCode string) (*PaymentRecord, error) {

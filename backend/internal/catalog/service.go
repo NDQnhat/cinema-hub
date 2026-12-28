@@ -63,7 +63,8 @@ func (s *Service) GetMovies(ctx context.Context, status *domain.MovieStatus, pag
 	if status != nil {
 		statusKey = string(*status)
 	}
-	cacheKey := cache.MovieListKey(statusKey, safePage, safeSize, "UNSORTED")
+	today := s.todayStr()
+	cacheKey := cache.MovieListKey(statusKey, safePage, safeSize, "UNSORTED_"+today)
 	if s.cache != nil {
 		if cached, ok := s.cache.Get(cache.CacheMovies, cacheKey); ok {
 			if pageResp, ok := cached.(httpx.PageResponse[MovieResponseDTO]); ok {
@@ -72,7 +73,6 @@ func (s *Service) GetMovies(ctx context.Context, status *domain.MovieStatus, pag
 		}
 	}
 
-	today := s.todayStr()
 	if safePage > math.MaxInt/safeSize {
 		return httpx.NewPageResponse([]MovieResponseDTO{}, safePage, safeSize, 0), nil
 	}
@@ -430,7 +430,166 @@ func (s *Service) AddComboToBooking(ctx context.Context, bookingID, authUserID, 
 		if err := s.repo.InsertBookingConcession(txCtx, booking.ID, concession.ID, quantity, concession.Price); err != nil {
 			return err
 		}
-		return s.repo.AddBookingFoodAmount(txCtx, booking.ID, addedAmount)
+		if err := s.repo.AddBookingFoodAmount(txCtx, booking.ID, addedAmount); err != nil {
+			return err
+		}
+		if addedAmount != 0 {
+			return s.repo.FailPendingPaymentsByBookingID(txCtx, booking.ID, now)
+		}
+		return nil
+	})
+}
+
+// ReplaceBookingCombos atomically replaces all combo items on an owned PENDING/CONFIRMED booking.
+// Restores previous stock, reserves the requested set in deterministic concession ID order,
+// recomputes subtotal_food and final_amount, and invalidates stale PENDING payments if total changes.
+func (s *Service) ReplaceBookingCombos(ctx context.Context, bookingID, authUserID int64, items []ReplaceBookingComboItem) error {
+	desired := make(map[int64]int, len(items))
+	for _, it := range items {
+		if it.ConcessionID <= 0 {
+			return domain.NewBusinessException("Invalid combo id")
+		}
+		if it.Quantity < 0 {
+			return domain.NewBusinessException("Combo quantity must be greater than or equal to 0")
+		}
+		if it.Quantity == 0 {
+			continue
+		}
+		desired[it.ConcessionID] += it.Quantity
+		if desired[it.ConcessionID] > maxComboQuantity {
+			return domain.NewBusinessException("Combo quantity exceeds maximum allowed per request")
+		}
+	}
+
+	return database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
+		booking, err := s.repo.FindBookingForUpdate(txCtx, bookingID)
+		if err != nil {
+			return err
+		}
+		if booking == nil {
+			return domain.NewResourceNotFoundException(fmt.Sprintf("Booking not found: %d", bookingID))
+		}
+		if !booking.UserID.Valid || booking.UserID.Int64 != authUserID {
+			return domain.NewForbiddenException(msgBookingNotOwned)
+		}
+		if !booking.Status.Valid || !isBookingModifiableStatus(domain.BookingStatus(booking.Status.String)) {
+			return domain.NewBusinessException("Combos can only be updated on pending or confirmed bookings")
+		}
+		now := s.now()
+		if booking.ExpiresAt.Valid && !booking.ExpiresAt.Time.After(now) {
+			return domain.NewBusinessException("Cannot update combos on an expired booking")
+		}
+
+		existingRows, err := s.repo.ListBookingConcessions(txCtx, booking.ID)
+		if err != nil {
+			return err
+		}
+		oldTotals := make(map[int64]int, len(existingRows))
+		allIDSet := make(map[int64]struct{}, len(existingRows)+len(desired))
+		for _, r := range existingRows {
+			if r.ConcessionID > 0 && r.Quantity > 0 {
+				oldTotals[r.ConcessionID] += r.Quantity
+				allIDSet[r.ConcessionID] = struct{}{}
+			}
+		}
+		for id := range desired {
+			allIDSet[id] = struct{}{}
+		}
+
+		allIDs := make([]int64, 0, len(allIDSet))
+		for id := range allIDSet {
+			allIDs = append(allIDs, id)
+		}
+		sort.Slice(allIDs, func(i, j int) bool { return allIDs[i] < allIDs[j] })
+
+		locked := make(map[int64]*ConcessionForUpdate, len(allIDs))
+		for _, id := range allIDs {
+			c, err := s.repo.FindConcessionForUpdate(txCtx, id)
+			if err != nil {
+				return err
+			}
+			if c == nil {
+				if _, wantNew := desired[id]; wantNew {
+					return domain.NewResourceNotFoundException(fmt.Sprintf("Combo not found: %d", id))
+				}
+				continue
+			}
+			locked[id] = c
+		}
+
+		// Restore old reserved stock first so replacing qty 2 -> 3 only checks net +1 available.
+		for _, id := range allIDs {
+			restoreQty := oldTotals[id]
+			if restoreQty > 0 {
+				if c := locked[id]; c != nil {
+					if err := s.repo.IncrementConcessionStock(txCtx, id, restoreQty); err != nil {
+						return err
+					}
+					c.Stock.Int64 += int64(restoreQty)
+					c.Stock.Valid = true
+				}
+			}
+		}
+		if err := s.repo.DeleteBookingConcessions(txCtx, booking.ID); err != nil {
+			return err
+		}
+
+		var nextFood int64
+		for _, id := range allIDs {
+			qty := desired[id]
+			if qty <= 0 {
+				continue
+			}
+			c := locked[id]
+			if c == nil {
+				return domain.NewResourceNotFoundException(fmt.Sprintf("Combo not found: %d", id))
+			}
+			if c.IsActive == nil || !*c.IsActive {
+				return domain.NewBusinessException("Combo is no longer available: " + c.Name)
+			}
+			if !c.Stock.Valid || c.Stock.Int64 < int64(qty) {
+				return domain.NewBusinessException("Combo hết hàng: " + c.Name)
+			}
+			if c.Price > 0 && int64(qty) > math.MaxInt64/c.Price {
+				return domain.NewBusinessException("Combo total amount overflow")
+			}
+			lineTotal := c.Price * int64(qty)
+			if lineTotal > math.MaxInt64-nextFood {
+				return domain.NewBusinessException("Combo total amount overflow")
+			}
+			nextFood += lineTotal
+			if err := s.repo.DecrementConcessionStock(txCtx, id, qty); err != nil {
+				return err
+			}
+			if err := s.repo.InsertBookingConcession(txCtx, booking.ID, id, qty, c.Price); err != nil {
+				return err
+			}
+		}
+
+		ticketSubtotal := int64(0)
+		if booking.SubtotalTicket.Valid {
+			ticketSubtotal = booking.SubtotalTicket.Int64
+		}
+		promoDiscount := int64(0)
+		if booking.DiscountAmount.Valid {
+			promoDiscount = booking.DiscountAmount.Int64
+		}
+		pointsDiscount := int64(0)
+		if booking.PointsDiscount.Valid {
+			pointsDiscount = booking.PointsDiscount.Int64
+		}
+		nextFinal := max(int64(0), ticketSubtotal+nextFood-promoDiscount-pointsDiscount)
+		if err := s.repo.SetBookingFoodAndFinal(txCtx, booking.ID, nextFood, nextFinal); err != nil {
+			return err
+		}
+		prevFinal := int64(0)
+		if booking.FinalAmount.Valid {
+			prevFinal = booking.FinalAmount.Int64
+		}
+		if nextFinal != prevFinal {
+			return s.repo.FailPendingPaymentsByBookingID(txCtx, booking.ID, now)
+		}
+		return nil
 	})
 }
 
@@ -587,6 +746,9 @@ func (s *Service) ApplyPromotion(ctx context.Context, bookingID, authUserID int6
 		if booking.DiscountAmount.Valid && booking.DiscountAmount.Int64 > 0 {
 			return domain.NewBusinessException(msgPromotionAlreadyUsed)
 		}
+		if booking.PointsUsed > 0 {
+			return domain.NewBusinessException("Vui lòng áp dụng mã giảm giá trước khi đổi điểm thưởng")
+		}
 
 		usedForBooking, err := s.repo.PromotionUsageExistsForBooking(txCtx, bookingID)
 		if err != nil {
@@ -627,6 +789,11 @@ func (s *Service) ApplyPromotion(ctx context.Context, bookingID, authUserID int6
 
 		if err := s.repo.ApplyDiscountToBooking(txCtx, booking.ID, discount, newFinal); err != nil {
 			return err
+		}
+		if newFinal != finalAmount {
+			if err := s.repo.FailPendingPaymentsByBookingID(txCtx, booking.ID, now); err != nil {
+				return err
+			}
 		}
 		affected, err := s.repo.IncrementPromotionUsedCount(txCtx, promo.ID)
 		if err != nil {

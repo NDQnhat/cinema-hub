@@ -10,12 +10,29 @@ import (
 )
 
 var (
-	phoneRegex = regexp.MustCompile(`^(0|\+84)[0-9\s]{8,13}$`)
-	otpRegex   = regexp.MustCompile(`^[0-9]{6}$`)
-	wsRegex    = regexp.MustCompile(`\s+`)
+	phoneDigitsRegex = regexp.MustCompile(`^[0-9]{9,11}$`)
+	phoneRegex       = regexp.MustCompile(`^(0|\+84)[0-9\s]{8,13}$`)
+	otpRegex         = regexp.MustCompile(`^[0-9]{6}$`)
+	wsRegex          = regexp.MustCompile(`\s+`)
 )
 
-const maxBCryptPasswordBytes = 72
+func isValidPhone(raw string) bool {
+	if !phoneRegex.MatchString(raw) {
+		return false
+	}
+	digits := wsRegex.ReplaceAllString(raw, "")
+	digits = strings.TrimPrefix(digits, "+84")
+	if strings.HasPrefix(raw, "+84") {
+		digits = "0" + digits
+	}
+	return phoneDigitsRegex.MatchString(digits)
+}
+
+const (
+	maxBCryptPasswordBytes = 72
+	maxFullNameRunes       = 150
+	maxEmailRunes          = 255
+)
 
 // RegisterRequest mirrors com.ptit.movie.dto.request.RegisterRequest.
 type RegisterRequest struct {
@@ -29,10 +46,12 @@ func (r RegisterRequest) Validate() error {
 	var errs []string
 	if isBlank(r.FullName) {
 		errs = append(errs, "full_name: Vui lòng nhập họ tên")
+	} else if utf8.RuneCountInString(strings.TrimSpace(r.FullName)) > maxFullNameRunes {
+		errs = append(errs, "full_name: Họ tên tối đa 150 ký tự")
 	}
 	if isBlank(r.Email) {
 		errs = append(errs, "email: Vui lòng nhập email")
-	} else if !isValidEmail(r.Email) {
+	} else if utf8.RuneCountInString(strings.TrimSpace(r.Email)) > maxEmailRunes || !isValidEmail(r.Email) {
 		errs = append(errs, "email: Email không hợp lệ")
 	}
 	if isBlank(r.Password) {
@@ -42,7 +61,7 @@ func (r RegisterRequest) Validate() error {
 	}
 	if isBlank(r.Phone) {
 		errs = append(errs, "phone: Vui lòng nhập số điện thoại")
-	} else if !phoneRegex.MatchString(r.Phone) {
+	} else if !isValidPhone(r.Phone) {
 		errs = append(errs, "phone: Số điện thoại không hợp lệ")
 	}
 	if len(errs) > 0 {
@@ -64,10 +83,12 @@ func (r RegisterVerifyRequest) Validate() error {
 	var errs []string
 	if isBlank(r.FullName) {
 		errs = append(errs, "full_name: Vui lòng nhập họ tên")
+	} else if utf8.RuneCountInString(strings.TrimSpace(r.FullName)) > maxFullNameRunes {
+		errs = append(errs, "full_name: Họ tên tối đa 150 ký tự")
 	}
 	if isBlank(r.Email) {
 		errs = append(errs, "email: Vui lòng nhập email")
-	} else if !isValidEmail(r.Email) {
+	} else if utf8.RuneCountInString(strings.TrimSpace(r.Email)) > maxEmailRunes || !isValidEmail(r.Email) {
 		errs = append(errs, "email: Email không hợp lệ")
 	}
 	if isBlank(r.Password) {
@@ -77,7 +98,7 @@ func (r RegisterVerifyRequest) Validate() error {
 	}
 	if isBlank(r.Phone) {
 		errs = append(errs, "phone: Vui lòng nhập số điện thoại")
-	} else if !phoneRegex.MatchString(r.Phone) {
+	} else if !isValidPhone(r.Phone) {
 		errs = append(errs, "phone: Số điện thoại không hợp lệ")
 	}
 	if isBlank(r.OTP) {

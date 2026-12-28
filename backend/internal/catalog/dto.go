@@ -31,6 +31,17 @@ type MovieResponseDTO struct {
 	ActorNames      []string `json:"actor_names"`
 }
 
+// ReplaceBookingComboItem specifies a concession line item for PUT /combos/booking/{bookingId}.
+type ReplaceBookingComboItem struct {
+	ConcessionID int64 `json:"concession_id"`
+	Quantity     int   `json:"quantity"`
+}
+
+// ReplaceBookingCombosRequest atomically replaces all combo items on an unpaid booking.
+type ReplaceBookingCombosRequest struct {
+	Items []ReplaceBookingComboItem `json:"items"`
+}
+
 // MovieSearchFilter captures optional parameters for GET /api/v1/movies/search.
 type MovieSearchFilter struct {
 	Keyword *string
