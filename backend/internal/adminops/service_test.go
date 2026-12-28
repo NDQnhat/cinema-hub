@@ -18,49 +18,49 @@ import (
 )
 
 type fakeRepo struct {
-	listPriceConfigsFn             func(ctx context.Context) ([]PriceConfigRecord, error)
-	getPriceConfigFn               func(ctx context.Context, id int32) (*PriceConfigRecord, error)
-	getPriceConfigForUpdateFn      func(ctx context.Context, id int32) (*PriceConfigRecord, error)
-	seatTypeExistsFn               func(ctx context.Context, seatTypeID int64) (bool, error)
-	existsPriceConfigDupFn         func(ctx context.Context, d domain.PriceDayType, ts domain.TimeSlot, stID int64, ht domain.HallType) (bool, error)
-	existsPriceConfigDupExclFn     func(ctx context.Context, d domain.PriceDayType, ts domain.TimeSlot, stID int64, ht domain.HallType, exclID int32) (bool, error)
-	createPriceConfigFn            func(ctx context.Context, rec PriceConfigRecord) (int32, error)
-	updatePriceConfigFn            func(ctx context.Context, rec PriceConfigRecord) error
-	deletePriceConfigFn            func(ctx context.Context, id int32) error
-	listConcessionsFn              func(ctx context.Context) ([]ConcessionRecord, error)
-	getConcessionForUpdateFn       func(ctx context.Context, id int64) (*ConcessionRecord, error)
-	hasBookingConcessionsFn        func(ctx context.Context, concessionID int64) (bool, error)
-	createConcessionFn             func(ctx context.Context, rec ConcessionRecord) (int64, error)
-	updateConcessionFn             func(ctx context.Context, rec ConcessionRecord) error
-	updateConcessionStockFn        func(ctx context.Context, id int64, stock int) error
-	deactivateConcessionFn         func(ctx context.Context, id int64) error
-	deleteConcessionFn             func(ctx context.Context, id int64) error
-	listPromotionsFn               func(ctx context.Context) ([]PromotionRecord, error)
-	getPromotionFn                 func(ctx context.Context, id int64) (*PromotionRecord, error)
-	getPromotionForUpdateFn        func(ctx context.Context, id int64) (*PromotionRecord, error)
-	existsPromotionCodeFn          func(ctx context.Context, code string) (bool, error)
-	existsPromotionCodeExclFn      func(ctx context.Context, code string, exclID int64) (bool, error)
-	createPromotionFn              func(ctx context.Context, rec PromotionRecord) (int64, error)
-	initPromotionCountersIfNullFn  func(ctx context.Context, id int64) error
-	updatePromotionFn              func(ctx context.Context, rec PromotionRecord) error
-	deletePromotionFn              func(ctx context.Context, id int64) error
-	listUsersFn                    func(ctx context.Context) ([]UserRecord, error)
-	getUserFn                      func(ctx context.Context, id int64) (*UserRecord, error)
-	getUserForUpdateFn             func(ctx context.Context, id int64) (*UserRecord, error)
-	listUserRolesFn                func(ctx context.Context, userID int64) ([]RoleRecord, error)
-	existsUserByEmailFn            func(ctx context.Context, email string) (bool, error)
-	existsUserByPhoneFn            func(ctx context.Context, phone string) (bool, error)
-	findRoleBySlugFn               func(ctx context.Context, slug string) (*RoleRecord, error)
-	createRoleFn                   func(ctx context.Context, name, slug string) (int, error)
-	createUserFn                   func(ctx context.Context, rec UserRecord, passwordHash string, now time.Time) (int64, error)
-	assignUserRoleFn               func(ctx context.Context, userID int64, roleID int) error
-	updateUserFn                   func(ctx context.Context, rec UserRecord, passwordHash *string, now time.Time) error
-	setUserActiveFn                func(ctx context.Context, id int64, active bool, now time.Time) error
-	revokeRefreshTokensFn          func(ctx context.Context, userID int64) error
-	deleteUserRolesFn              func(ctx context.Context, userID int64) error
-	deleteUserFn                   func(ctx context.Context, id int64) error
-	findRevenueGroupedByDateFn     func(ctx context.Context, status string, from, toExcl time.Time) ([]RevenueRow, error)
-	findTopMoviesByTicketCountFn   func(ctx context.Context, limit int) ([]TopMovieRow, error)
+	listPriceConfigsFn            func(ctx context.Context) ([]PriceConfigRecord, error)
+	getPriceConfigFn              func(ctx context.Context, id int32) (*PriceConfigRecord, error)
+	getPriceConfigForUpdateFn     func(ctx context.Context, id int32) (*PriceConfigRecord, error)
+	seatTypeExistsFn              func(ctx context.Context, seatTypeID int64) (bool, error)
+	existsPriceConfigDupFn        func(ctx context.Context, d domain.PriceDayType, ts domain.TimeSlot, stID int64, ht domain.HallType) (bool, error)
+	existsPriceConfigDupExclFn    func(ctx context.Context, d domain.PriceDayType, ts domain.TimeSlot, stID int64, ht domain.HallType, exclID int32) (bool, error)
+	createPriceConfigFn           func(ctx context.Context, rec PriceConfigRecord) (int32, error)
+	updatePriceConfigFn           func(ctx context.Context, rec PriceConfigRecord) error
+	deletePriceConfigFn           func(ctx context.Context, id int32) error
+	listConcessionsFn             func(ctx context.Context) ([]ConcessionRecord, error)
+	getConcessionForUpdateFn      func(ctx context.Context, id int64) (*ConcessionRecord, error)
+	hasBookingConcessionsFn       func(ctx context.Context, concessionID int64) (bool, error)
+	createConcessionFn            func(ctx context.Context, rec ConcessionRecord) (int64, error)
+	updateConcessionFn            func(ctx context.Context, rec ConcessionRecord) error
+	updateConcessionStockFn       func(ctx context.Context, id int64, stock int) error
+	deactivateConcessionFn        func(ctx context.Context, id int64) error
+	deleteConcessionFn            func(ctx context.Context, id int64) error
+	listPromotionsFn              func(ctx context.Context) ([]PromotionRecord, error)
+	getPromotionFn                func(ctx context.Context, id int64) (*PromotionRecord, error)
+	getPromotionForUpdateFn       func(ctx context.Context, id int64) (*PromotionRecord, error)
+	existsPromotionCodeFn         func(ctx context.Context, code string) (bool, error)
+	existsPromotionCodeExclFn     func(ctx context.Context, code string, exclID int64) (bool, error)
+	createPromotionFn             func(ctx context.Context, rec PromotionRecord) (int64, error)
+	initPromotionCountersIfNullFn func(ctx context.Context, id int64) error
+	updatePromotionFn             func(ctx context.Context, rec PromotionRecord) error
+	deletePromotionFn             func(ctx context.Context, id int64) error
+	listUsersFn                   func(ctx context.Context) ([]UserRecord, error)
+	getUserFn                     func(ctx context.Context, id int64) (*UserRecord, error)
+	getUserForUpdateFn            func(ctx context.Context, id int64) (*UserRecord, error)
+	listUserRolesFn               func(ctx context.Context, userID int64) ([]RoleRecord, error)
+	existsUserByEmailFn           func(ctx context.Context, email string) (bool, error)
+	existsUserByPhoneFn           func(ctx context.Context, phone string) (bool, error)
+	findRoleBySlugFn              func(ctx context.Context, slug string) (*RoleRecord, error)
+	createRoleFn                  func(ctx context.Context, name, slug string) (int, error)
+	createUserFn                  func(ctx context.Context, rec UserRecord, passwordHash string, now time.Time) (int64, error)
+	assignUserRoleFn              func(ctx context.Context, userID int64, roleID int) error
+	updateUserFn                  func(ctx context.Context, rec UserRecord, passwordHash *string, now time.Time) error
+	setUserActiveFn               func(ctx context.Context, id int64, active bool, now time.Time) error
+	revokeRefreshTokensFn         func(ctx context.Context, userID int64) error
+	deleteUserRolesFn             func(ctx context.Context, userID int64) error
+	deleteUserFn                  func(ctx context.Context, id int64) error
+	findRevenueGroupedByDateFn    func(ctx context.Context, status string, from, toExcl time.Time) ([]RevenueRow, error)
+	findTopMoviesByTicketCountFn  func(ctx context.Context, limit int) ([]TopMovieRow, error)
 }
 
 func (f *fakeRepo) ListPriceConfigs(ctx context.Context) ([]PriceConfigRecord, error) {

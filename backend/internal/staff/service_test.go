@@ -387,8 +387,8 @@ func (f *fakeUserService) CreateUser(_ context.Context, req adminops.UserRequest
 	return adminops.UserResponse{ID: 88, Email: derefStr(req.Email), FullName: derefStr(req.FullName), IsActive: &active, Role: &role}, nil
 }
 
-func ptrI64(v int64) *int64  { return &v }
-func ptrBool(v bool) *bool   { return &v }
+func ptrI64(v int64) *int64   { return &v }
+func ptrBool(v bool) *bool    { return &v }
 func ptrStr(v string) *string { return &v }
 func derefStr(p *string) string {
 	if p == nil {
@@ -567,8 +567,12 @@ func TestCheckInTicketScenariosAndLockOrdering(t *testing.T) {
 		want409 bool
 	}{
 		{
-			name:    "already checked in",
-			mutate:  func(r *fakeStaffRepo) { r.tickets[100].CheckedIn = ptrBool(true); t := now.Add(-time.Hour); r.tickets[100].CheckedInAt = &t },
+			name: "already checked in",
+			mutate: func(r *fakeStaffRepo) {
+				r.tickets[100].CheckedIn = ptrBool(true)
+				t := now.Add(-time.Hour)
+				r.tickets[100].CheckedInAt = &t
+			},
 			wantErr: "Vé đã được check-in trước đó lúc ",
 		},
 		{

@@ -284,14 +284,14 @@ func TestRepositoryRoomsRemainingQueries(t *testing.T) {
 	const roomColsQuery = "SELECT id, cinema_id, name, room_type, capacity, CASE WHEN is_active IS NULL THEN NULL WHEN is_active = b'1' THEN 1 ELSE 0 END AS is_active FROM rooms "
 	roomCols := []string{"id", "cinema_id", "name", "room_type", "capacity", "is_active"}
 
-	mock.ExpectQuery(roomColsQuery+"WHERE is_deleted = b'0' ORDER BY id ASC").
+	mock.ExpectQuery(roomColsQuery + "WHERE is_deleted = b'0' ORDER BY id ASC").
 		WillReturnRows(sqlmock.NewRows(roomCols).AddRow(1, 1, "R1", "2D", 50, int64(1)))
 	rooms, err := repo.ListRooms(ctx)
 	if err != nil || len(rooms) != 1 || rooms[0].Name != "R1" || rooms[0].IsActive == nil || !*rooms[0].IsActive {
 		t.Fatalf("ListRooms = (%+v, %v)", rooms, err)
 	}
 
-	mock.ExpectQuery(roomColsQuery+"WHERE id = ? AND is_deleted = b'0'").
+	mock.ExpectQuery(roomColsQuery + "WHERE id = ? AND is_deleted = b'0'").
 		WithArgs(int64(1)).
 		WillReturnRows(sqlmock.NewRows(roomCols).AddRow(1, 1, "R1", "2D", 50, int64(0)))
 	room, err := repo.GetRoomByID(ctx, 1)
@@ -299,7 +299,7 @@ func TestRepositoryRoomsRemainingQueries(t *testing.T) {
 		t.Fatalf("GetRoomByID = (%+v, %v)", room, err)
 	}
 
-	mock.ExpectQuery(roomColsQuery+"WHERE id = ? AND is_deleted = b'0' FOR UPDATE").
+	mock.ExpectQuery(roomColsQuery + "WHERE id = ? AND is_deleted = b'0' FOR UPDATE").
 		WithArgs(int64(1)).
 		WillReturnRows(sqlmock.NewRows(roomCols).AddRow(1, 1, "R1", "IMAX", 80, int64(1)))
 	locked, err := repo.GetRoomByIDForUpdate(ctx, 1)
@@ -381,14 +381,14 @@ func TestRepositorySeatsAndSeatTypeRemainingQueries(t *testing.T) {
 	const seatQuery = "SELECT s.id, s.room_id, s.seat_row, s.seat_number, s.seat_type_id, st.name, CASE WHEN s.is_active IS NULL THEN NULL WHEN s.is_active = b'1' THEN 1 ELSE 0 END AS is_active FROM seats s LEFT JOIN seat_types st ON st.id = s.seat_type_id "
 	seatCols := []string{"id", "room_id", "seat_row", "seat_number", "seat_type_id", "name", "is_active"}
 
-	mock.ExpectQuery(seatQuery+"WHERE s.is_deleted = b'0' ORDER BY s.id ASC").
+	mock.ExpectQuery(seatQuery + "WHERE s.is_deleted = b'0' ORDER BY s.id ASC").
 		WillReturnRows(sqlmock.NewRows(seatCols).AddRow(5, 3, "B", 4, 2, "VIP", int64(1)))
 	seats, err := repo.ListSeats(ctx)
 	if err != nil || len(seats) != 1 || *seats[0].Row != "B" || *seats[0].SeatTypeName != "VIP" {
 		t.Fatalf("ListSeats = (%+v, %v)", seats, err)
 	}
 
-	mock.ExpectQuery(seatQuery+"WHERE s.id = ? AND s.is_deleted = b'0'").
+	mock.ExpectQuery(seatQuery + "WHERE s.id = ? AND s.is_deleted = b'0'").
 		WithArgs(int64(5)).
 		WillReturnRows(sqlmock.NewRows(seatCols).AddRow(5, 3, "B", 4, 2, "VIP", int64(0)))
 	seat, err := repo.GetSeatByID(ctx, 5)
@@ -404,7 +404,7 @@ func TestRepositorySeatsAndSeatTypeRemainingQueries(t *testing.T) {
 		t.Fatalf("PeekSeatRoomID = (%v, %v, %v)", found, peekedRoom, err)
 	}
 
-	mock.ExpectQuery(seatQuery+"WHERE s.id = ? AND s.is_deleted = b'0' FOR UPDATE").
+	mock.ExpectQuery(seatQuery + "WHERE s.id = ? AND s.is_deleted = b'0' FOR UPDATE").
 		WithArgs(int64(5)).
 		WillReturnRows(sqlmock.NewRows(seatCols).AddRow(5, 3, "B", 4, 2, "VIP", int64(1)))
 	seatLocked, err := repo.GetSeatByIDForUpdate(ctx, 5)

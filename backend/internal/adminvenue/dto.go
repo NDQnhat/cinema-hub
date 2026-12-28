@@ -228,11 +228,11 @@ func (r *ShowtimeCreateRequest) Validate() error {
 // ShowtimeRequest mirrors com.ptit.movie.dto.request.ShowtimeRequest.
 // EndTime is decoded for format compatibility and intentionally ignored on save.
 type ShowtimeRequest struct {
-	MovieID   *int64               `json:"movie_id"`
-	RoomID    *int64               `json:"room_id"`
-	StartTime *LocalDateTime       `json:"start_time"`
-	EndTime   *LocalDateTime       `json:"end_time"`
-	BasePrice *WholeVND            `json:"base_price"`
+	MovieID   *int64                 `json:"movie_id"`
+	RoomID    *int64                 `json:"room_id"`
+	StartTime *LocalDateTime         `json:"start_time"`
+	EndTime   *LocalDateTime         `json:"end_time"`
+	BasePrice *WholeVND              `json:"base_price"`
 	Status    *domain.ShowtimeStatus `json:"status"`
 }
 

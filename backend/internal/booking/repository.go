@@ -208,18 +208,18 @@ type PointLogRecord struct {
 
 // RefundRequestRecord represents a row in refund_requests with joined display fields.
 type RefundRequestRecord struct {
-	ID                int64
-	BookingID         *int64
-	BookingCode       *string
-	MovieTitle        *string
-	ShowtimeStartTime *time.Time
-	UserID            *int64
-	UserFullName      *string
-	UserEmail         *string
-	PaymentID         *int64
-	Amount            int64
-	Reason            string
-	Status            domain.RefundRequestStatus
+	ID                  int64
+	BookingID           *int64
+	BookingCode         *string
+	MovieTitle          *string
+	ShowtimeStartTime   *time.Time
+	UserID              *int64
+	UserFullName        *string
+	UserEmail           *string
+	PaymentID           *int64
+	Amount              int64
+	Reason              string
+	Status              domain.RefundRequestStatus
 	AdminNote           *string
 	ReviewedByID        *int64
 	ReviewedByName      *string
@@ -734,17 +734,17 @@ func (r *SQLRepository) LockBookingByID(ctx context.Context, id int64) (*Booking
 		FROM bookings
 		WHERE id = ? FOR UPDATE`
 	var (
-		rec             BookingRecord
-		userID          sql.NullInt64
-		showtimeID      sql.NullInt64
-		subTicketRaw    any
-		subFoodRaw      any
-		discountRaw     any
-		finalRaw        any
-		statusRaw       sql.NullString
-		createdAt       sql.NullTime
-		pointsUsed      sql.NullInt64
-		pointsDiscRaw   any
+		rec           BookingRecord
+		userID        sql.NullInt64
+		showtimeID    sql.NullInt64
+		subTicketRaw  any
+		subFoodRaw    any
+		discountRaw   any
+		finalRaw      any
+		statusRaw     sql.NullString
+		createdAt     sql.NullTime
+		pointsUsed    sql.NullInt64
+		pointsDiscRaw any
 	)
 	err := r.q(ctx).QueryRowContext(ctx, query, id).Scan(
 		&rec.ID, &rec.BookingCode, &userID, &showtimeID,
@@ -1710,21 +1710,21 @@ type rowScanner interface {
 
 func scanShowtimeSeatWithDetails(s rowScanner) (ShowtimeSeatRecord, error) {
 	var (
-		rec           ShowtimeSeatRecord
-		statusRaw     string
-		priceRaw      any
-		heldBy        sql.NullInt64
-		heldUntil     sql.NullTime
-		bookedAt      sql.NullTime
-		seatIDJoin    sql.NullInt64
-		seatRoomID    sql.NullInt64
-		seatRow       sql.NullString
-		seatNum       sql.NullInt64
-		isActiveRaw   any
-		isDeletedRaw  any
-		seatTypeID    sql.NullInt64
-		seatTypeName  sql.NullString
-		seatExtraRaw  any
+		rec          ShowtimeSeatRecord
+		statusRaw    string
+		priceRaw     any
+		heldBy       sql.NullInt64
+		heldUntil    sql.NullTime
+		bookedAt     sql.NullTime
+		seatIDJoin   sql.NullInt64
+		seatRoomID   sql.NullInt64
+		seatRow      sql.NullString
+		seatNum      sql.NullInt64
+		isActiveRaw  any
+		isDeletedRaw any
+		seatTypeID   sql.NullInt64
+		seatTypeName sql.NullString
+		seatExtraRaw any
 	)
 	if err := s.Scan(
 		&rec.ID, &rec.ShowtimeID, &rec.SeatID, &statusRaw, &priceRaw,
@@ -1771,27 +1771,27 @@ func scanShowtimeSeatWithDetails(s rowScanner) (ShowtimeSeatRecord, error) {
 
 func scanBookingWithDetailsRow(s rowScanner) (BookingRecord, error) {
 	var (
-		rec             BookingRecord
-		userID          sql.NullInt64
-		showtimeID      sql.NullInt64
-		subTicketRaw    any
-		subFoodRaw      any
-		discountRaw     any
-		finalRaw        any
-		statusRaw       sql.NullString
-		createdAt       sql.NullTime
-		pointsUsed      sql.NullInt64
-		pointsDiscRaw   any
-		userFullName    sql.NullString
-		userEmail       sql.NullString
-		movieID         sql.NullInt64
-		movieTitle      sql.NullString
-		moviePoster     sql.NullString
-		cinemaID        sql.NullInt64
-		cinemaName      sql.NullString
-		roomID          sql.NullInt64
-		roomName        sql.NullString
-		showtimeStart   sql.NullTime
+		rec           BookingRecord
+		userID        sql.NullInt64
+		showtimeID    sql.NullInt64
+		subTicketRaw  any
+		subFoodRaw    any
+		discountRaw   any
+		finalRaw      any
+		statusRaw     sql.NullString
+		createdAt     sql.NullTime
+		pointsUsed    sql.NullInt64
+		pointsDiscRaw any
+		userFullName  sql.NullString
+		userEmail     sql.NullString
+		movieID       sql.NullInt64
+		movieTitle    sql.NullString
+		moviePoster   sql.NullString
+		cinemaID      sql.NullInt64
+		cinemaName    sql.NullString
+		roomID        sql.NullInt64
+		roomName      sql.NullString
+		showtimeStart sql.NullTime
 	)
 	if err := s.Scan(
 		&rec.ID, &rec.BookingCode, &userID, &showtimeID,

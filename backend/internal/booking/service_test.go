@@ -1404,7 +1404,7 @@ func TestRefundPaymentTxLocksBookingBeforePaymentAndFinalizeFailedBookingTx(t *t
 	}
 }
 
-func ptrI64(v int64) *int64 { return &v }
+func ptrI64(v int64) *int64   { return &v }
 func ptrStr(v string) *string { return &v }
 
 func TestGetMyNotificationsPaginationOverflowReturnsEmpty(t *testing.T) {

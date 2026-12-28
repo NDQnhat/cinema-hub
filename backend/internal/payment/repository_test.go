@@ -121,9 +121,9 @@ func TestSQLRepositoryJoinedQueriesExactSePayGuardAndLocks(t *testing.T) {
 	}
 
 	// 6. Paginated point_logs with LEFT JOIN bookings and LIMIT ? OFFSET ?.
-	mock.ExpectQuery(regexp.QuoteMeta("LEFT JOIN bookings b ON b.id = pl.booking_id") + ".*" +
-		regexp.QuoteMeta("WHERE pl.user_id = ?") + ".*" +
-		regexp.QuoteMeta("ORDER BY pl.created_at DESC") + ".*" +
+	mock.ExpectQuery(regexp.QuoteMeta("LEFT JOIN bookings b ON b.id = pl.booking_id")+".*"+
+		regexp.QuoteMeta("WHERE pl.user_id = ?")+".*"+
+		regexp.QuoteMeta("ORDER BY pl.created_at DESC")+".*"+
 		regexp.QuoteMeta("LIMIT ? OFFSET ?")).
 		WithArgs(int64(5), 20, 40).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "booking_id", "booking_code", "change_amount", "action_type", "reason", "created_at"}).

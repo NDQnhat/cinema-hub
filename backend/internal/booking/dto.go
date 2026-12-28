@@ -234,18 +234,18 @@ type ReadAllResponse struct {
 
 // RefundRequestResponse mirrors com.ptit.movie.dto.response.RefundRequestResponse.
 type RefundRequestResponse struct {
-	ID                int64                      `json:"id"`
-	BookingID         *int64                     `json:"booking_id,omitempty"`
-	BookingCode       *string                    `json:"booking_code,omitempty"`
-	MovieTitle        *string                    `json:"movie_title,omitempty"`
-	ShowtimeStartTime *string                    `json:"showtime_start_time,omitempty"`
-	UserID            *int64                     `json:"user_id,omitempty"`
-	UserFullName      *string                    `json:"user_full_name,omitempty"`
-	UserEmail         *string                    `json:"user_email,omitempty"`
-	PaymentID         *int64                     `json:"payment_id,omitempty"`
-	Amount            int64                      `json:"amount"`
-	Reason            string                     `json:"reason"`
-	Status            domain.RefundRequestStatus `json:"status"`
+	ID                  int64                      `json:"id"`
+	BookingID           *int64                     `json:"booking_id,omitempty"`
+	BookingCode         *string                    `json:"booking_code,omitempty"`
+	MovieTitle          *string                    `json:"movie_title,omitempty"`
+	ShowtimeStartTime   *string                    `json:"showtime_start_time,omitempty"`
+	UserID              *int64                     `json:"user_id,omitempty"`
+	UserFullName        *string                    `json:"user_full_name,omitempty"`
+	UserEmail           *string                    `json:"user_email,omitempty"`
+	PaymentID           *int64                     `json:"payment_id,omitempty"`
+	Amount              int64                      `json:"amount"`
+	Reason              string                     `json:"reason"`
+	Status              domain.RefundRequestStatus `json:"status"`
 	AdminNote           *string                    `json:"admin_note,omitempty"`
 	ReviewedByID        *int64                     `json:"reviewed_by_id,omitempty"`
 	ReviewedByName      *string                    `json:"reviewed_by_name,omitempty"`

@@ -441,7 +441,7 @@ func TestShowtimesPastDateWindowAndDatesDedup(t *testing.T) {
 		cancelled := domain.ShowtimeStatusCancelled
 		return []ShowtimeRecord{
 			{ID: 1, MovieID: 5, RoomID: 11, StartTime: now.Add(time.Hour), EndTime: now.Add(3 * time.Hour), BasePrice: 90000},
-			{ID: 2, MovieID: 5, RoomID: 11, StartTime: now, EndTime: now.Add(2 * time.Hour), BasePrice: 90000},             // ONGOING -> excluded
+			{ID: 2, MovieID: 5, RoomID: 11, StartTime: now, EndTime: now.Add(2 * time.Hour), BasePrice: 90000},                        // ONGOING -> excluded
 			{ID: 3, MovieID: 5, RoomID: 11, StartTime: now.Add(time.Hour), EndTime: now.Add(3 * time.Hour), StoredStatus: &cancelled}, // CANCELLED -> excluded
 		}, nil
 	}

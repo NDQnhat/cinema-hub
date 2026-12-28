@@ -25,7 +25,7 @@ func TestSQLRepositoryLockQueriesUseOrderByIDAscForUpdate(t *testing.T) {
 
 	seatCols := []string{"id", "showtime_id", "seat_id", "status", "price", "held_by", "held_until", "booked_at"}
 
-	mock.ExpectQuery(regexp.QuoteMeta("WHERE showtime_id = ? AND seat_id IN (?,?)") + ".*" + regexp.QuoteMeta("ORDER BY id ASC FOR UPDATE")).
+	mock.ExpectQuery(regexp.QuoteMeta("WHERE showtime_id = ? AND seat_id IN (?,?)")+".*"+regexp.QuoteMeta("ORDER BY id ASC FOR UPDATE")).
 		WithArgs(int64(9), int64(2), int64(1)).
 		WillReturnRows(sqlmock.NewRows(seatCols).
 			AddRow(10, 9, 1, "AVAILABLE", []byte("90000"), nil, nil, nil).
@@ -35,7 +35,7 @@ func TestSQLRepositoryLockQueriesUseOrderByIDAscForUpdate(t *testing.T) {
 		t.Fatalf("LockShowtimeSeatsBySeatIDs failed: seats=%+v err=%v", seats, err)
 	}
 
-	mock.ExpectQuery(regexp.QuoteMeta("WHERE id IN (?,?)") + ".*" + regexp.QuoteMeta("ORDER BY id ASC FOR UPDATE")).
+	mock.ExpectQuery(regexp.QuoteMeta("WHERE id IN (?,?)")+".*"+regexp.QuoteMeta("ORDER BY id ASC FOR UPDATE")).
 		WithArgs(int64(10), int64(11)).
 		WillReturnRows(sqlmock.NewRows(seatCols).
 			AddRow(10, 9, 1, "HELD", []byte("90000"), int64(5), now, nil))
@@ -96,7 +96,7 @@ func TestSQLRepositoryReminderDedupBitBoolBatchAndFKError(t *testing.T) {
 	}
 
 	// Notification list scans BIT(1) []byte{0} as false (not nil).
-	mock.ExpectQuery(regexp.QuoteMeta("FROM notifications") + ".*" + regexp.QuoteMeta("LIMIT ? OFFSET ?")).
+	mock.ExpectQuery(regexp.QuoteMeta("FROM notifications")+".*"+regexp.QuoteMeta("LIMIT ? OFFSET ?")).
 		WithArgs(int64(7), 20, 0).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "user_id", "title", "message", "type", "metadata", "is_read", "created_at"}).
 			AddRow(1, 7, "T", "M", "BOOKING", `{"bookingId":10}`, []byte{0}, now))

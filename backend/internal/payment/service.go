@@ -54,17 +54,17 @@ func WithPaymentNow(nowFn func() time.Time) PaymentServiceOption {
 // (bookings -> payments), 2-phase external HTTP calls (no DB locks held during network I/O),
 // constant-time HMAC verification, and zero-float VND arithmetic.
 type PaymentService struct {
-	db                   *sql.DB
-	repo                 Repository
-	bookingHooks         BookingLifecycleHooks
-	payOSClient          *PayOSClient
-	sePayClient          *SePayClient
-	webhookSecret        string
-	payOSDefaultReturn   string
-	payOSDefaultCancel   string
-	mockPaymentEnabled   bool
-	log                  *slog.Logger
-	now                  func() time.Time
+	db                 *sql.DB
+	repo               Repository
+	bookingHooks       BookingLifecycleHooks
+	payOSClient        *PayOSClient
+	sePayClient        *SePayClient
+	webhookSecret      string
+	payOSDefaultReturn string
+	payOSDefaultCancel string
+	mockPaymentEnabled bool
+	log                *slog.Logger
+	now                func() time.Time
 }
 
 // NewPaymentService constructs a PaymentService wired to config and booking lifecycle hooks.

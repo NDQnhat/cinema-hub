@@ -506,11 +506,11 @@ func buildLoyaltyProfileResponse(p LoyaltyMemberRecord, cfg LoyaltyConfigRecord)
 	}
 
 	var (
-		nextTier     *domain.LoyaltyTier
-		ptsRem       int
-		spendRem     int64
-		ticketsRem   int
-		progressPct  = 100
+		nextTier    *domain.LoyaltyTier
+		ptsRem      int
+		spendRem    int64
+		ticketsRem  int
+		progressPct = 100
 	)
 
 	switch tier {

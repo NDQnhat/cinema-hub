@@ -26,16 +26,16 @@ import (
 type fakeRepo struct {
 	mu sync.Mutex
 
-	users        map[int64]*UserRecord
-	bookings     map[int64]*BookingRecord
-	payments     map[int64]*PaymentRecord
-	nextPayID    int64
-	refundReqs   map[int64]*booking.RefundRequestRecord
-	auditLogs    []AuditLogRecord
-	loyaltyCfg   *LoyaltyConfigRecord
-	loyaltyProfs map[int64]*LoyaltyMemberRecord
-	pointLogs    []PointLogRecord
-	nextLogID    int64
+	users         map[int64]*UserRecord
+	bookings      map[int64]*BookingRecord
+	payments      map[int64]*PaymentRecord
+	nextPayID     int64
+	refundReqs    map[int64]*booking.RefundRequestRecord
+	auditLogs     []AuditLogRecord
+	loyaltyCfg    *LoyaltyConfigRecord
+	loyaltyProfs  map[int64]*LoyaltyMemberRecord
+	pointLogs     []PointLogRecord
+	nextLogID     int64
 	lockOrder     []string
 	onBeforeTx    func()
 	onInsertAudit func()
@@ -1378,10 +1378,10 @@ func TestConcurrentWebhookVsPayOSPollAndCrossBookingSePayRace(t *testing.T) {
 	whPayload := map[string]any{"success": true, "data": data, "signature": hmacSHA256Hex(secret, canon)}
 
 	var (
-		wg       sync.WaitGroup
-		pollSt   string
-		pollErr  error
-		whErr    error
+		wg      sync.WaitGroup
+		pollSt  string
+		pollErr error
+		whErr   error
 	)
 	wg.Add(1)
 	go func() {

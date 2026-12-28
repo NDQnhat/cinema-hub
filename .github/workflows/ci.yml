@@ -30,12 +30,11 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
-      - name: Check formatting (gofmt - advisory)
-        continue-on-error: true
+      - name: Check formatting (gofmt)
         run: |
           UNFORMATTED=$(gofmt -l .)
           if [ -n "$UNFORMATTED" ]; then
-            echo "::warning::Files need gofmt formatting:"
+            echo "::error::Files need gofmt formatting:"
             echo "$UNFORMATTED"
             exit 1
           fi

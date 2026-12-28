@@ -154,7 +154,9 @@ func (s *stubRepo) LockRoomsByIDs(_ context.Context, ids []int64) (map[int64]Roo
 	}
 	return out, nil
 }
-func (s *stubRepo) CountSeatsByRoom(context.Context, int64) (int64, error) { return s.seatCountRoom, nil }
+func (s *stubRepo) CountSeatsByRoom(context.Context, int64) (int64, error) {
+	return s.seatCountRoom, nil
+}
 func (s *stubRepo) CountSeatsByCinema(context.Context, int64) (int64, error) {
 	return s.seatCountCinema, nil
 }
