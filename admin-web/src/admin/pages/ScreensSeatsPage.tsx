@@ -1,5 +1,7 @@
 
+import axios from 'axios';
 import { useState, useEffect } from 'react';
+import { asRecord } from '../apis/cores/types';
 import { Plus, Edit, Trash2, Search, ChevronDown, ChevronRight } from 'lucide-react';
 import ScreenModal from '../../components/ScreenModal';
 import { SoftDeleteBlockedModal, SoftDeleteConfirmModal } from '../../components/SoftDeleteModals';
@@ -139,11 +141,14 @@ const ScreensSeatsPage = () => {
             }
             setDeleteConfirmText('');
             setDeletePreview(preview);
-        } catch (err: any) {
-            const preview = err?.response?.data?.data as SoftDeletePreviewDTO | undefined;
-            if (err?.response?.data?.code === 'SOFT_DELETE_BLOCKED' && preview) {
-                setBlockedPreview(preview);
-                return;
+        } catch (err: unknown) {
+            if (axios.isAxiosError(err)) {
+                const body = asRecord(err.response?.data);
+                const preview = body.data as SoftDeletePreviewDTO | undefined;
+                if (body.code === 'SOFT_DELETE_BLOCKED' && preview) {
+                    setBlockedPreview(preview);
+                    return;
+                }
             }
             console.error('Loi khi kiem tra xoa phong chieu:', err);
             message.error('Khong the kiem tra rang buoc xoa phong chieu');
@@ -159,12 +164,15 @@ const ScreensSeatsPage = () => {
             setDeletePreview(null);
             setDeleteConfirmText('');
             await fetchData();
-        } catch (err: any) {
-            const preview = err?.response?.data?.data as SoftDeletePreviewDTO | undefined;
-            if (err?.response?.data?.code === 'SOFT_DELETE_BLOCKED' && preview) {
-                setDeletePreview(null);
-                setBlockedPreview(preview);
-                return;
+        } catch (err: unknown) {
+            if (axios.isAxiosError(err)) {
+                const body = asRecord(err.response?.data);
+                const preview = body.data as SoftDeletePreviewDTO | undefined;
+                if (body.code === 'SOFT_DELETE_BLOCKED' && preview) {
+                    setDeletePreview(null);
+                    setBlockedPreview(preview);
+                    return;
+                }
             }
             console.error('Loi khi xoa phong chieu:', err);
             message.error('Khong the xoa phong chieu');

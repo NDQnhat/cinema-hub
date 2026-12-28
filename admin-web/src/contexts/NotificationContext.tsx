@@ -1,10 +1,6 @@
-import { createContext, useContext } from "react";
 import type { ReactNode } from "react";
 import { Toaster, toast } from "react-hot-toast";
-
-type NotifyFn = (msg: string, type?: "success" | "error" | "info") => void;
-
-const NotificationContext = createContext<{ notify: NotifyFn } | null>(null);
+import { NotificationContext, type NotifyFn } from "./notificationContextObject";
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const notify: NotifyFn = (msg, type = "info") => {
@@ -20,11 +16,4 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       <Toaster position="top-right" toastOptions={{ duration: 4000 }} />
     </NotificationContext.Provider>
   );
-}
-
-export function useNotify() {
-  const ctx = useContext(NotificationContext);
-  if (!ctx)
-    throw new Error("useNotify must be used inside NotificationProvider");
-  return ctx.notify;
 }

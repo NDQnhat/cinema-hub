@@ -3,6 +3,7 @@ import { Button, Modal, message } from "antd";
 import { SearchOutlined, UserAddOutlined } from "@ant-design/icons";
 import { Users, RefreshCw } from "lucide-react";
 import { StaffApis, type StaffCustomer } from "../../apis/cores/staff.apis";
+import { getErrorMessage } from "../../apis/cores/types";
 
 export default function StaffCustomersPage() {
   const [customers, setCustomers] = useState<StaffCustomer[]>([]);
@@ -17,15 +18,18 @@ export default function StaffCustomersPage() {
     try {
       const list = await StaffApis.searchCustomers(search);
       setCustomers(list);
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Không thể tải danh sách khách hàng");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Không thể tải danh sách khách hàng"));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadCustomers("");
+    const timer = window.setTimeout(() => {
+      void loadCustomers("");
+    }, 0);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -47,8 +51,8 @@ export default function StaffCustomersPage() {
       setModalOpen(false);
       setForm({ fullName: "", email: "", phone: "" });
       await loadCustomers(query);
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Không thể tạo khách hàng");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Không thể tạo khách hàng"));
     } finally {
       setSubmitting(false);
     }

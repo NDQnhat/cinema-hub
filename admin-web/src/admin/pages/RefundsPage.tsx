@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Button, Modal, message } from "antd";
+import { getErrorMessage } from "../apis/cores/types";
 import {
   CheckCircle2,
   Clock,
@@ -65,27 +66,31 @@ export default function RefundsPage() {
     try {
       const list = await RefundsApis.getAll("ALL");
       setRequests(list);
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Không thể tải danh sách yêu cầu hoàn tiền");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Không thể tải danh sách yêu cầu hoàn tiền"));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    void loadRequests();
+    const timer = window.setTimeout(() => {
+      void loadRequests();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   // Countdown for the 10-minute expiring signed proof URL.
+  const proofActive = Boolean(proofViewer?.url && proofViewer.expiresIn > 0);
   useEffect(() => {
-    if (!proofViewer || proofViewer.expiresIn <= 0) return;
+    if (!proofActive) return;
     const timer = window.setInterval(() => {
       setProofViewer((prev) =>
         prev ? { ...prev, expiresIn: Math.max(0, prev.expiresIn - 1) } : null
       );
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [proofViewer?.url]);
+  }, [proofActive]);
 
   const stats = useMemo(() => {
     const pending = requests.filter((r) => r.status === "PENDING").length;
@@ -121,8 +126,8 @@ export default function RefundsPage() {
         expiresIn: signed.expiresInSeconds || 600,
         loading: false,
       });
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Không thể lấy liên kết chứng từ bảo mật");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Không thể lấy liên kết chứng từ bảo mật"));
       setProofViewer(null);
     }
   };
@@ -145,8 +150,8 @@ export default function RefundsPage() {
       setReviewTarget(null);
       setProofFile(null);
       await loadRequests();
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Xử lý yêu cầu hoàn tiền thất bại");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Xử lý yêu cầu hoàn tiền thất bại"));
     } finally {
       setSubmitting(false);
     }

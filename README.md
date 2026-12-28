@@ -134,7 +134,7 @@ docker compose up --build -d
 
 - **`.github/workflows/ci.yml`** (Pull Requests to `main` & reusable from CD):
   - **Backend (`backend/`):** `gofmt` check (blocking), `go mod verify`, `go vet ./...`, `go build ./...`, `go test -race -count=1 -coverprofile=coverage.out ./...`, coverage artifact, `govulncheck` (advisory)
-  - **Frontend (`user-web/` & `admin-web/`):** `npm ci`, `npm run lint` (advisory — tracks pre-existing ESLint debt), `npm run build` (`tsc -b && vite build`), `npm audit` (advisory)
+  - **Frontend (`user-web/` & `admin-web/`):** `npm ci`, `npm run lint` (blocking, 0 errors/0 warnings), `npm run build` (`tsc -b && vite build`), `npm audit` (advisory)
   - **Docker:** `docker compose config` validation + Buildx dry-run builds for all 3 images
 - **`.github/workflows/cd.yml`** (Push to `main`, tags `v*`, or manual dispatch):
   - Calls `ci.yml` -> builds & pushes `backend`, `user-web`, and `admin-web` images to **GHCR (`ghcr.io/<owner>/cinema-hub-<service>`)** tagged with `latest`, `sha-<commit>`, and semver tags.

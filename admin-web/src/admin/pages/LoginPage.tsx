@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { useAuth } from "../../contexts/AuthContext";
+import { useAuth } from "../../contexts/useAuth";
+import { getErrorMessage } from "../apis/cores/types";
 import { defaultPortalHome, isAdminUser } from "../../utils/roles";
 import { Film, Lock, Mail, Loader2 } from "lucide-react";
 import { message } from "antd";
@@ -35,9 +36,8 @@ const LoginPage = () => {
           ? from
           : fallbackHome;
       navigate(safeTarget, { replace: true });
-    } catch (err: any) {
-      const errMsg = err?.response?.data?.message || err?.message || "Email hoặc mật khẩu không chính xác!";
-      message.error(errMsg);
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Email hoặc mật khẩu không chính xác!"));
     } finally {
       setIsLoading(false);
     }

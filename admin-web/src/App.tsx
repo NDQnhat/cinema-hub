@@ -6,7 +6,7 @@ import NotFoundPage from './components/NotFoundPage';
 import Forbidden403 from './components/Forbidden403';
 import AdminDashboard from './admin/Dashboard';
 import LoginPage from './admin/pages/LoginPage';
-import { useAuth } from './contexts/AuthContext';
+import { useAuth } from './contexts/useAuth';
 import { defaultPortalHome } from './utils/roles';
 
 function RootRedirect() {

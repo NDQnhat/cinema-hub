@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Button, Modal, Tabs, message } from "antd";
 import { Award, Coins, Crown, RefreshCw, Save, SlidersHorizontal, Users } from "lucide-react";
 import { StatCard } from "../../components/StatCard";
+import { getErrorMessage } from "../apis/cores/types";
 import {
   type AdminLoyaltyConfig,
   type AdminLoyaltyMember,
@@ -35,15 +36,18 @@ export default function LoyaltyPage() {
       ]);
       setConfig(cfg);
       setMembers(mems);
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Không thể tải dữ liệu khách hàng thân thiết");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Không thể tải dữ liệu khách hàng thân thiết"));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadData();
+    const timer = window.setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const stats = useMemo(() => {
@@ -61,8 +65,8 @@ export default function LoyaltyPage() {
       const saved = await LoyaltyApis.updateConfig(config);
       setConfig(saved);
       message.success("Đã lưu cấu hình quy đổi điểm & nâng hạng");
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Lưu cấu hình thất bại");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Lưu cấu hình thất bại"));
     } finally {
       setSavingConfig(false);
     }
@@ -86,8 +90,8 @@ export default function LoyaltyPage() {
       message.success(`Đã cập nhật điểm cho ${adjustTarget.fullName}`);
       setAdjustTarget(null);
       await loadData();
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Điều chỉnh điểm thất bại");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Điều chỉnh điểm thất bại"));
     } finally {
       setAdjustSaving(false);
     }

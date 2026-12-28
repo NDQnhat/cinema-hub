@@ -1,10 +1,11 @@
 import { axiosClient } from "./axios-client";
+import { asRecord, type ApiRecord } from "./types";
 
 const DEFAULT_IMAGE =
   "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=800&h=600&fit=crop";
 
-const valueOf = (item: any, camelKey: string, snakeKey: string) =>
-  item?.[camelKey] ?? item?.[snakeKey];
+const valueOf = (item: ApiRecord, camelKey: string, snakeKey: string) =>
+  item[camelKey] ?? item[snakeKey];
 
 const toNumber = (value: unknown, fallback = 0): number => {
   const parsed = Number(value);
@@ -38,8 +39,9 @@ const normalizeDiscountType = (value: unknown): string => {
 
 const formatMoney = (value: number) => `${value.toLocaleString("vi-VN")}đ`;
 
-const adaptPromotion = (item: any) => {
-  if (!item) return null;
+const adaptPromotion = (rawItem: unknown): ApiRecord | null => {
+  if (!rawItem || typeof rawItem !== "object") return null;
+  const item = asRecord(rawItem);
 
   const discountType = valueOf(item, "discountType", "discount_type") || "PERCENT";
   const discountValue = toNumber(valueOf(item, "discountValue", "discount_value"));
@@ -78,9 +80,9 @@ const adaptPromotion = (item: any) => {
   };
 };
 
-const buildPayload = (data: any, usedCount = 0) => ({
+const buildPayload = (data: ApiRecord, usedCount = 0) => ({
   code: data.code,
-  description: data.title || data.description || `Khuyến mãi ${data.code}`,
+  description: data.title || data.description || `Khuyến mãi ${String(data.code ?? "")}`,
   discount_type: normalizeDiscountType(data.discountType),
   discount_value: toNumber(data.discountValue ?? data.discountPercent),
   min_order_value: toNumber(data.minOrderValue),
@@ -99,20 +101,21 @@ const buildPayload = (data: any, usedCount = 0) => ({
 export const PromotionApis = {
   getPromotions: async (_page = 1, _limit = 100) => {
     const res = await axiosClient.get("/admin/promotions");
-    const adapted = (res.data?.data || []).map(adaptPromotion).filter(Boolean);
+    const list: unknown[] = Array.isArray(res.data?.data) ? res.data.data : [];
+    const adapted = list.map(adaptPromotion).filter((p): p is ApiRecord => p !== null);
     return {
       data: adapted,
       total: adapted.length,
     };
   },
-  createPromotion: async (data: any) => {
+  createPromotion: async (data: ApiRecord) => {
     const res = await axiosClient.post("/admin/promotions", buildPayload(data));
     return adaptPromotion(res.data?.data);
   },
-  updatePromotion: async (id: string | number, data: any) => {
+  updatePromotion: async (id: string | number, data: ApiRecord) => {
     const res = await axiosClient.put(
       `/admin/promotions/${id}`,
-      buildPayload(data, data.usedCount || 0),
+      buildPayload(data, toNumber(data.usedCount, 0)),
     );
     return adaptPromotion(res.data?.data);
   },

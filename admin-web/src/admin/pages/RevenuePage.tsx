@@ -174,27 +174,49 @@ const downloadCsv = (rows: RevenueTransaction[]) => {
 const normalizeStatus = (status: string | undefined) => (status || 'UNKNOWN').toUpperCase();
 const normalizeProvider = (provider: string | undefined) => (provider || 'UNKNOWN').toUpperCase();
 
-const getBookingCustomer = (booking: any) => {
-  if (!booking) return '';
-  return booking.userFullName || booking.userEmail || booking.user?.fullName || `${booking.user?.firstName || ''} ${booking.user?.lastName || ''}`.trim() || booking.user?.email || '';
+import { asRecord, type ApiRecord } from '../apis/cores/types';
+
+const getBookingCustomer = (rawBooking: unknown) => {
+  if (!rawBooking || typeof rawBooking !== 'object') return '';
+  const booking = asRecord(rawBooking);
+  const user = asRecord(booking.user);
+  return String(
+    booking.userFullName ||
+    booking.userEmail ||
+    user.fullName ||
+    `${String(user.firstName || '')} ${String(user.lastName || '')}`.trim() ||
+    user.email ||
+    ''
+  );
 };
 
-const buildTransaction = (payment: any, booking: any): RevenueTransaction => ({
-  id: String(payment.id ?? payment.paymentId ?? payment.transactionId ?? `${payment.bookingId || booking?.id || 'payment'}-${payment.createdAt || Date.now()}`),
-  bookingId: String(payment.bookingId || booking?.id || ''),
-  bookingCode: payment.bookingCode || booking?.bookingCode || String(payment.bookingId || booking?.id || ''),
-  customerName: payment.userFullName || payment.userEmail || payment.user?.fullName || `${payment.user?.firstName || ''} ${payment.user?.lastName || ''}`.trim() || payment.user?.email || getBookingCustomer(booking),
-  movieTitle: payment.movieTitle || payment.movie?.title || booking?.movieTitle || booking?.movie?.title || '',
-  cinemaName: payment.cinemaName || payment.theater?.name || booking?.cinemaName || booking?.theater?.name || '',
-  roomName: payment.roomName || payment.screenroom?.name || booking?.roomName || booking?.screenroom?.name || '',
-  provider: normalizeProvider(payment.paymentMethod || payment.provider || payment.payment_provider),
-  status: normalizeStatus(payment.status),
-  amount: Number(payment.amount || booking?.totalPrice || booking?.finalAmount || 0),
-  ticketCount: Number(booking?.totalSeats || payment.totalSeats || payment.ticketCount || 0),
-  transactionId: payment.transactionId || payment.transactionCode || payment.transaction_code || String(payment.id || ''),
-  paidAt: payment.paymentTime || payment.paidAt || payment.paid_at || undefined,
-  createdAt: payment.createdAt || payment.created_at || booking?.createdAt || undefined,
-});
+const buildTransaction = (rawPayment: unknown, rawBooking: unknown): RevenueTransaction => {
+  const payment = asRecord(rawPayment);
+  const booking = asRecord(rawBooking);
+  const pUser = asRecord(payment.user);
+  const pMovie = asRecord(payment.movie);
+  const bMovie = asRecord(booking.movie);
+  const pTheater = asRecord(payment.theater);
+  const bTheater = asRecord(booking.theater);
+  const pRoom = asRecord(payment.screenroom);
+  const bRoom = asRecord(booking.screenroom);
+  return {
+    id: String(payment.id ?? payment.paymentId ?? payment.transactionId ?? `${String(payment.bookingId || booking.id || 'payment')}-${String(payment.createdAt || Date.now())}`),
+    bookingId: String(payment.bookingId || booking.id || ''),
+    bookingCode: String(payment.bookingCode || booking.bookingCode || payment.bookingId || booking.id || ''),
+    customerName: String(payment.userFullName || payment.userEmail || pUser.fullName || `${String(pUser.firstName || '')} ${String(pUser.lastName || '')}`.trim() || pUser.email || getBookingCustomer(booking)),
+    movieTitle: String(payment.movieTitle || pMovie.title || booking.movieTitle || bMovie.title || ''),
+    cinemaName: String(payment.cinemaName || pTheater.name || booking.cinemaName || bTheater.name || ''),
+    roomName: String(payment.roomName || pRoom.name || booking.roomName || bRoom.name || ''),
+    provider: normalizeProvider(String(payment.paymentMethod || payment.provider || payment.payment_provider || '') || undefined),
+    status: normalizeStatus(typeof payment.status === 'string' ? payment.status : undefined),
+    amount: Number(payment.amount || booking.totalPrice || booking.finalAmount || 0),
+    ticketCount: Number(booking.totalSeats || payment.totalSeats || payment.ticketCount || 0),
+    transactionId: String(payment.transactionId || payment.transactionCode || payment.transaction_code || payment.id || ''),
+    paidAt: (payment.paymentTime || payment.paidAt || payment.paid_at || undefined) as string | undefined,
+    createdAt: (payment.createdAt || payment.created_at || booking.createdAt || undefined) as string | undefined,
+  };
+};
 
 const statusBadgeClass = (status: string) => {
   switch (normalizeStatus(status)) {
@@ -213,7 +235,12 @@ const statusBadgeClass = (status: string) => {
   }
 };
 
-const RevenueTooltip = ({ active, payload, label }: any) => {
+interface ChartTooltipPayload {
+  name?: string;
+  value?: number | string;
+}
+
+const RevenueTooltip = ({ active, payload, label }: { active?: boolean; payload?: ChartTooltipPayload[]; label?: string | number }) => {
   if (!active || !payload?.length) return null;
   const value = Number(payload[0].value || 0);
 
@@ -225,7 +252,7 @@ const RevenueTooltip = ({ active, payload, label }: any) => {
   );
 };
 
-const ProviderTooltip = ({ active, payload }: any) => {
+const ProviderTooltip = ({ active, payload }: { active?: boolean; payload?: ChartTooltipPayload[] }) => {
   if (!active || !payload?.length) return null;
   const item = payload[0];
 
@@ -264,21 +291,21 @@ const RevenuePage = () => {
       ]);
 
       const nextErrors: string[] = [];
-      const payments: any[] = paymentsResult.status === 'fulfilled' ? paymentsResult.value || [] : [];
-      const bookings: any[] = bookingsResult.status === 'fulfilled' ? bookingsResult.value || [] : [];
+      const payments: ApiRecord[] = paymentsResult.status === 'fulfilled' ? paymentsResult.value || [] : [];
+      const bookings: ApiRecord[] = bookingsResult.status === 'fulfilled' ? (bookingsResult.value || []).filter((b): b is ApiRecord => b !== null) : [];
 
       if (paymentsResult.status === 'rejected') nextErrors.push('Không tải được danh sách thanh toán.');
       if (bookingsResult.status === 'rejected') nextErrors.push('Không tải được thông tin booking.');
       if (topMoviesResult.status === 'rejected') nextErrors.push('Không tải được top phim từ dashboard.');
 
-      const bookingMap = new Map<string, any>();
-      bookings.forEach((booking: any) => {
-        if (booking?.id) bookingMap.set(String(booking.id), booking);
-        if (booking?.bookingCode) bookingMap.set(String(booking.bookingCode), booking);
+      const bookingMap = new Map<string, ApiRecord>();
+      bookings.forEach((booking) => {
+        if (booking.id) bookingMap.set(String(booking.id), booking);
+        if (booking.bookingCode) bookingMap.set(String(booking.bookingCode), booking);
       });
 
       const seenPaymentIds = new Set<string>();
-      const normalizedPayments: RevenueTransaction[] = payments.map((payment: any) => {
+      const normalizedPayments: RevenueTransaction[] = payments.map((payment) => {
         const booking = bookingMap.get(String(payment.bookingId)) || bookingMap.get(String(payment.bookingCode));
         const transaction = buildTransaction(payment, booking);
         seenPaymentIds.add(transaction.id);
@@ -286,8 +313,8 @@ const RevenuePage = () => {
       });
 
       const embeddedPayments: RevenueTransaction[] = bookings
-        .filter((booking: any) => booking?.payment)
-        .map((booking: any) => buildTransaction(booking.payment, booking))
+        .filter((booking) => booking.payment)
+        .map((booking) => buildTransaction(booking.payment, booking))
         .filter((transaction: RevenueTransaction) => {
           if (seenPaymentIds.has(transaction.id)) return false;
           seenPaymentIds.add(transaction.id);
@@ -295,7 +322,7 @@ const RevenuePage = () => {
         });
 
       const normalizedTopMovies = topMoviesResult.status === 'fulfilled'
-        ? (topMoviesResult.value || []).map((movie: any) => ({
+        ? (topMoviesResult.value || []).map((movie) => ({
           name: movie.title || 'Không rõ phim',
           tickets: Number(movie.ticketCount || 0),
           revenue: Number(movie.revenue || 0),
@@ -316,7 +343,8 @@ const RevenuePage = () => {
   }, []);
 
   useEffect(() => {
-    setCurrentPage(1);
+    const timer = window.setTimeout(() => setCurrentPage(1), 0);
+    return () => window.clearTimeout(timer);
   }, [fromDate, toDate, providerFilter, statusFilter, movieFilter, cinemaFilter, searchText]);
 
   const filterOptions = useMemo(() => {

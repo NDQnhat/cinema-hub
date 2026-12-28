@@ -17,8 +17,8 @@ import {
     Bell,
 } from 'lucide-react';
 import { ConfigProvider } from 'antd';
-import { useAuth } from '../contexts/AuthContext';
-import { useNotify } from '../contexts/NotificationContext';
+import { useAuth } from '../contexts/useAuth';
+import { useNotify } from '../contexts/useNotify';
 import { isAdminUser } from '../utils/roles';
 import { RefundsApis } from './apis/cores/refunds.apis';
 
@@ -73,8 +73,8 @@ const AdminDashboard = ({ mode }: { mode?: 'admin' | 'staff' }) => {
 
     useEffect(() => {
         if (!userIsAdmin) {
-            setPendingRefundCount(0);
-            return;
+            const clearTimer = window.setTimeout(() => setPendingRefundCount(0), 0);
+            return () => window.clearTimeout(clearTimer);
         }
         let active = true;
         const refreshPendingRefunds = async () => {

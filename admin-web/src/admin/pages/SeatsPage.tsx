@@ -95,7 +95,7 @@ const SeatsPage = () => {
         const fetchTheaters = async () => {
             try {
                 const data = await AdminApis.theaters.getAll();
-                const loaded = data.map((t: any) => ({
+                const loaded = data.map((t: { id: number | string; name: string }) => ({
                     id: Number(t.id),
                     name: t.name,
                 }));
@@ -114,10 +114,12 @@ const SeatsPage = () => {
     // Load screens when theater changes
     useEffect(() => {
         if (selectedTheaterId === null) {
-            setScreens([]);
-            setSelectedScreenId(null);
-            setSeats([]);
-            return;
+            const clearTimer = window.setTimeout(() => {
+                setScreens([]);
+                setSelectedScreenId(null);
+                setSeats([]);
+            }, 0);
+            return () => window.clearTimeout(clearTimer);
         }
         const applyScreens = (all: Screen[]) => {
             const filtered = all.filter((s) => s.cinemaId === selectedTheaterId);
@@ -129,13 +131,13 @@ const SeatsPage = () => {
             if (filtered.length === 0) setSeats([]);
         };
         if (allScreensCache !== null) {
-            applyScreens(allScreensCache);
-            return;
+            const cacheTimer = window.setTimeout(() => applyScreens(allScreensCache), 0);
+            return () => window.clearTimeout(cacheTimer);
         }
         const fetchScreens = async () => {
             try {
                 const data = await AdminApis.screens.getAll();
-                const normalized = data.map((s: any) => ({
+                const normalized = data.map((s: { id: number | string; cinemaId: number | string; name: string; capacity?: number }) => ({
                     id: Number(s.id),
                     cinemaId: Number(s.cinemaId),
                     name: s.name,
@@ -150,18 +152,6 @@ const SeatsPage = () => {
         };
         fetchScreens();
     }, [selectedTheaterId, allScreensCache]);
-
-    // Load seats when screen changes
-    useEffect(() => {
-        if (selectedScreenId === null) {
-            setSeats([]);
-            return;
-        }
-        fetchSeatsForScreen(selectedScreenId);
-        return () => {
-            seatsRequestId.current += 1;
-        };
-    }, [selectedScreenId]);
 
     const fetchSeatsForScreen = async (screenId: number) => {
         const requestId = seatsRequestId.current + 1;
@@ -181,6 +171,22 @@ const SeatsPage = () => {
             }
         }
     };
+
+    // Load seats when screen changes
+    useEffect(() => {
+        if (selectedScreenId === null) {
+            const clearTimer = window.setTimeout(() => setSeats([]), 0);
+            return () => window.clearTimeout(clearTimer);
+        }
+        const timer = window.setTimeout(() => {
+            void fetchSeatsForScreen(selectedScreenId);
+        }, 0);
+        const ref = seatsRequestId;
+        return () => {
+            window.clearTimeout(timer);
+            ref.current += 1;
+        };
+    }, [selectedScreenId]);
 
     // Group seats by row to render grid
     const getGroupedSeats = () => {
@@ -327,9 +333,11 @@ const SeatsPage = () => {
                         isActive: true
                     });
                     createdCount++;
-                } catch (err: any) {
+                } catch (err: unknown) {
                     failedCount++;
-                    const status = err?.response?.status;
+                    const status = (err && typeof err === 'object' && 'response' in err)
+                        ? (err as { response?: { status?: number } }).response?.status
+                        : undefined;
                     if (status === 401 || status === 403 || (status && status >= 500)) {
                         fatalError = true;
                         message.error('Khởi tạo hàng loạt bị dừng do lỗi xác thực hoặc máy chủ.');
@@ -542,7 +550,7 @@ const SeatsPage = () => {
                                 <label className="block text-gray-300 font-medium mb-2">Loại ghế</label>
                                 <select
                                     value={seatForm.seatType}
-                                    onChange={(e) => setSeatForm({ ...seatForm, seatType: e.target.value as any })}
+                                    onChange={(e) => setSeatForm({ ...seatForm, seatType: e.target.value as typeof seatForm.seatType })}
                                     className="w-full bg-white border border-gray-300 rounded-lg px-4 py-2.5 text-black focus:outline-none focus:border-red-500"
                                 >
                                     <option value="STANDARD">Ghế Thường (STANDARD)</option>
@@ -643,7 +651,7 @@ const SeatsPage = () => {
                                 <label className="block text-gray-300 font-medium mb-2">Loại ghế</label>
                                 <select
                                     value={seatForm.seatType}
-                                    onChange={(e) => setSeatForm({ ...seatForm, seatType: e.target.value as any })}
+                                    onChange={(e) => setSeatForm({ ...seatForm, seatType: e.target.value as typeof seatForm.seatType })}
                                     className="w-full bg-white border border-gray-300 rounded-lg px-4 py-2.5 text-black focus:outline-none focus:border-red-500"
                                 >
                                     <option value="STANDARD">Ghế Thường (STANDARD)</option>

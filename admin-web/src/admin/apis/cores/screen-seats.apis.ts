@@ -1,4 +1,5 @@
 import { axiosClient } from "./axios-client";
+import { asRecord } from "./types";
 import type { ScreenSeatResponseDTO } from "../../../types/response_type/ScreenSeatResponseDto";
 import type { ScreenSeatRequestDTO } from "../../../types/request_type/ScreenSeatRequestDto";
 
@@ -9,14 +10,17 @@ const toNumber = (value: unknown, fallback = 0): number => {
 
 const normalizeSeatType = (value: unknown) => value || "STANDARD";
 
-const adaptSeat = (item: any): ScreenSeatResponseDTO => ({
-  id: toNumber(item?.id),
-  roomId: toNumber(item?.roomId ?? item?.room_id),
-  row: item?.row ?? item?.seatRow ?? item?.seat_row ?? "",
-  seatNumber: toNumber(item?.seatNumber ?? item?.seat_number),
-  seatType: normalizeSeatType(item?.seatType ?? item?.seat_type) as ScreenSeatResponseDTO["seatType"],
-  isActive: item?.isActive ?? item?.is_active ?? true,
-});
+const adaptSeat = (rawItem: unknown): ScreenSeatResponseDTO => {
+  const item = asRecord(rawItem);
+  return {
+    id: toNumber(item.id),
+    roomId: toNumber(item.roomId ?? item.room_id),
+    row: String(item.row ?? item.seatRow ?? item.seat_row ?? ""),
+    seatNumber: toNumber(item.seatNumber ?? item.seat_number),
+    seatType: normalizeSeatType(item.seatType ?? item.seat_type) as ScreenSeatResponseDTO["seatType"],
+    isActive: item.isActive !== false && item.is_active !== false,
+  };
+};
 
 export const ScreenSeatApis = {
   getAll: async (): Promise<ScreenSeatResponseDTO[]> => {
@@ -53,7 +57,7 @@ export const ScreenSeatApis = {
     const res = await axiosClient.put(`/admin/screen-seats/${id}`, payload);
     return adaptSeat(res.data?.data);
   },
-  delete: async (id: number | string): Promise<any> => {
+  delete: async (id: number | string): Promise<unknown> => {
     const res = await axiosClient.delete(`/admin/screen-seats/${id}`);
     return res.data?.data;
   },

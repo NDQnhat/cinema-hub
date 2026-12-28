@@ -9,6 +9,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { StaffApis, type StaffTicketScanResult } from "../../apis/cores/staff.apis";
+import { getErrorMessage } from "../../apis/cores/types";
 
 interface CheckInHistoryEntry {
   key: string;
@@ -64,8 +65,8 @@ export default function StaffCheckInPage() {
       });
       message.success(okMsg);
       setQrInput("");
-    } catch (err: any) {
-      const errMsg = err?.response?.data?.message || "Mã vé không hợp lệ hoặc đã sử dụng";
+    } catch (err: unknown) {
+      const errMsg = getErrorMessage(err, "Mã vé không hợp lệ hoặc đã sử dụng");
       setLastResult({ success: false, message: errMsg });
       recordHistory({ input: value, success: false, message: errMsg });
       message.error(errMsg);
@@ -92,8 +93,8 @@ export default function StaffCheckInPage() {
         checkedInAt: ticket.checkedInAt,
       });
       message.success(okMsg);
-    } catch (err: any) {
-      const errMsg = err?.response?.data?.message || "Không thể giải mã QR từ ảnh";
+    } catch (err: unknown) {
+      const errMsg = getErrorMessage(err, "Không thể giải mã QR từ ảnh");
       setLastResult({ success: false, message: errMsg });
       recordHistory({ input: `[Ảnh] ${file.name}`, success: false, message: errMsg });
       message.error(errMsg);

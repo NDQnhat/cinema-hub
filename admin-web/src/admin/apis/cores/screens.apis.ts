@@ -40,31 +40,42 @@ const adaptScreen = (value: unknown): ScreenRoomResponseDTO => {
   };
 };
 
-export const adaptDeletePreview = (item: any): SoftDeletePreviewDTO => ({
-  targetType: item?.targetType ?? item?.target_type ?? "",
-  targetId: toNumber(item?.targetId ?? item?.target_id ?? item?.id ?? item?.roomId ?? item?.room_id ?? item?.screenId),
-  targetName: item?.targetName ?? item?.target_name ?? "",
-  roomCount: toNumber(item?.roomCount ?? item?.room_count),
-  seatCount: toNumber(item?.seatCount ?? item?.seat_count),
-  showtimes: (item?.showtimes || []).map((showtime: any) => ({
-    showtimeId: toNumber(showtime?.showtimeId ?? showtime?.showtime_id),
-    roomId: toNumber(showtime?.roomId ?? showtime?.room_id),
-    roomName: showtime?.roomName ?? showtime?.room_name ?? "",
-    movieTitle: showtime?.movieTitle ?? showtime?.movie_title ?? "",
-    startTime: showtime?.startTime ?? showtime?.start_time ?? "",
-    status: showtime?.status ?? "",
-  })),
-  tickets: (item?.tickets || []).map((ticket: any) => ({
-    ticketId: toNumber(ticket?.ticketId ?? ticket?.ticket_id),
-    ticketCode: ticket?.ticketCode ?? ticket?.ticket_code ?? "",
-    showtimeId: toNumber(ticket?.showtimeId ?? ticket?.showtime_id),
-    roomId: toNumber(ticket?.roomId ?? ticket?.room_id),
-    roomName: ticket?.roomName ?? ticket?.room_name ?? "",
-    movieTitle: ticket?.movieTitle ?? ticket?.movie_title ?? "",
-    startTime: ticket?.startTime ?? ticket?.start_time ?? "",
-    status: ticket?.status ?? "",
-  })),
-});
+export const adaptDeletePreview = (rawItem: unknown): SoftDeletePreviewDTO => {
+  const item = asRawScreen(rawItem);
+  const rawShowtimes = Array.isArray(item.showtimes) ? item.showtimes : [];
+  const rawTickets = Array.isArray(item.tickets) ? item.tickets : [];
+  return {
+    targetType: String(item.targetType ?? item.target_type ?? ""),
+    targetId: toNumber(item.targetId ?? item.target_id ?? item.id ?? item.roomId ?? item.room_id ?? item.screenId),
+    targetName: String(item.targetName ?? item.target_name ?? ""),
+    roomCount: toNumber(item.roomCount ?? item.room_count),
+    seatCount: toNumber(item.seatCount ?? item.seat_count),
+    showtimes: rawShowtimes.map((rawShowtime) => {
+      const showtime = asRawScreen(rawShowtime);
+      return {
+        showtimeId: toNumber(showtime.showtimeId ?? showtime.showtime_id),
+        roomId: toNumber(showtime.roomId ?? showtime.room_id),
+        roomName: String(showtime.roomName ?? showtime.room_name ?? ""),
+        movieTitle: String(showtime.movieTitle ?? showtime.movie_title ?? ""),
+        startTime: String(showtime.startTime ?? showtime.start_time ?? ""),
+        status: String(showtime.status ?? ""),
+      };
+    }),
+    tickets: rawTickets.map((rawTicket) => {
+      const ticket = asRawScreen(rawTicket);
+      return {
+        ticketId: toNumber(ticket.ticketId ?? ticket.ticket_id),
+        ticketCode: String(ticket.ticketCode ?? ticket.ticket_code ?? ""),
+        showtimeId: toNumber(ticket.showtimeId ?? ticket.showtime_id),
+        roomId: toNumber(ticket.roomId ?? ticket.room_id),
+        roomName: String(ticket.roomName ?? ticket.room_name ?? ""),
+        movieTitle: String(ticket.movieTitle ?? ticket.movie_title ?? ""),
+        startTime: String(ticket.startTime ?? ticket.start_time ?? ""),
+        status: String(ticket.status ?? ""),
+      };
+    }),
+  };
+};
 
 export const ScreenApis = {
   getAll: async (): Promise<ScreenRoomResponseDTO[]> => {

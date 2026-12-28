@@ -1,7 +1,7 @@
 import { type ReactElement } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import Forbidden403 from "./Forbidden403";
-import { useAuth } from "../contexts/AuthContext";
+import { useAuth } from "../contexts/useAuth";
 import { normalizePortalRole, type PortalRole } from "../utils/roles";
 
 type PropsType = {

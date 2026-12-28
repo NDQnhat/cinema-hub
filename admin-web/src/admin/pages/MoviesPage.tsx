@@ -145,7 +145,7 @@ const MoviesPage = () => {
     setLoading(true);
     try {
       const data = await AdminApis.movies.getAll(page);
-      setAllMovies(data.movies.map(mapMovie));
+      setAllMovies((data.movies.filter(Boolean) as unknown as Movie[]).map(mapMovie));
       setCurrentPage(page);
       const pages = Math.ceil(data.total / ITEMS_PER_PAGE);
       setTotalPages(pages > 0 ? pages : 1);
@@ -164,16 +164,16 @@ const MoviesPage = () => {
         AdminApis.actors.getAll(),
       ]);
 
-      setGenreOptions((genreData.genres || []).map((genre: any) => ({
+      setGenreOptions((genreData.genres || []).map((genre: { id: number | string; name: string }) => ({
         label: genre.name,
         value: Number(genre.id),
       })).filter((option: SelectOption) => Number.isFinite(option.value) && option.label));
-      setDirectorOptions((directors || []).map((director: any) => ({
-        label: director.name || director.fullName,
+      setDirectorOptions((directors || []).map((director: { id: number | string; name?: string; fullName?: string }) => ({
+        label: director.name || director.fullName || '',
         value: Number(director.id),
       })).filter((option: SelectOption) => Number.isFinite(option.value) && option.label));
-      setActorOptions((actors || []).map((actor: any) => ({
-        label: actor.name || actor.fullName,
+      setActorOptions((actors || []).map((actor: { id: number | string; name?: string; fullName?: string }) => ({
+        label: actor.name || actor.fullName || '',
         value: Number(actor.id),
       })).filter((option: SelectOption) => Number.isFinite(option.value) && option.label));
     } catch {
@@ -188,7 +188,7 @@ const MoviesPage = () => {
     try {
       const data = await AdminApis.movies.search(value.trim());
       if (reqId !== searchReqIdRef.current) return;
-      setSearchResults(data.movies.map(mapMovie));
+      setSearchResults((data.movies.filter(Boolean) as unknown as Movie[]).map(mapMovie));
     } catch {
       if (reqId !== searchReqIdRef.current) return;
       message.error('Lỗi khi tìm kiếm phim');
@@ -221,12 +221,15 @@ const MoviesPage = () => {
   };
 
   useEffect(() => {
-    if (statusFilter !== 'ALL') {
-      void runSearch(searchQuery);
-    } else if (searchQuery.trim() === '') {
-      setIsSearching(false);
-      setSearchResults([]);
-    }
+    const timer = window.setTimeout(() => {
+      if (statusFilter !== 'ALL') {
+        void runSearch(searchQuery);
+      } else if (searchQuery.trim() === '') {
+        setIsSearching(false);
+        setSearchResults([]);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [statusFilter, runSearch, searchQuery]);
 
   useEffect(() => {
@@ -246,7 +249,7 @@ const MoviesPage = () => {
   const openViewModal = async (movie: MovieTableData) => {
     try {
       const detail = await AdminApis.movies.getById(movie.id);
-      setSelectedMovie(mapMovie(detail || movie));
+      setSelectedMovie(mapMovie((detail || movie) as unknown as Movie));
     } catch {
       setSelectedMovie(movie);
     }
@@ -263,7 +266,7 @@ const MoviesPage = () => {
     let editableMovie = movie;
     try {
       const detail = await AdminApis.movies.getById(movie.id);
-      editableMovie = mapMovie(detail || movie);
+      editableMovie = mapMovie((detail || movie) as unknown as Movie);
     } catch {
       message.warning('Không thể tải chi tiết phim, đang dùng dữ liệu hiện tại');
     }

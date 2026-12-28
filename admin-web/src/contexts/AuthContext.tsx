@@ -1,20 +1,9 @@
-import React, { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import React, { useEffect, useState, type ReactNode } from "react";
 import { AuthApis } from "../admin/apis/cores/auth.apis";
 import { axiosClient } from "../admin/apis/cores/axios-client";
 import type { User } from "../types/response_type/LoginResponseDto";
 import { isPortalUser } from "../utils/roles";
-
-interface AuthContextType {
-  user: User | null;
-  loading: boolean;
-  isLoading: boolean;
-  login: (email: string, password: string) => Promise<User>;
-  logout: () => Promise<void>;
-  updateUser: (userData: Partial<User>) => void;
-  isAuthenticated: boolean;
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+import { AuthContext } from "./authContextObject";
 
 const clearAuthStorage = () => {
   localStorage.removeItem("accessToken");
@@ -189,10 +178,4 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       {children}
     </AuthContext.Provider>
   );
-};
-
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (context === undefined) throw new Error("useAuth must be used within an AuthProvider");
-  return context;
 };

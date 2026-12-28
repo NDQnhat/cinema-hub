@@ -140,28 +140,33 @@ const getPromotionStatus = (promotion: Promotion): PromotionStatus => {
   return "active";
 };
 
-const mapPromotion = (promo: any): Promotion => ({
-  id: promo.id,
-  title: promo.title || promo.description || `Khuyến mãi ${promo.code || ""}`,
-  subtitle: promo.subtitle || "",
-  tag: promo.tag || (promo.discountType === "FIXED_AMOUNT" || promo.discountType === "FIXED" ? "Cố định" : "Phần trăm"),
-  code: promo.code || "",
-  discount: promo.discount || "0%",
-  discountType: promo.discountType === "FIXED" ? "FIXED_AMOUNT" : (promo.discountType || "PERCENT"),
-  discountValue: Number(promo.discountValue || 0),
-  minOrderValue: Number(promo.minOrderValue || 0),
-  maxDiscount: promo.maxDiscount == null ? null : Number(promo.maxDiscount),
-  usageLimit: promo.usageLimit == null ? null : Number(promo.usageLimit),
-  usedCount: Number(promo.usedCount || 0),
-  isActive: promo.isActive !== false,
-  date: promo.date || "",
-  endDate: promo.endDate || "",
-  description: promo.description || "",
-  imageUrl: promo.imageUrl || DEFAULT_IMAGE,
-});
+import { asRecord, getErrorMessage } from "../apis/cores/types";
 
-const errorMessage = (error: any, fallback: string) =>
-  error?.response?.data?.message || error?.message || fallback;
+const mapPromotion = (rawPromo: unknown): Promotion => {
+  const promo = asRecord(rawPromo);
+  return {
+    id: String(promo.id ?? ""),
+    title: String(promo.title || promo.description || `Khuyến mãi ${String(promo.code || "")}`),
+    subtitle: String(promo.subtitle || ""),
+    tag: String(promo.tag || (promo.discountType === "FIXED_AMOUNT" || promo.discountType === "FIXED" ? "Cố định" : "Phần trăm")),
+    code: String(promo.code || ""),
+    discount: String(promo.discount || "0%"),
+    discountType: (promo.discountType === "FIXED" ? "FIXED_AMOUNT" : String(promo.discountType || "PERCENT")) as Promotion["discountType"],
+    discountValue: Number(promo.discountValue || 0),
+    minOrderValue: Number(promo.minOrderValue || 0),
+    maxDiscount: promo.maxDiscount == null ? null : Number(promo.maxDiscount),
+    usageLimit: promo.usageLimit == null ? null : Number(promo.usageLimit),
+    usedCount: Number(promo.usedCount || 0),
+    isActive: promo.isActive !== false,
+    date: String(promo.date || ""),
+    endDate: String(promo.endDate || ""),
+    description: String(promo.description || ""),
+    imageUrl: String(promo.imageUrl || DEFAULT_IMAGE),
+  };
+};
+
+const errorMessage = (error: unknown, fallback: string) =>
+  getErrorMessage(error, fallback);
 
 const PromotionPage: React.FC = () => {
   const [promotions, setPromotions] = useState<Promotion[]>([]);
@@ -172,14 +177,6 @@ const PromotionPage: React.FC = () => {
   const [modalType, setModalType] = useState<"" | "add" | "edit" | "view">("");
   const [selectedData, setSelectedData] = useState<Promotion | null>(null);
   const [formData, setFormData] = useState<FormDataState>(emptyForm);
-
-  useEffect(() => {
-    loadPromotions();
-  }, []);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [search, tagFilter]);
 
   const loadPromotions = async () => {
     try {
@@ -193,6 +190,18 @@ const PromotionPage: React.FC = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadPromotions();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCurrentPage(1), 0);
+    return () => window.clearTimeout(timer);
+  }, [search, tagFilter]);
 
   const filteredData = useMemo(
     () =>

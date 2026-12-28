@@ -1,4 +1,5 @@
 import { axiosClient } from "./axios-client";
+import { asRecord } from "./types";
 
 export interface PersonOption {
   id: number;
@@ -15,14 +16,17 @@ export interface PersonPayload {
   bio?: string;
 }
 
-const adaptPerson = (item: any): PersonOption => ({
-  id: Number(item?.id),
-  name: item?.name ?? item?.fullName ?? item?.full_name ?? "",
-  fullName: item?.fullName ?? item?.full_name ?? item?.name ?? "",
-  avatarUrl: item?.avatarUrl ?? item?.avatar_url ?? "",
-  bio: item?.bio ?? "",
-  movieCount: Number(item?.movieCount ?? item?.movie_count ?? 0),
-});
+const adaptPerson = (rawItem: unknown): PersonOption => {
+  const item = asRecord(rawItem);
+  return {
+    id: Number(item.id),
+    name: String(item.name ?? item.fullName ?? item.full_name ?? ""),
+    fullName: String(item.fullName ?? item.full_name ?? item.name ?? ""),
+    avatarUrl: String(item.avatarUrl ?? item.avatar_url ?? ""),
+    bio: String(item.bio ?? ""),
+    movieCount: Number(item.movieCount ?? item.movie_count ?? 0),
+  };
+};
 
 export const ActorsApis = {
   getAll: async (): Promise<PersonOption[]> => {

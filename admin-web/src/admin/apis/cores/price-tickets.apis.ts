@@ -1,22 +1,29 @@
 import { axiosClient } from "./axios-client";
+import { asRecord } from "./types";
 import type { PriceTicketResponseDTO } from "../../../types/response_type/PriceTicketResponseDto";
 import type { PriceTicketRequestDTO } from "../../../types/request_type/PriceTicketRequestDto";
 import type { SeatTypeResponse } from "../../../types/response_type/SeatTypeResponse";
 
-const adaptPriceConfig = (item: any): PriceTicketResponseDTO => ({
-  id: Number(item.id),
-  dayType: item.dayType ?? item.day_type,
-  timeSlot: item.timeSlot ?? item.time_slot,
-  seatTypeId: Number(item.seatTypeId ?? item.seat_type_id),
-  hallType: item.hallType ?? item.hall_type,
-  surchargeAmount: Number(item.surchargeAmount ?? item.surcharge_amount ?? 0),
-});
+const adaptPriceConfig = (rawItem: unknown): PriceTicketResponseDTO => {
+  const item = asRecord(rawItem);
+  return {
+    id: Number(item.id),
+    dayType: (item.dayType ?? item.day_type) as PriceTicketResponseDTO["dayType"],
+    timeSlot: (item.timeSlot ?? item.time_slot) as PriceTicketResponseDTO["timeSlot"],
+    seatTypeId: Number(item.seatTypeId ?? item.seat_type_id),
+    hallType: (item.hallType ?? item.hall_type) as PriceTicketResponseDTO["hallType"],
+    surchargeAmount: Number(item.surchargeAmount ?? item.surcharge_amount ?? 0),
+  };
+};
 
-const adaptSeatType = (item: any): SeatTypeResponse => ({
-  id: Number(item.id),
-  name: item.name ?? "",
-  extraPrice: Number(item.extraPrice ?? item.extra_price ?? 0),
-});
+const adaptSeatType = (rawItem: unknown): SeatTypeResponse => {
+  const item = asRecord(rawItem);
+  return {
+    id: Number(item.id),
+    name: String(item.name ?? ""),
+    extraPrice: Number(item.extraPrice ?? item.extra_price ?? 0),
+  };
+};
 
 export const PriceTicketApis = {
   getAll: async (): Promise<PriceTicketResponseDTO[]> => {
@@ -49,7 +56,7 @@ export const PriceTicketApis = {
     const res = await axiosClient.put(`/admin/price-tickets/${id}`, payload);
     return adaptPriceConfig(res.data?.data);
   },
-  delete: async (id: number | string): Promise<any> => {
+  delete: async (id: number | string): Promise<unknown> => {
     const res = await axiosClient.delete(`/admin/price-tickets/${id}`);
     return res.data?.data;
   },

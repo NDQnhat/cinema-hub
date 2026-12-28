@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { StatCard } from "../../components/StatCard";
 import { CreditCard } from "lucide-react";
 import { AdminApis } from "../apis";
+import { asRecord } from "../apis/cores/types";
 import type { BookingStatus } from "../../types/enum_type/BookingStatus";
 
 const normalizeBookingStatus = (status: string): BookingStatus => {
@@ -82,31 +83,31 @@ const BookingPage: React.FC = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    useEffect(() => {
-        fetchBookings();
-    }, []);
-
     const fetchBookings = async () => {
         try {
             setLoading(true);
             const data = await AdminApis.bookings.getAll();
-            
-            const enrichedBookings: EnrichedBooking[] = (data || []).map((booking: any) => {
-                const movieTitle = booking.movieTitle || booking.movie?.title || `Phim ${booking.id}`;
-                const format = booking.movie?.type || booking.movie?.format || "2D";
-                const cinemaName = booking.cinemaName || booking.theater?.name || "N/A";
-                const hallName = booking.roomName || booking.screenroom?.name || "N/A";
-                const showtimeStartTime = booking.showtimeStartTime || booking.showtime?.startTime;
+            const enrichedBookings: EnrichedBooking[] = (data || []).map((rawBooking) => {
+                const booking = asRecord(rawBooking);
+                const movie = asRecord(booking.movie);
+                const theater = asRecord(booking.theater);
+                const screenroom = asRecord(booking.screenroom);
+                const showtime = asRecord(booking.showtime);
+                const user = asRecord(booking.user);
+                const movieTitle = String(booking.movieTitle || movie.title || `Phim ${String(booking.id ?? "")}`);
+                const format = String(movie.type || movie.format || "2D");
+                const cinemaName = String(booking.cinemaName || theater.name || "N/A");
+                const hallName = String(booking.roomName || screenroom.name || "N/A");
+                const showtimeStartTime = booking.showtimeStartTime || showtime.startTime;
                 const fallbackTime = booking.createdAt || new Date().toISOString();
-                const dateSource = showtimeStartTime || fallbackTime;
-                const customerName = booking.userFullName || booking.userEmail || (
+                const dateSource = String(showtimeStartTime || fallbackTime);
+                const customerName = String(booking.userFullName || booking.userEmail || (
                     booking.user
-                        ? `${booking.user.firstName || ''} ${booking.user.lastName || ''}`.trim() || booking.user.email || booking.userId
+                        ? `${String(user.firstName || "")} ${String(user.lastName || "")}`.trim() || user.email || booking.userId
                         : booking.userId
-                );
-
+                ));
                 return {
-                    id: booking.id,
+                    id: String(booking.id ?? ""),
                     movie: movieTitle,
                     format,
                     cinema: cinemaName,
@@ -117,9 +118,9 @@ const BookingPage: React.FC = () => {
                         minute: "2-digit",
                     }),
                     customer: customerName,
-                    seats: booking.seatCodes || String(booking.totalSeats || ""),
-                    total: booking.totalPrice,
-                    status: normalizeBookingStatus(booking.status),
+                    seats: String(booking.seatCodes || booking.totalSeats || ""),
+                    total: Number(booking.totalPrice ?? 0),
+                    status: normalizeBookingStatus(String(booking.status ?? "")),
                 };
             });
             setBookings(enrichedBookings);
@@ -131,6 +132,13 @@ const BookingPage: React.FC = () => {
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            void fetchBookings();
+        }, 0);
+        return () => window.clearTimeout(timer);
+    }, []);
 
     const totalBookings = bookings.length;
     const paidBookings = bookings.filter(b => b.status === "CONFIRMED" || b.status === "PAID" || b.status === "COMPLETED").length;

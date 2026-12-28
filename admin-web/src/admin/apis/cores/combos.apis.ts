@@ -1,4 +1,5 @@
 import { axiosClient } from "./axios-client";
+import { asRecord, type ApiRecord } from "./types";
 
 export type ConcessionCategory = "COMBO" | "POPCORN" | "DRINK" | "SNACK";
 
@@ -23,23 +24,26 @@ export interface ComboUpsertPayload {
   stock?: number;
 }
 
-const val = (item: any, camel: string, snake: string) => item?.[camel] ?? item?.[snake];
+const val = (item: ApiRecord, camel: string, snake: string) => item[camel] ?? item[snake];
 
 const toNum = (value: unknown, fallback = 0): number => {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
 };
 
-export const adaptCombo = (item: any): AdminCombo => ({
-  id: toNum(item?.id),
-  name: String(item?.name || ""),
-  description: String(item?.description || ""),
-  price: toNum(item?.price),
-  imageUrl: String(val(item, "imageUrl", "image_url") || ""),
-  category: (String(item?.category || "COMBO").toUpperCase() as ConcessionCategory),
-  isActive: val(item, "isActive", "is_active") !== false,
-  stock: toNum(item?.stock, 0),
-});
+export const adaptCombo = (rawItem: unknown): AdminCombo => {
+  const item = asRecord(rawItem);
+  return {
+    id: toNum(item.id),
+    name: String(item.name || ""),
+    description: String(item.description || ""),
+    price: toNum(item.price),
+    imageUrl: String(val(item, "imageUrl", "image_url") || ""),
+    category: (String(item.category || "COMBO").toUpperCase() as ConcessionCategory),
+    isActive: val(item, "isActive", "is_active") !== false,
+    stock: toNum(item.stock, 0),
+  };
+};
 
 export const CombosApis = {
   getAll: async (): Promise<AdminCombo[]> => {

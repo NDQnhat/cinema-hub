@@ -10,6 +10,7 @@ import {
 } from "@ant-design/icons";
 import { Coffee, PackageCheck, AlertTriangle, PackageX, RefreshCw } from "lucide-react";
 import { StatCard } from "../../components/StatCard";
+import { getErrorMessage } from "../apis/cores/types";
 import {
   type AdminCombo,
   CombosApis,
@@ -94,15 +95,18 @@ export default function CombosPage() {
     try {
       const list = await CombosApis.getAll();
       setCombos(list);
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Không thể tải danh sách bắp nước");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Không thể tải danh sách bắp nước"));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchCombos();
+    const timer = window.setTimeout(() => {
+      void fetchCombos();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const stats = useMemo(() => {
@@ -186,8 +190,8 @@ export default function CombosPage() {
       }
       setFormOpen(false);
       await fetchCombos();
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Lưu combo thất bại");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Lưu combo thất bại"));
     } finally {
       setSubmitting(false);
     }
@@ -219,8 +223,8 @@ export default function CombosPage() {
       message.success("Cập nhật tồn kho thành công");
       setStockModalCombo(null);
       await fetchCombos();
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Cập nhật tồn kho thất bại");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Cập nhật tồn kho thất bại"));
     } finally {
       setStockSubmitting(false);
     }
@@ -242,8 +246,8 @@ export default function CombosPage() {
         prev.map((c) => (c.id === combo.id ? { ...c, isActive: checked } : c))
       );
       message.success(checked ? "Đã mở bán lại sản phẩm" : "Đã tạm ngừng bán sản phẩm");
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Không thể thay đổi trạng thái");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Không thể thay đổi trạng thái"));
     } finally {
       setTogglingId(null);
     }
@@ -268,8 +272,8 @@ export default function CombosPage() {
                 : "Đã chuyển combo sang trạng thái ngừng bán")
           );
           await fetchCombos();
-        } catch (err: any) {
-          message.error(err?.response?.data?.message || "Thao tác xóa thất bại");
+        } catch (err: unknown) {
+          message.error(getErrorMessage(err, "Thao tác xóa thất bại"));
         }
       },
     });
@@ -357,7 +361,7 @@ export default function CombosPage() {
 
         <select
           value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value as any)}
+          onChange={(e) => setCategoryFilter(e.target.value as typeof categoryFilter)}
           className="rounded-lg border border-dark-100 bg-[#0f1115] px-3 py-2 text-sm text-gray-200 focus:border-red-500 focus:outline-none"
         >
           <option value="ALL">Tất cả danh mục</option>
@@ -369,7 +373,7 @@ export default function CombosPage() {
 
         <select
           value={stockFilter}
-          onChange={(e) => setStockFilter(e.target.value as any)}
+          onChange={(e) => setStockFilter(e.target.value as typeof stockFilter)}
           className="rounded-lg border border-dark-100 bg-[#0f1115] px-3 py-2 text-sm text-gray-200 focus:border-red-500 focus:outline-none"
         >
           <option value="ALL">Mọi trạng thái kho</option>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getErrorMessage } from '../apis/cores/types';
 import { Plus, Search, Edit, Trash2, DollarSign, X, AlertTriangle } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { AdminApis } from '../apis';
@@ -278,7 +279,10 @@ const PricesPage = () => {
     };
 
     useEffect(() => {
-        fetchPricesAndSeatTypes();
+        const timer = window.setTimeout(() => {
+            void fetchPricesAndSeatTypes();
+        }, 0);
+        return () => window.clearTimeout(timer);
     }, []);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -340,10 +344,9 @@ const PricesPage = () => {
             
             await fetchPricesAndSeatTypes();
             handleClose();
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error('Lỗi khi lưu cấu hình:', error);
-            const errorMessage = error.response?.data?.message || error.response?.data?.errors?.join(', ') || 'Không thể lưu cấu hình giá vé. Vui lòng kiểm tra lại!';
-            message.error(errorMessage);
+            message.error(getErrorMessage(error, 'Không thể lưu cấu hình giá vé. Vui lòng kiểm tra lại!'));
         }
     };
 
@@ -365,9 +368,9 @@ const PricesPage = () => {
             message.success('Xóa cấu hình giá vé thành công!');
             setDeleteConfirmId(null);
             await fetchPricesAndSeatTypes();
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error('Error deleting price config:', error);
-            message.error(error.response?.data?.message || 'Có lỗi xảy ra khi xóa cấu hình giá vé!');
+            message.error(getErrorMessage(error, 'Có lỗi xảy ra khi xóa cấu hình giá vé!'));
         }
     };
 

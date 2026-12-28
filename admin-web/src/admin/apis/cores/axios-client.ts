@@ -1,4 +1,5 @@
-import axios from "axios";
+import axios, { AxiosHeaders } from "axios";
+import { asRecord } from "./types";
 
 const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:8080/api/v1";
 const cacheBusterParam = "_t";
@@ -20,16 +21,19 @@ const clearAuthStorage = () => {
   localStorage.removeItem("currentRole");
 };
 
-const normalizeUser = (user: any) => ({
-  id: user.id,
-  email: user.email,
-  fullName: user.full_name || "",
-  avatarUrl: user.avatar_url || null,
-  isActive: Boolean(user.is_active),
-  lastLoginAt: user.last_login_at || "",
-  roleId: user.role_id ?? null,
-  role: user.role || null,
-});
+const normalizeUser = (rawUser: unknown) => {
+  const user = asRecord(rawUser);
+  return {
+    id: user.id,
+    email: user.email,
+    fullName: String(user.full_name || ""),
+    avatarUrl: user.avatar_url || null,
+    isActive: Boolean(user.is_active),
+    lastLoginAt: String(user.last_login_at || ""),
+    roleId: user.role_id ?? null,
+    role: user.role || null,
+  };
+};
 
 axiosClient.interceptors.request.use(
   (config) => {
@@ -39,10 +43,17 @@ axiosClient.interceptors.request.use(
     }
 
     if (config.method?.toLowerCase() === "get") {
-      const headers = config.headers as any;
-      headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
-      headers.Pragma = "no-cache";
-      headers.Expires = "0";
+      if (config.headers instanceof AxiosHeaders) {
+        config.headers.set("Cache-Control", "no-cache, no-store, must-revalidate");
+        config.headers.set("Pragma", "no-cache");
+        config.headers.set("Expires", "0");
+      } else {
+        const headers = AxiosHeaders.from(config.headers);
+        headers.set("Cache-Control", "no-cache, no-store, must-revalidate");
+        headers.set("Pragma", "no-cache");
+        headers.set("Expires", "0");
+        config.headers = headers;
+      }
 
       if (config.params instanceof URLSearchParams) {
         const params = new URLSearchParams(config.params);

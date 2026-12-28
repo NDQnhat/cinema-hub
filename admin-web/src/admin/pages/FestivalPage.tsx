@@ -111,9 +111,6 @@ const FestivalPage: React.FC = () => {
   const [formData, setFormData] = useState<FestivalFormData>(initialFormData);
   const [submitting, setSubmitting] = useState<boolean>(false);
 
-  useEffect(() => {
-    fetchFestivals();
-  }, []);
 
   const fetchFestivals = async () => {
     try {
@@ -123,13 +120,13 @@ const FestivalPage: React.FC = () => {
       const processedEvents: EventItem[] = response.data
         .map(
           (
-            festival: Festival & { isVisible?: boolean; createdAt?: string }
-          ) => ({
-            ...festival,
-            status: getEventStatus(festival.date),
-            formattedDate: formatDate(festival.date),
-            isVisible: festival.isVisible !== false, // Default to true if not set
-          })
+            festival
+          ) => { const item = festival as unknown as Festival & { isVisible?: boolean; createdAt?: string }; return ({
+            ...item,
+            status: getEventStatus(item.date),
+            formattedDate: formatDate(item.date),
+            isVisible: item.isVisible !== false, // Default to true if not set
+          }); }
         )
         // Sort by createdAt descending (newest first)
         .sort(
@@ -159,6 +156,13 @@ const FestivalPage: React.FC = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void fetchFestivals();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Open Add Modal
   const handleOpenAddModal = () => {

@@ -1,12 +1,16 @@
 import { axiosClient } from "./axios-client";
+import { asRecord, type ApiRecord } from "./types";
 import type { TicketPdfBookingData } from "../../../utils/ticketPdf";
 
-const val = (obj: any, ...keys: string[]) => {
+const val = (obj: ApiRecord, ...keys: string[]): unknown => {
   for (const k of keys) {
-    if (obj && obj[k] !== undefined && obj[k] !== null) return obj[k];
+    if (obj[k] !== undefined && obj[k] !== null) return obj[k];
   }
   return undefined;
 };
+
+const optStr = (v: unknown): string | undefined =>
+  v === undefined || v === null ? undefined : String(v);
 
 const toNum = (v: unknown, fallback = 0): number => {
   const n = Number(v);
@@ -78,80 +82,96 @@ export interface StaffTicketScanResult {
   qrToken?: string;
 }
 
-const adaptCustomer = (raw: any): StaffCustomer => ({
-  id: toNum(raw?.id),
-  email: String(raw?.email || ""),
-  phone: String(raw?.phone || ""),
-  fullName: String(val(raw, "fullName", "full_name") || "Khách hàng"),
-  isActive: val(raw, "isActive", "is_active") !== false,
-  role: val(raw, "role") ?? null,
-});
+const adaptCustomer = (rawInput: unknown): StaffCustomer => {
+  const raw = asRecord(rawInput);
+  return {
+    id: toNum(raw.id),
+    email: String(raw.email || ""),
+    phone: String(raw.phone || ""),
+    fullName: String(val(raw, "fullName", "full_name") || "Khách hàng"),
+    isActive: val(raw, "isActive", "is_active") !== false,
+    role: (val(raw, "role") as string | null | undefined) ?? null,
+  };
+};
 
-const adaptBooking = (raw: any): StaffBookingItem => ({
-  id: toNum(val(raw, "id", "bookingId", "booking_id")),
-  bookingCode: String(val(raw, "bookingCode", "booking_code") || ""),
-  userId: toNum(val(raw, "userId", "user_id")),
-  showtimeId: toNum(val(raw, "showtimeId", "showtime_id")),
-  subtotalTicket: toNum(val(raw, "subtotalTicket", "subtotal_ticket")),
-  subtotalFood: toNum(val(raw, "subtotalFood", "subtotal_food")),
-  discountAmount: toNum(val(raw, "discountAmount", "discount_amount")),
-  finalAmount: toNum(val(raw, "finalAmount", "final_amount")),
-  status: String(raw?.status || "PENDING").toUpperCase(),
-  expiresAt: val(raw, "expiresAt", "expires_at"),
-  createdAt: val(raw, "createdAt", "created_at"),
-  movieTitle: String(val(raw, "movieTitle", "movie_title") || "Phim"),
-  seatCodes: String(val(raw, "seatCodes", "seat_codes") || ""),
-  totalSeats: toNum(val(raw, "totalSeats", "total_seats")),
-  userFullName: String(val(raw, "userFullName", "user_full_name") || ""),
-  userEmail: String(val(raw, "userEmail", "user_email") || ""),
-  cinemaName: String(val(raw, "cinemaName", "cinema_name") || ""),
-  roomName: String(val(raw, "roomName", "room_name") || ""),
-  showtimeStartTime: String(val(raw, "showtimeStartTime", "showtime_start_time") || ""),
-  combos: Array.isArray(raw?.combos)
-    ? raw.combos.map((c: any) => ({
-        concessionName: String(val(c, "concessionName", "concession_name", "name") || "Combo"),
-        quantity: toNum(c?.quantity, 1),
-        unitPrice: toNum(val(c, "unitPrice", "unit_price")),
-      }))
-    : [],
-  tickets: Array.isArray(raw?.tickets)
-    ? raw.tickets.map((t: any) => ({
-        id: toNum(t?.id),
-        ticketCode: String(val(t, "ticketCode", "ticket_code") || ""),
-        qrToken: String(val(t, "qrToken", "qr_token") || ""),
-        qrUrl: String(val(t, "qrUrl", "qr_url") || ""),
-        status: String(t?.status || "VALID"),
-        checkedIn: Boolean(val(t, "checkedIn", "checked_in")),
-      }))
-    : [],
-});
+const adaptBooking = (rawInput: unknown): StaffBookingItem => {
+  const raw = asRecord(rawInput);
+  return {
+    id: toNum(val(raw, "id", "bookingId", "booking_id")),
+    bookingCode: String(val(raw, "bookingCode", "booking_code") || ""),
+    userId: toNum(val(raw, "userId", "user_id")),
+    showtimeId: toNum(val(raw, "showtimeId", "showtime_id")),
+    subtotalTicket: toNum(val(raw, "subtotalTicket", "subtotal_ticket")),
+    subtotalFood: toNum(val(raw, "subtotalFood", "subtotal_food")),
+    discountAmount: toNum(val(raw, "discountAmount", "discount_amount")),
+    finalAmount: toNum(val(raw, "finalAmount", "final_amount")),
+    status: String(raw.status || "PENDING").toUpperCase(),
+    expiresAt: optStr(val(raw, "expiresAt", "expires_at")),
+    createdAt: optStr(val(raw, "createdAt", "created_at")),
+    movieTitle: String(val(raw, "movieTitle", "movie_title") || "Phim"),
+    seatCodes: String(val(raw, "seatCodes", "seat_codes") || ""),
+    totalSeats: toNum(val(raw, "totalSeats", "total_seats")),
+    userFullName: String(val(raw, "userFullName", "user_full_name") || ""),
+    userEmail: String(val(raw, "userEmail", "user_email") || ""),
+    cinemaName: String(val(raw, "cinemaName", "cinema_name") || ""),
+    roomName: String(val(raw, "roomName", "room_name") || ""),
+    showtimeStartTime: String(val(raw, "showtimeStartTime", "showtime_start_time") || ""),
+    combos: Array.isArray(raw.combos)
+      ? raw.combos.map((rawCombo) => {
+          const c = asRecord(rawCombo);
+          return {
+            concessionName: String(val(c, "concessionName", "concession_name", "name") || "Combo"),
+            quantity: toNum(c.quantity, 1),
+            unitPrice: toNum(val(c, "unitPrice", "unit_price")),
+          };
+        })
+      : [],
+    tickets: Array.isArray(raw.tickets)
+      ? raw.tickets.map((rawTicket) => {
+          const t = asRecord(rawTicket);
+          return {
+            id: toNum(t.id),
+            ticketCode: String(val(t, "ticketCode", "ticket_code") || ""),
+            qrToken: String(val(t, "qrToken", "qr_token") || ""),
+            qrUrl: String(val(t, "qrUrl", "qr_url") || ""),
+            status: String(t.status || "VALID"),
+            checkedIn: Boolean(val(t, "checkedIn", "checked_in")),
+          };
+        })
+      : [],
+  };
+};
 
-const adaptShowtimeItem = (raw: any, fallbackCinemaName = "", fallbackCinemaId = 0): StaffShowtimeOption => ({
-  id: toNum(val(raw, "id", "showtimeId", "showtime_id")),
-  movieId: toNum(val(raw, "movieId", "movie_id", "movie")?.id ?? val(raw, "movieId", "movie_id")),
-  movieTitle: String(val(raw, "movieTitle", "movie_title") || raw?.movie?.title || "Phim"),
-  cinemaId: toNum(val(raw, "cinemaId", "cinema_id") ?? fallbackCinemaId),
-  cinemaName: String(val(raw, "cinemaName", "cinema_name") || fallbackCinemaName || "Rạp"),
-  roomId: toNum(val(raw, "roomId", "room_id", "screenId", "screen_id")),
-  roomName: String(val(raw, "roomName", "room_name") || "Phòng"),
-  startTime: String(val(raw, "startTime", "start_time") || ""),
-  basePrice: toNum(val(raw, "basePrice", "base_price")),
-  status: String(raw?.status || "SCHEDULED"),
-});
+const adaptShowtimeItem = (rawInput: unknown, fallbackCinemaName = "", fallbackCinemaId = 0): StaffShowtimeOption => {
+  const raw = asRecord(rawInput);
+  const movie = asRecord(raw.movie);
+  return {
+    id: toNum(val(raw, "id", "showtimeId", "showtime_id")),
+    movieId: toNum(movie.id ?? val(raw, "movieId", "movie_id")),
+    movieTitle: String(val(raw, "movieTitle", "movie_title") || movie.title || "Phim"),
+    cinemaId: toNum(val(raw, "cinemaId", "cinema_id") ?? fallbackCinemaId),
+    cinemaName: String(val(raw, "cinemaName", "cinema_name") || fallbackCinemaName || "Rạp"),
+    roomId: toNum(val(raw, "roomId", "room_id", "screenId", "screen_id")),
+    roomName: String(val(raw, "roomName", "room_name") || "Phòng"),
+    startTime: String(val(raw, "startTime", "start_time") || ""),
+    basePrice: toNum(val(raw, "basePrice", "base_price")),
+    status: String(raw.status || "SCHEDULED"),
+  };
+};
 
 export const StaffApis = {
   checkInByCode: async (qrCode: string): Promise<StaffTicketScanResult> => {
     const res = await axiosClient.post("/staff/checkin", null, {
       params: { qrCode: qrCode.trim() },
     });
-    const d = res.data?.data || {};
+    const d = asRecord(res.data?.data);
     return {
       id: toNum(d.id),
       ticketCode: String(val(d, "ticketCode", "ticket_code") || ""),
       status: String(d.status || "USED"),
       checkedIn: Boolean(val(d, "checkedIn", "checked_in") ?? true),
-      checkedInAt: val(d, "checkedInAt", "checked_in_at"),
-      qrToken: val(d, "qrToken", "qr_token"),
+      checkedInAt: optStr(val(d, "checkedInAt", "checked_in_at")),
+      qrToken: optStr(val(d, "qrToken", "qr_token")),
     };
   },
 
@@ -161,24 +181,27 @@ export const StaffApis = {
     const res = await axiosClient.post("/staff/checkin/upload", formData, {
       headers: { "Content-Type": "multipart/form-data" },
     });
-    const d = res.data?.data || {};
+    const d = asRecord(res.data?.data);
     return {
       id: toNum(d.id),
       ticketCode: String(val(d, "ticketCode", "ticket_code") || ""),
       status: String(d.status || "USED"),
       checkedIn: Boolean(val(d, "checkedIn", "checked_in") ?? true),
-      checkedInAt: val(d, "checkedInAt", "checked_in_at"),
-      qrToken: val(d, "qrToken", "qr_token"),
+      checkedInAt: optStr(val(d, "checkedInAt", "checked_in_at")),
+      qrToken: optStr(val(d, "qrToken", "qr_token")),
     };
   },
 
   getCinemas: async (): Promise<Array<{ id: number; name: string }>> => {
     const res = await axiosClient.get("/cinemas");
-    const list = res.data?.data ?? [];
-    return (Array.isArray(list) ? list : []).map((c: any) => ({
-      id: toNum(c?.id),
-      name: String(c?.name || "Rạp"),
-    }));
+    const list: unknown[] = Array.isArray(res.data?.data) ? res.data.data : [];
+    return list.map((rawC) => {
+      const c = asRecord(rawC);
+      return {
+        id: toNum(c.id),
+        name: String(c.name || "Rạp"),
+      };
+    });
   },
 
   getShowtimesByCinemaAndDate: async (
@@ -213,8 +236,9 @@ export const StaffApis = {
 
   getSeatsByShowtime: async (showtimeId: number): Promise<StaffSeatItem[]> => {
     const res = await axiosClient.get(`/seats/showtime/${showtimeId}`);
-    const list = res.data?.data ?? [];
-    return (Array.isArray(list) ? list : []).map((s: any) => {
+    const list: unknown[] = Array.isArray(res.data?.data) ? res.data.data : [];
+    return list.map((rawS) => {
+      const s = asRecord(rawS);
       const row = String(val(s, "seatRow", "seat_row", "row") || "");
       const col = toNum(val(s, "seatNumber", "seat_number", "column"));
       const seatCode = String(val(s, "seatCode", "seat_code") || `${row}${col}`);
@@ -224,24 +248,27 @@ export const StaffApis = {
         row,
         column: col,
         seatType: String(val(s, "seatTypeName", "seat_type_name", "seatType", "seat_type") || "STANDARD").toUpperCase(),
-        status: String(s?.status || "AVAILABLE").toUpperCase() as StaffSeatItem["status"],
-        price: toNum(s?.price),
+        status: String(s.status || "AVAILABLE").toUpperCase() as StaffSeatItem["status"],
+        price: toNum(s.price),
       };
     });
   },
 
   getCombos: async (): Promise<StaffComboOption[]> => {
     const res = await axiosClient.get("/combos");
-    const list = res.data?.data ?? [];
-    return (Array.isArray(list) ? list : []).map((c: any) => ({
-      id: toNum(c?.id),
-      name: String(c?.name || ""),
-      description: String(c?.description || ""),
-      price: toNum(c?.price),
-      category: String(c?.category || "COMBO"),
-      stock: toNum(c?.stock, 0),
-      isActive: val(c, "isActive", "is_active") !== false,
-    }));
+    const list: unknown[] = Array.isArray(res.data?.data) ? res.data.data : [];
+    return list.map((rawC) => {
+      const c = asRecord(rawC);
+      return {
+        id: toNum(c.id),
+        name: String(c.name || ""),
+        description: String(c.description || ""),
+        price: toNum(c.price),
+        category: String(c.category || "COMBO"),
+        stock: toNum(c.stock, 0),
+        isActive: val(c, "isActive", "is_active") !== false,
+      };
+    });
   },
 
   getBookings: async (): Promise<StaffBookingItem[]> => {

@@ -1,4 +1,6 @@
 import { axiosClient } from "./axios-client";
+import { asRecord, type ApiRecord } from "./types";
+import type { ShowtimeStatus } from "../../../types/enum_type/ShowtimeStatus";
 
 type ShowtimePayload = {
   movie_id: number;
@@ -8,8 +10,9 @@ type ShowtimePayload = {
   status?: string;
 };
 
-const adaptMovie = (item: any) => {
-  if (!item) return null;
+const adaptMovie = (rawItem: unknown): ApiRecord | null => {
+  if (!rawItem || typeof rawItem !== "object") return null;
+  const item = asRecord(rawItem);
   return {
     ...item,
     id: String(item.id),
@@ -34,29 +37,29 @@ const adaptMovie = (item: any) => {
   };
 };
 
-const toNumberOrUndefined = (value: any) => {
+const toNumberOrUndefined = (value: unknown) => {
   const numeric = Number(value);
   return Number.isFinite(numeric) && numeric > 0 ? numeric : undefined;
 };
 
-const toNumberArray = (value: any) => {
+const toNumberArray = (value: unknown) => {
   if (!Array.isArray(value)) return [];
   return value
     .map((item) => Number(item))
     .filter((item) => Number.isFinite(item) && item > 0);
 };
 
-const compactPayload = (payload: Record<string, any>) =>
+const compactPayload = (payload: ApiRecord) =>
   Object.fromEntries(
     Object.entries(payload).filter(([, value]) => value !== undefined && value !== null && value !== ""),
   );
 
-const compactUpdatePayload = (payload: Record<string, any>) =>
+const compactUpdatePayload = (payload: ApiRecord) =>
   Object.fromEntries(
     Object.entries(payload).filter(([, value]) => value !== undefined && value !== null),
   );
 
-const buildMoviePayload = (data: any, fallbackStatus = "COMING_SOON") =>
+const buildMoviePayload = (data: ApiRecord, fallbackStatus = "COMING_SOON") =>
   compactPayload({
     title: data.title,
     description: data.description || "",
@@ -73,7 +76,7 @@ const buildMoviePayload = (data: any, fallbackStatus = "COMING_SOON") =>
     actor_ids: toNumberArray(data.actorIds ?? data.actor_ids),
   });
 
-const buildMovieUpdatePayload = (data: any) =>
+const buildMovieUpdatePayload = (data: ApiRecord) =>
   compactUpdatePayload({
     title: data.title,
     description: data.description,
@@ -107,7 +110,7 @@ export const MoviesApis = {
       },
     });
     const pageData = res.data?.data || {};
-    const content = pageData.content || [];
+    const content: unknown[] = Array.isArray(pageData.content) ? pageData.content : [];
     return {
       movies: content.map(adaptMovie),
       page: (pageData.page_no ?? pageData.pageNo ?? 0) + 1,
@@ -119,7 +122,7 @@ export const MoviesApis = {
       params: { page: 0, size: 100 },
     });
     const pageData = res.data?.data || {};
-    const content = pageData.content || [];
+    const content: unknown[] = Array.isArray(pageData.content) ? pageData.content : [];
     return {
       movies: content.map(adaptMovie),
       total: pageData.total_elements ?? pageData.totalElements ?? content.length,
@@ -130,7 +133,7 @@ export const MoviesApis = {
       params: { page: 0, size: 100 },
     });
     const pageData = res.data?.data || {};
-    const content = pageData.content || [];
+    const content: unknown[] = Array.isArray(pageData.content) ? pageData.content : [];
     return {
       movies: content.map(adaptMovie),
       total: pageData.total_elements ?? pageData.totalElements ?? content.length,
@@ -145,7 +148,7 @@ export const MoviesApis = {
       params: { keyword: query, page: 0, size: 100 },
     });
     const pageData = res.data?.data || {};
-    const content = pageData.content || [];
+    const content: unknown[] = Array.isArray(pageData.content) ? pageData.content : [];
     return {
       movies: content.map(adaptMovie),
       total: pageData.total_elements ?? pageData.totalElements ?? content.length,
@@ -156,19 +159,19 @@ export const MoviesApis = {
       params: { genreId, page: page - 1, size: 20 },
     });
     const pageData = res.data?.data || {};
-    const content = pageData.content || [];
+    const content: unknown[] = Array.isArray(pageData.content) ? pageData.content : [];
     return {
       movies: content.map(adaptMovie),
       page: (pageData.page_no ?? pageData.pageNo ?? 0) + 1,
       total: pageData.total_elements ?? pageData.totalElements ?? content.length,
     };
   },
-  create: async (data: any) => {
+  create: async (data: ApiRecord) => {
     const payload = buildMoviePayload(data, "COMING_SOON");
     const res = await axiosClient.post("/admin/movies", payload);
     return adaptMovie(res.data?.data);
   },
-  update: async (id: string | number, data: any) => {
+  update: async (id: string | number, data: ApiRecord) => {
     const payload = buildMovieUpdatePayload(data);
     const res = await axiosClient.put(`/admin/movies/${id}`, payload);
     return adaptMovie(res.data?.data);
@@ -182,21 +185,24 @@ export const MoviesApis = {
 export const ShowtimeApis = {
   getShowtimes: async () => {
     const res = await axiosClient.get("/admin/showtimes");
-    const list = res.data?.data || [];
-    return list.map((item: any) => ({
-      id: String(item.id),
-      movieId: String(item.movieId ?? item.movie_id ?? ""),
-      screenId: String(item.screenId ?? item.screen_id ?? item.roomId ?? item.room_id ?? ""),
-      roomId: String(item.roomId ?? item.room_id ?? ""),
-      screenroomId: String(item.roomId ?? item.room_id ?? item.screenroomId ?? ""),
-      startTime: item.startTime || item.start_time || "",
-      endTime: item.endTime || item.end_time || "",
-      basePrice: Number(item.basePrice ?? item.base_price ?? 0),
-      status: item.status || "SCHEDULED",
-      createdAt: item.createdAt || item.created_at || "",
-    }));
+    const list: unknown[] = Array.isArray(res.data?.data) ? res.data.data : [];
+    return list.map((rawItem) => {
+      const item = asRecord(rawItem);
+      return {
+        id: String(item.id),
+        movieId: String(item.movieId ?? item.movie_id ?? ""),
+        screenId: String(item.screenId ?? item.screen_id ?? item.roomId ?? item.room_id ?? ""),
+        roomId: String(item.roomId ?? item.room_id ?? ""),
+        screenroomId: String(item.roomId ?? item.room_id ?? item.screenroomId ?? ""),
+        startTime: String(item.startTime || item.start_time || ""),
+        endTime: String(item.endTime || item.end_time || ""),
+        basePrice: Number(item.basePrice ?? item.base_price ?? 0),
+        status: String(item.status || "SCHEDULED") as ShowtimeStatus,
+        createdAt: String(item.createdAt || item.created_at || ""),
+      };
+    });
   },
-  createShowtime: async (data: any) => {
+  createShowtime: async (data: ApiRecord) => {
     const movieId = Number(data.movieId);
     const roomId = Number(data.roomId ?? data.screenroomId);
     const basePrice = Number(data.basePrice);
@@ -207,44 +213,44 @@ export const ShowtimeApis = {
       base_price: basePrice,
     };
     const res = await axiosClient.post("/admin/showtimes", payload);
-    const item = res.data?.data;
+    const item = asRecord(res.data?.data);
     return {
       id: String(item.id),
       movieId: String(item.movieId ?? item.movie_id ?? ""),
       screenId: String(item.screenId ?? item.screen_id ?? item.roomId ?? item.room_id ?? ""),
       roomId: String(item.roomId ?? item.room_id ?? ""),
       screenroomId: String(item.roomId ?? item.room_id ?? ""),
-      startTime: item.startTime || item.start_time || "",
-      endTime: item.endTime || item.end_time || "",
+      startTime: String(item.startTime || item.start_time || ""),
+      endTime: String(item.endTime || item.end_time || ""),
       basePrice: Number(item.basePrice ?? item.base_price ?? 0),
-      status: item.status || "SCHEDULED",
+      status: String(item.status || "SCHEDULED") as ShowtimeStatus,
     };
   },
-  updateShowtime: async (id: string | number, data: any) => {
+  updateShowtime: async (id: string | number, data: ApiRecord) => {
     const movieId = Number(data.movieId);
     const roomId = Number(data.roomId ?? data.screenroomId);
     const basePrice = Number(data.basePrice);
     const payload: ShowtimePayload = {
       movie_id: movieId,
       room_id: roomId,
-      start_time: data.startTime,
+      start_time: String(data.startTime ?? ""),
       base_price: basePrice,
     };
-    if (data.status) {
+    if (typeof data.status === "string" && data.status) {
       payload.status = data.status;
     }
     const res = await axiosClient.put(`/admin/showtimes/${id}`, payload);
-    const item = res.data?.data;
+    const item = asRecord(res.data?.data);
     return {
       id: String(item.id),
       movieId: String(item.movieId ?? item.movie_id ?? ""),
       screenId: String(item.screenId ?? item.screen_id ?? item.roomId ?? item.room_id ?? ""),
       roomId: String(item.roomId ?? item.room_id ?? ""),
       screenroomId: String(item.roomId ?? item.room_id ?? ""),
-      startTime: item.startTime || item.start_time || "",
-      endTime: item.endTime || item.end_time || "",
+      startTime: String(item.startTime || item.start_time || ""),
+      endTime: String(item.endTime || item.end_time || ""),
       basePrice: Number(item.basePrice ?? item.base_price ?? 0),
-      status: item.status || "SCHEDULED",
+      status: String(item.status || "SCHEDULED") as ShowtimeStatus,
     };
   },
   deleteShowtime: async (id: string | number) => {

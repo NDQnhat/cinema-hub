@@ -82,8 +82,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Lint with ESLint (advisory - pre-existing lint debt)
-        continue-on-error: true
+      - name: Lint with ESLint
         run: npm run lint
 
       - name: Type-check & build production bundle
@@ -116,8 +115,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Lint with ESLint (advisory - pre-existing lint debt)
-        continue-on-error: true
+      - name: Lint with ESLint
         run: npm run lint
 
       - name: Type-check & build production bundle

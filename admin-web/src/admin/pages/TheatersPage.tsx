@@ -1,4 +1,6 @@
+import axios from 'axios';
 import { useState, useEffect } from 'react';
+import { asRecord } from '../apis/cores/types';
 import { Plus, Search, Edit, Trash2, MapPin } from 'lucide-react';
 import TheaterModal from '../../components/TheaterModal';
 import { SoftDeleteBlockedModal, SoftDeleteConfirmModal } from '../../components/SoftDeleteModals';
@@ -89,11 +91,13 @@ const TheatersPage = () => {
             }
             setDeleteConfirmText('');
             setDeletePreview(preview);
-        } catch (err: any) {
-            const rawPreview = err?.response?.data?.data;
-            if (err?.response?.data?.code === 'SOFT_DELETE_BLOCKED' && rawPreview) {
-                setBlockedPreview(adaptDeletePreview(rawPreview));
-                return;
+        } catch (err: unknown) {
+            if (axios.isAxiosError(err)) {
+                const body = asRecord(err.response?.data);
+                if (body.code === 'SOFT_DELETE_BLOCKED' && body.data) {
+                    setBlockedPreview(adaptDeletePreview(body.data));
+                    return;
+                }
             }
             console.error('Lỗi khi kiểm tra xóa rạp:', err);
             message.error('Không thể kiểm tra ràng buộc xóa rạp');
@@ -109,12 +113,14 @@ const TheatersPage = () => {
             setDeletePreview(null);
             setDeleteConfirmText('');
             await fetchTheaters();
-        } catch (err: any) {
-            const rawPreview = err?.response?.data?.data;
-            if (err?.response?.data?.code === 'SOFT_DELETE_BLOCKED' && rawPreview) {
-                setDeletePreview(null);
-                setBlockedPreview(adaptDeletePreview(rawPreview));
-                return;
+        } catch (err: unknown) {
+            if (axios.isAxiosError(err)) {
+                const body = asRecord(err.response?.data);
+                if (body.code === 'SOFT_DELETE_BLOCKED' && body.data) {
+                    setDeletePreview(null);
+                    setBlockedPreview(adaptDeletePreview(body.data));
+                    return;
+                }
             }
             console.error('Lỗi khi xóa rạp:', err);
             message.error('Không thể xóa rạp này');

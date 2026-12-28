@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Modal, message } from "antd";
+import { getErrorMessage, getErrorStatus } from "../../apis/cores/types";
 import {
   AlertTriangle,
   Banknote,
@@ -87,13 +88,16 @@ export default function StaffPosPage() {
       if (cinemaList.length > 0) {
         setSelectedCinemaId(cinemaList[0].id);
       }
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Không thể tải danh sách rạp / combo");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Không thể tải danh sách rạp / combo"));
     }
   }, []);
 
   useEffect(() => {
-    loadInitialCatalog();
+    const timer = window.setTimeout(() => {
+      void loadInitialCatalog();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadInitialCatalog]);
 
   const loadShowtimes = useCallback(async () => {
@@ -113,15 +117,18 @@ export default function StaffPosPage() {
       if (list.length > 0) {
         setSelectedShowtimeId(list[0].id);
       }
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Không thể tải suất chiếu");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Không thể tải suất chiếu"));
     } finally {
       setLoadingShowtimes(false);
     }
   }, [selectedCinemaId, selectedDate, cinemas]);
 
   useEffect(() => {
-    loadShowtimes();
+    const timer = window.setTimeout(() => {
+      void loadShowtimes();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadShowtimes]);
 
   const loadSeats = useCallback(async (stId: number) => {
@@ -130,8 +137,8 @@ export default function StaffPosPage() {
     try {
       const data = await StaffApis.getSeatsByShowtime(stId);
       setSeats(data);
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Không thể tải sơ đồ ghế");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Không thể tải sơ đồ ghế"));
     } finally {
       setLoadingSeats(false);
     }
@@ -140,8 +147,10 @@ export default function StaffPosPage() {
   // Load seats + SSE real-time subscription
   useEffect(() => {
     if (!selectedShowtimeId) return;
-    setSelectedSeatIds([]);
-    loadSeats(selectedShowtimeId);
+    const initTimer = window.setTimeout(() => {
+      setSelectedSeatIds([]);
+      void loadSeats(selectedShowtimeId);
+    }, 0);
 
     if (eventSourceRef.current) {
       eventSourceRef.current.close();
@@ -182,6 +191,7 @@ export default function StaffPosPage() {
     });
 
     return () => {
+      window.clearTimeout(initTimer);
       es.close();
       eventSourceRef.current = null;
     };
@@ -200,9 +210,11 @@ export default function StaffPosPage() {
   };
 
   useEffect(() => {
-    if (customerMode === "MEMBER" && customers.length === 0) {
-      handleSearchCustomers();
-    }
+    if (customerMode !== "MEMBER" || customers.length > 0) return;
+    const timer = window.setTimeout(() => {
+      void handleSearchCustomers();
+    }, 0);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customerMode]);
 
@@ -276,8 +288,8 @@ export default function StaffPosPage() {
       setCustomerMode("MEMBER");
       setQuickCustOpen(false);
       setQuickCustForm({ fullName: "", email: "", phone: "" });
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Tạo khách hàng thất bại");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Tạo khách hàng thất bại"));
     } finally {
       setQuickCustSaving(false);
     }
@@ -344,9 +356,9 @@ export default function StaffPosPage() {
         amount: qr.amount,
         transferContent: qr.transferContent,
       });
-    } catch (err: any) {
-      const status = err?.response?.status;
-      const errMsg = err?.response?.data?.message || "Không thể khởi tạo thanh toán chuyển khoản";
+    } catch (err: unknown) {
+      const status = getErrorStatus(err);
+      const errMsg = getErrorMessage(err, "Không thể khởi tạo thanh toán chuyển khoản");
       if (status === 409 || /not available|hết hàng|ghế/i.test(errMsg)) {
         message.error(`Xung đột giữ ghế / tồn kho: ${errMsg}. Sơ đồ đã được làm mới.`);
       } else {
@@ -381,9 +393,9 @@ export default function StaffPosPage() {
       });
       setCashModalOpen(false);
       await finalizeReceipt(refreshedBeforePay.id, { given, change: given - due });
-    } catch (err: any) {
-      const status = err?.response?.status;
-      const errMsg = err?.response?.data?.message || "Đặt vé tại quầy thất bại";
+    } catch (err: unknown) {
+      const status = getErrorStatus(err);
+      const errMsg = getErrorMessage(err, "Đặt vé tại quầy thất bại");
       if (status === 409 || /not available|hết hàng|ghế/i.test(errMsg)) {
         message.error(`Xung đột giữ ghế / tồn kho: ${errMsg}. Sơ đồ đã được làm mới.`);
       } else {
@@ -447,8 +459,8 @@ export default function StaffPosPage() {
     setPdfBusy(true);
     try {
       await printBookingTicket(completedBooking);
-    } catch (err: any) {
-      message.error(err?.message || "Không thể mở hộp thoại in");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Không thể mở hộp thoại in"));
     } finally {
       setPdfBusy(false);
     }

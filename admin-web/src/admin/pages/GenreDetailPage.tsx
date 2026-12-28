@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Search, ChevronLeft, CheckCircle, Clock, X } from 'lucide-react';
 import { AdminApis } from '../apis';
@@ -51,7 +51,7 @@ const GenreDetailPage = ({ genreId }: GenreDetailPageProps) => {
     const [selectedMovie, setSelectedMovie] = useState<MovieTableData | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
 
-    const fetchGenreMovies = async () => {
+    const fetchGenreMovies = useCallback(async () => {
         try {
             setLoading(true);
             const genreIdNum = parseInt(genreId || '0');
@@ -75,11 +75,11 @@ const GenreDetailPage = ({ genreId }: GenreDetailPageProps) => {
             }
             const data = await AdminApis.movies.getMoviesByGenre(genreIdNum, 1);
 
-            let moviesData = Array.isArray(data) ? data : data.movies || [];
+            let moviesData: Movie[] = (Array.isArray(data) ? data : data.movies || []).filter(Boolean) as unknown as Movie[];
             if (moviesData.length === 0 && activeGenre?.name) {
                 const allMoviesData = await AdminApis.movies.search('');
-                const allMovies = Array.isArray(allMoviesData) ? allMoviesData : allMoviesData.movies || [];
-                moviesData = allMovies.filter((movie: any) =>
+                const allMovies = (Array.isArray(allMoviesData) ? allMoviesData : allMoviesData.movies || []).filter(Boolean) as unknown as Array<Movie & { genreNames?: string[] }>;
+                moviesData = allMovies.filter((movie) =>
                     (movie.genreNames || []).some((name: string) => name.toLowerCase() === activeGenre!.name.toLowerCase())
                 );
             }
@@ -91,18 +91,21 @@ const GenreDetailPage = ({ genreId }: GenreDetailPageProps) => {
             }));
             setMovies(formattedMovies);
             setFilteredMovies(formattedMovies);
-        } catch (error) {
+        } catch {
             message.error('Không thể tải danh sách phim');
             setMovies([]);
             setFilteredMovies([]);
         } finally {
             setLoading(false);
         }
-    };
+    }, [genre, genreId, navigate]);
 
     useEffect(() => {
-        fetchGenreMovies();
-    }, [genreId]);
+        const timer = window.setTimeout(() => {
+            void fetchGenreMovies();
+        }, 0);
+        return () => window.clearTimeout(timer);
+    }, [fetchGenreMovies]);
 
     const handleSearch = (value: string) => {
         setSearchQuery(value);

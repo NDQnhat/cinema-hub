@@ -1,4 +1,5 @@
 import { axiosClient } from "./axios-client";
+import { asRecord, type ApiRecord } from "./types";
 
 const slugifyVietnamese = (value: string): string =>
   value
@@ -11,38 +12,39 @@ const slugifyVietnamese = (value: string): string =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "") || `festival-${Date.now()}`;
 
-const adaptFestival = (item: any) => {
-  if (!item) return null;
-  const thumbnail = item.thumbnail_url || item.thumbnailUrl || item.thumbnail || "";
-  const createdAt = item.created_at || item.createdAt || "";
-  const updatedAt = item.updated_at || item.updatedAt || "";
+const adaptFestival = (rawItem: unknown): ApiRecord | null => {
+  if (!rawItem || typeof rawItem !== "object") return null;
+  const item = asRecord(rawItem);
+  const thumbnail = String(item.thumbnail_url || item.thumbnailUrl || item.thumbnail || "");
+  const createdAt = String(item.created_at || item.createdAt || "");
+  const updatedAt = String(item.updated_at || item.updatedAt || "");
   const isPublished = item.is_published ?? item.isPublished;
   return {
     ...item,
     id: String(item.id),
     thumbnail,
     thumbnailUrl: thumbnail,
-    description: item.summary || item.description || "",
-    viewCount: item.view_count ?? item.viewCount ?? 0,
+    description: String(item.summary || item.description || ""),
+    viewCount: Number(item.view_count ?? item.viewCount ?? 0),
     isVisible: typeof isPublished === "boolean" ? isPublished : true,
     createdAt,
     updatedAt,
-    date: item.date || createdAt || new Date().toISOString(),
+    date: String(item.date || createdAt || new Date().toISOString()),
   };
 };
 
 export const FestivalApis = {
   getFestivals: async (_page = 1, _limit = 100) => {
     const res = await axiosClient.get("/admin/festivals");
-    const list = res.data?.data || [];
+    const list: unknown[] = Array.isArray(res.data?.data) ? res.data.data : [];
     const adapted = list.map(adaptFestival);
     return {
       data: adapted,
       total: adapted.length,
     };
   },
-  createFestival: async (data: any) => {
-    const slugSource = slugifyVietnamese(data.slug || String(data.title || ""));
+  createFestival: async (data: ApiRecord) => {
+    const slugSource = slugifyVietnamese(String(data.slug || data.title || ""));
     const payload = {
       title: data.title,
       slug: slugSource,
@@ -56,8 +58,8 @@ export const FestivalApis = {
     const res = await axiosClient.post("/admin/festivals", payload);
     return adaptFestival(res.data?.data);
   },
-  updateFestival: async (id: string | number, data: any) => {
-    const slugSource = slugifyVietnamese(data.slug || String(data.title || ""));
+  updateFestival: async (id: string | number, data: ApiRecord) => {
+    const slugSource = slugifyVietnamese(String(data.slug || data.title || ""));
     const payload = {
       title: data.title,
       slug: slugSource,

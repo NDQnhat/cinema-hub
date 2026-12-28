@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import { Button, Modal, message } from "antd";
 import { StatCard } from "../../components/StatCard";
 import { AdminApis } from "../apis";
+import { getErrorMessage } from "../apis/cores/types";
 
 type PaymentStatus = "SUCCESS" | "PENDING" | "FAILED" | "REFUNDED";
 
@@ -76,15 +77,11 @@ const PaymentPage: React.FC = () => {
   const [refundReason, setRefundReason] = useState("");
   const [refunding, setRefunding] = useState(false);
 
-  useEffect(() => {
-    fetchPayments();
-  }, []);
-
   const fetchPayments = async () => {
     try {
       setLoading(true);
       const data = await AdminApis.payments.getAll();
-      setPayments(data || []);
+      setPayments((data || []) as unknown as Payment[]);
       setError(null);
     } catch {
       setError("Không thể tải dữ liệu thanh toán");
@@ -92,6 +89,13 @@ const PaymentPage: React.FC = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void fetchPayments();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const handleDirectRefund = async () => {
     if (!refundTarget) return;
@@ -102,8 +106,8 @@ const PaymentPage: React.FC = () => {
       setRefundTarget(null);
       setRefundReason("");
       await fetchPayments();
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Hoàn tiền thất bại");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Hoàn tiền thất bại"));
     } finally {
       setRefunding(false);
     }

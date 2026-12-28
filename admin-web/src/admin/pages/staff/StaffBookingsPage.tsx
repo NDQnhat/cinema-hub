@@ -3,6 +3,7 @@ import { Button, Modal, message } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
 import { CreditCard, Download, Eye, Printer, RefreshCw, XCircle } from "lucide-react";
 import { StaffApis, type StaffBookingItem } from "../../apis/cores/staff.apis";
+import { getErrorMessage } from "../../apis/cores/types";
 import { downloadBookingTicketPdf, printBookingTicket } from "../../../utils/ticketPdf";
 
 const STATUS_BADGE: Record<string, string> = {
@@ -29,15 +30,18 @@ export default function StaffBookingsPage() {
     try {
       const list = await StaffApis.getBookings();
       setBookings(list);
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Không thể tải danh sách đơn đặt vé");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Không thể tải danh sách đơn đặt vé"));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadBookings();
+    const timer = window.setTimeout(() => {
+      void loadBookings();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const filtered = useMemo(() => {
@@ -60,8 +64,8 @@ export default function StaffBookingsPage() {
       const full = await StaffApis.getBookingById(booking.id);
       await downloadBookingTicketPdf(full);
       message.success(`Đã xuất PDF vé #${full.bookingCode}`);
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || "Không thể tải PDF vé");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Không thể tải PDF vé"));
     } finally {
       setBusyId(null);
     }
@@ -72,8 +76,8 @@ export default function StaffBookingsPage() {
     try {
       const full = await StaffApis.getBookingById(booking.id);
       await printBookingTicket(full);
-    } catch (err: any) {
-      message.error(err?.message || "Không thể in vé");
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, "Không thể in vé"));
     } finally {
       setBusyId(null);
     }
@@ -91,8 +95,8 @@ export default function StaffBookingsPage() {
           await StaffApis.updateBookingStatus(booking.id, "CANCELLED");
           message.success("Đã hủy đơn đặt vé");
           await loadBookings();
-        } catch (err: any) {
-          message.error(err?.response?.data?.message || "Không thể hủy đơn");
+        } catch (err: unknown) {
+          message.error(getErrorMessage(err, "Không thể hủy đơn"));
         }
       },
     });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Edit, Plus, Search, Trash2, UserCircle, X } from 'lucide-react';
 import { message } from 'antd';
 import { AdminApis } from '../apis';
@@ -70,7 +70,7 @@ const PersonManagementPage = ({
     return items.filter((item) => (item.fullName || item.name || '').toLowerCase().includes(keyword));
   }, [items, searchQuery]);
 
-  const fetchItems = async () => {
+  const fetchItems = useCallback(async () => {
     try {
       setLoading(true);
       const data = await api.getAll();
@@ -81,11 +81,14 @@ const PersonManagementPage = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, [api, title]);
 
   useEffect(() => {
-    void fetchItems();
-  }, [kind]);
+    const timer = window.setTimeout(() => {
+      void fetchItems();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [kind, fetchItems]);
 
   const openCreateModal = () => {
     setEditingItem(null);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, ChevronRight, Edit, Plus, Search, Tag, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { message } from 'antd';
@@ -43,25 +43,27 @@ const GenresPage = () => {
         return keyword ? items.filter((genre) => genre.name.toLowerCase().includes(keyword)) : items;
     };
 
-    const fetchGenres = async () => {
+    const fetchGenres = useCallback(async () => {
         try {
             setLoading(true);
             const [data, allMoviesData] = await Promise.all([
                 AdminApis.genres.getAlls(),
                 AdminApis.movies.search(''),
             ]);
-            const genresData = data.genres || [];
-            const allMovies = allMoviesData.movies || [];
+            const genresData: unknown[] = data.genres || [];
+            const allMovies: unknown[] = allMoviesData.movies || [];
 
             const countByGenreName = new Map<string, number>();
-            allMovies.forEach((movie: any) => {
+            allMovies.forEach((rawMovie) => {
+                const movie = (rawMovie && typeof rawMovie === 'object' ? rawMovie : {}) as { genreNames?: string[] };
                 (movie.genreNames || []).forEach((name: string) => {
                     const key = String(name).trim().toLowerCase();
                     if (key) countByGenreName.set(key, (countByGenreName.get(key) || 0) + 1);
                 });
             });
 
-            const genresWithCounts = genresData.map((genre: any) => {
+            const genresWithCounts = genresData.map((rawGenre) => {
+                const genre = (rawGenre && typeof rawGenre === 'object' ? rawGenre : {}) as Genre;
                 const genreId = Number(genre.id);
                 const key = String(genre.name || '').trim().toLowerCase();
                 return {
@@ -80,10 +82,14 @@ const GenresPage = () => {
         } finally {
             setLoading(false);
         }
-    };
+    }, [searchQuery]);
 
     useEffect(() => {
-        void fetchGenres();
+        const timer = window.setTimeout(() => {
+            void fetchGenres();
+        }, 0);
+        return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const handleSearch = (value: string) => {

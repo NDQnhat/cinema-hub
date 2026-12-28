@@ -38,7 +38,11 @@ const formatCompactCurrency = (value: number) => {
 const formatShortDate = (date: string) =>
   new Date(date).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
 
-const RevenueTooltip = ({ active, payload, label }: any) => {
+interface TooltipPayloadItem {
+  value?: number | string;
+}
+
+const RevenueTooltip = ({ active, payload, label }: { active?: boolean; payload?: TooltipPayloadItem[]; label?: string | number }) => {
   if (!active || !payload?.length) {
     return null;
   }
@@ -94,31 +98,31 @@ const DashboardOverview = () => {
       const revenue7Days = revenueResult.status === 'fulfilled' ? revenueResult.value : [];
       const topMovies = topMoviesResult.status === 'fulfilled' ? topMoviesResult.value : [];
 
-      const nowPlaying = moviesRes.movies.filter((movie: any) => movie.status === 'NOW_SHOWING').length;
-      const paidBookings = bookings.filter((booking: any) =>
-        booking.status === 'PAID' || booking.status === 'CHECKED_IN' || booking.status === 'COMPLETED'
+      const nowPlaying = moviesRes.movies.filter((movie) => movie?.status === 'NOW_SHOWING').length;
+      const paidBookings = bookings.filter((booking) =>
+        booking && (booking.status === 'PAID' || booking.status === 'CHECKED_IN' || booking.status === 'COMPLETED')
       );
       const paidSeatsCount = paidBookings.reduce(
-        (sum: number, booking: any) => sum + Number(booking.totalSeats || 1),
+        (sum: number, booking) => sum + Number(booking?.totalSeats || 1),
         0
       );
-      const normalizedRevenue = revenue7Days.map((item: any) => ({
+      const normalizedRevenue = revenue7Days.map((item) => ({
         date: item.date,
         revenue: Number(item.revenue || 0),
       }));
       const totalRevenue = paymentsResult.status === 'fulfilled'
         ? payments
-          .filter((payment: any) => payment.status === 'SUCCESS')
-          .reduce((sum: number, payment: any) => sum + Number(payment.amount || 0), 0)
+          .filter((payment) => payment.status === 'SUCCESS')
+          .reduce((sum: number, payment) => sum + Number(payment.amount || 0), 0)
         : normalizedRevenue.reduce((sum, item) => sum + item.revenue, 0);
 
       setData({
         totalRevenue,
-        ticketsSold: paidSeatsCount || topMovies.reduce((sum, movie: any) => sum + Number(movie.ticketCount || 0), 0),
+        ticketsSold: paidSeatsCount || topMovies.reduce((sum: number, movie) => sum + Number(movie.ticketCount || 0), 0),
         nowPlayingCount: nowPlaying,
         totalUsers: users.length,
         weeklyRevenue: normalizedRevenue,
-        topMovies: topMovies.slice(0, 5).map((movie: any) => ({
+        topMovies: topMovies.slice(0, 5).map((movie) => ({
           name: movie.title || 'Không rõ phim',
           tickets: Number(movie.ticketCount || 0),
           revenue: Number(movie.revenue || 0),

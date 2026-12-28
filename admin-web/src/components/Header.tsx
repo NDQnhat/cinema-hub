@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { Menu, X, LogOut, User } from "lucide-react";
 import Logo from "../assets/Logo.png";
-import { useAuth } from "../contexts/AuthContext";
-import { useNotify } from "../contexts/NotificationContext";
+import { useAuth } from "../contexts/useAuth";
+import { useNotify } from "../contexts/useNotify";
 
 const Header = () => {
   const { user, logout, isAuthenticated } = useAuth();
