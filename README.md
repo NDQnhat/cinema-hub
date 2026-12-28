@@ -135,7 +135,7 @@ docker compose up --build -d
 - **`.github/workflows/ci.yml`** (Pull Requests to `main` & reusable from CD):
   - **Path Filtering (`dorny/paths-filter@v3`):** Detects changed services (`backend/`, `user-web/`, `admin-web/`); runs all jobs on shared CI/Docker changes, tags, or manual dispatch.
   - **Backend (`backend/`):** `gofmt` check (blocking), `go mod verify`, `go vet ./...`, `go build ./...`, `go test -race -count=1 -coverprofile=coverage.out ./...`, coverage artifact, `govulncheck` (advisory)
-  - **Frontend (`user-web/` & `admin-web/`):** `npm ci`, `npm run lint` (blocking, 0 errors/0 warnings), `npm test` (Vitest + React Testing Library), `npm run build` (`tsc -b && vite build`), `npm audit` (advisory)
+  - **Frontend (`user-web/` & `admin-web/`):** `npm ci`, `npm run lint` (blocking, 0 errors/0 warnings), `npm run test:coverage` (Vitest + React Testing Library + V8 coverage artifact), `npm run build` (`tsc -b && vite build`), `npm audit` (advisory)
   - **Docker:** `docker compose config` validation + Buildx dry-run builds only for changed services
 - **`.github/workflows/cd.yml`** (Push to `main`, tags `v*`, or manual dispatch):
   - Calls `ci.yml` -> builds & pushes `backend`, `user-web`, and `admin-web` images to **GHCR (`ghcr.io/<owner>/cinema-hub-<service>`)** tagged with `latest`, `sha-<commit>`, and semver tags.

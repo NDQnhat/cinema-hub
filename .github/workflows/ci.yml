@@ -175,8 +175,15 @@ jobs:
       - name: Lint with ESLint
         run: npm run lint
 
-      - name: Run unit & component tests (Vitest)
-        run: npm test
+      - name: Run unit & component tests with coverage (Vitest)
+        run: npm run test:coverage
+
+      - name: Upload user-web coverage summary
+        uses: actions/upload-artifact@v4
+        with:
+          name: user-web-coverage
+          path: user-web/coverage/coverage-summary.json
+          retention-days: 7
 
       - name: Type-check & build production bundle
         env:
@@ -213,8 +220,15 @@ jobs:
       - name: Lint with ESLint
         run: npm run lint
 
-      - name: Run unit & component tests (Vitest)
-        run: npm test
+      - name: Run unit & component tests with coverage (Vitest)
+        run: npm run test:coverage
+
+      - name: Upload admin-web coverage summary
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-web-coverage
+          path: admin-web/coverage/coverage-summary.json
+          retention-days: 7
 
       - name: Type-check & build production bundle
         env:
