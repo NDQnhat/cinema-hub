@@ -50,5 +50,6 @@ logs/
 *.iml
 *.iws
 *.ipr
+*.exe
 .DS_Store
 Thumbs.db
