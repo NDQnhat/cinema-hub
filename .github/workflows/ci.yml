@@ -4,6 +4,22 @@ on:
   pull_request:
     branches: [main]
   workflow_call:
+    outputs:
+      backend:
+        description: "Whether backend files changed"
+        value: ${{ jobs.changes.outputs.backend }}
+      user_web:
+        description: "Whether user-web files changed"
+        value: ${{ jobs.changes.outputs.user_web }}
+      admin_web:
+        description: "Whether admin-web files changed"
+        value: ${{ jobs.changes.outputs.admin_web }}
+      any_service:
+        description: "Whether any deployable service changed"
+        value: ${{ jobs.changes.outputs.any_service }}
+      docker_matrix:
+        description: "JSON matrix of changed Docker services"
+        value: ${{ jobs.changes.outputs.docker_matrix }}
   workflow_dispatch:
 
 permissions:
@@ -14,8 +30,80 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect Changed Services
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      backend: ${{ steps.resolve.outputs.backend }}
+      user_web: ${{ steps.resolve.outputs.user_web }}
+      admin_web: ${{ steps.resolve.outputs.admin_web }}
+      any_service: ${{ steps.resolve.outputs.any_service }}
+      docker_matrix: ${{ steps.resolve.outputs.docker_matrix }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect path changes
+        id: filter
+        if: github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/')
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            shared:
+              - '.github/workflows/**'
+              - 'docker-compose.yml'
+              - 'docker-compose.prod.yml'
+              - '.dockerignore'
+            backend:
+              - 'backend/**'
+            user_web:
+              - 'user-web/**'
+            admin_web:
+              - 'admin-web/**'
+
+      - name: Resolve final service flags & Docker matrix
+        id: resolve
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [[ "${{ github.ref }}" == refs/tags/* ]] || [ "${{ steps.filter.outputs.shared }}" = "true" ]; then
+            BACKEND=true
+            USER_WEB=true
+            ADMIN_WEB=true
+          else
+            BACKEND="${{ steps.filter.outputs.backend || 'false' }}"
+            USER_WEB="${{ steps.filter.outputs.user_web || 'false' }}"
+            ADMIN_WEB="${{ steps.filter.outputs.admin_web || 'false' }}"
+          fi
+
+          if [ "$BACKEND" = "true" ] || [ "$USER_WEB" = "true" ] || [ "$ADMIN_WEB" = "true" ]; then
+            ANY=true
+          else
+            ANY=false
+          fi
+
+          MATRIX=$(jq -nc \
+            --arg b "$BACKEND" \
+            --arg u "$USER_WEB" \
+            --arg a "$ADMIN_WEB" \
+            '[
+              (if $b == "true" then {service:"backend",context:"./backend"} else empty end),
+              (if $u == "true" then {service:"user-web",context:"./user-web"} else empty end),
+              (if $a == "true" then {service:"admin-web",context:"./admin-web"} else empty end)
+            ]')
+
+          echo "backend=$BACKEND" >> "$GITHUB_OUTPUT"
+          echo "user_web=$USER_WEB" >> "$GITHUB_OUTPUT"
+          echo "admin_web=$ADMIN_WEB" >> "$GITHUB_OUTPUT"
+          echo "any_service=$ANY" >> "$GITHUB_OUTPUT"
+          echo "docker_matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+          echo "Detected: backend=$BACKEND user_web=$USER_WEB admin_web=$ADMIN_WEB matrix=$MATRIX"
+
   backend:
-    name: Backend (Go Lint, Vet, Build, Race Tests)
+    name: Backend (Go Format, Vet, Build, Race Tests)
+    needs: [changes]
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -63,7 +151,9 @@ jobs:
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
   user-web:
-    name: User Web (TypeCheck, Lint, Build)
+    name: User Web (Lint, Test, Build)
+    needs: [changes]
+    if: needs.changes.outputs.user_web == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -85,6 +175,9 @@ jobs:
       - name: Lint with ESLint
         run: npm run lint
 
+      - name: Run unit & component tests (Vitest)
+        run: npm test
+
       - name: Type-check & build production bundle
         env:
           VITE_API_BASE_URL: /api/v1
@@ -96,7 +189,9 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
 
   admin-web:
-    name: Admin Web (TypeCheck, Lint, Build)
+    name: Admin Web (Lint, Test, Build)
+    needs: [changes]
+    if: needs.changes.outputs.admin_web == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -118,6 +213,9 @@ jobs:
       - name: Lint with ESLint
         run: npm run lint
 
+      - name: Run unit & component tests (Vitest)
+        run: npm test
+
       - name: Type-check & build production bundle
         env:
           VITE_API_URL: /api/v1
@@ -129,17 +227,13 @@ jobs:
 
   docker-validate:
     name: Docker Compose & Image Builds (${{ matrix.service }})
+    needs: [changes]
+    if: needs.changes.outputs.any_service == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - service: backend
-            context: ./backend
-          - service: user-web
-            context: ./user-web
-          - service: admin-web
-            context: ./admin-web
+        include: ${{ fromJSON(needs.changes.outputs.docker_matrix) }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

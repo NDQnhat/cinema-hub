@@ -26,10 +26,12 @@ jobs:
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
+      pull-requests: read
 
   build-and-push:
     name: Build & Push (${{ matrix.service }})
     needs: [ci]
+    if: needs.ci.outputs.any_service == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -37,13 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - service: backend
-            context: ./backend
-          - service: user-web
-            context: ./user-web
-          - service: admin-web
-            context: ./admin-web
+        include: ${{ fromJSON(needs.ci.outputs.docker_matrix) }}
     outputs:
       image_tag: ${{ steps.meta_tag.outputs.tag }}
     steps:
@@ -100,8 +96,9 @@ jobs:
 
   deploy:
     name: Deploy to Server (SSH + Docker Compose)
-    needs: [build-and-push]
+    needs: [ci, build-and-push]
     if: >-
+      needs.ci.outputs.any_service == 'true' &&
       vars.DEPLOY_ENABLED == 'true' &&
       (github.event_name != 'workflow_dispatch' || inputs.deploy == true)
     runs-on: ubuntu-latest
