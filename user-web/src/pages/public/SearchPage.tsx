@@ -32,7 +32,11 @@ const SearchPage: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     const kw = searchParams.get('keyword') || '';
-    setKeyword(kw);
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      setKeyword(kw);
+      if (kw) void search(kw, genreId, country);
+    }, 0);
     genreService.getGenres()
       .then((d) => { if (!cancelled) setGenres(Array.isArray(d) ? d : []); })
       .catch(() => { if (!cancelled) setGenres([]); });
@@ -47,8 +51,10 @@ const SearchPage: React.FC = () => {
         );
       })
       .catch(() => { if (!cancelled) setCountryOptions([]); });
-    if (kw) search(kw, genreId, country);
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -45,34 +45,46 @@ const MovieDetailPage: React.FC = () => {
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
-    setLoading(true);
-    setDatesReady(false);
-    Promise.all([
-      movieService.getMovieById(Number(id)),
-      showtimeService.getShowtimeDates(Number(id)),
-      reviewService.getMovieReviews(Number(id)),
-    ]).then(([m, dates, revs]) => {
+    const timer = window.setTimeout(() => {
       if (cancelled) return;
-      setMovie(m);
-      const datesArr = Array.isArray(dates) ? dates : [];
-      setAvailableDates(datesArr);
-      if (datesArr.length > 0) setSelectedDate(datesArr[0]);
-      setReviews(Array.isArray(revs) ? revs : []);
-      setDatesReady(true);
-    }).catch(() => { if (!cancelled) setError('Không thể tải thông tin phim'); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+      setLoading(true);
+      setDatesReady(false);
+      Promise.all([
+        movieService.getMovieById(Number(id)),
+        showtimeService.getShowtimeDates(Number(id)),
+        reviewService.getMovieReviews(Number(id)),
+      ]).then(([m, dates, revs]) => {
+        if (cancelled) return;
+        setMovie(m);
+        const datesArr = Array.isArray(dates) ? dates : [];
+        setAvailableDates(datesArr);
+        if (datesArr.length > 0) setSelectedDate(datesArr[0]);
+        setReviews(Array.isArray(revs) ? revs : []);
+        setDatesReady(true);
+      }).catch(() => { if (!cancelled) setError('Không thể tải thông tin phim'); })
+        .finally(() => { if (!cancelled) setLoading(false); });
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [id]);
 
   useEffect(() => {
     if (!id || !selectedDate || !datesReady) return;
     let cancelled = false;
-    setShowtimesLoading(true);
-    showtimeService.getShowtimesByMovie(Number(id), selectedDate)
-      .then((d) => { if (!cancelled) setShowtimes(Array.isArray(d) ? d : []); })
-      .catch(() => { if (!cancelled) setShowtimes([]); })
-      .finally(() => { if (!cancelled) setShowtimesLoading(false); });
-    return () => { cancelled = true; };
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      setShowtimesLoading(true);
+      showtimeService.getShowtimesByMovie(Number(id), selectedDate)
+        .then((d) => { if (!cancelled) setShowtimes(Array.isArray(d) ? d : []); })
+        .catch(() => { if (!cancelled) setShowtimes([]); })
+        .finally(() => { if (!cancelled) setShowtimesLoading(false); });
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [id, selectedDate, datesReady]);
 
   if (loading) return <PageLoading />;

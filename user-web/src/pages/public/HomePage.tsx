@@ -66,14 +66,22 @@ const HomePage: React.FC = () => {
   // Genre movies
   useEffect(() => {
     if (!selectedGenreId) {
-      setGenreMovies(nowShowing.slice(0, 8));
-    } else {
+      const timer = window.setTimeout(() => setGenreMovies(nowShowing.slice(0, 8)), 0);
+      return () => window.clearTimeout(timer);
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (!active) return;
       setLoadingGenreMovies(true);
       movieService.getMoviesByGenre(Number(selectedGenreId))
-        .then((d) => setGenreMovies(Array.isArray(d) ? d.slice(0, 8) : []))
-        .catch(() => setGenreMovies([]))
-        .finally(() => setLoadingGenreMovies(false));
-    }
+        .then((d) => { if (active) setGenreMovies(Array.isArray(d) ? d.slice(0, 8) : []); })
+        .catch(() => { if (active) setGenreMovies([]); })
+        .finally(() => { if (active) setLoadingGenreMovies(false); });
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [selectedGenreId, nowShowing]);
 
   const handleCitySearch = async (city: string) => {

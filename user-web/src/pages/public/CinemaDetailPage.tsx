@@ -30,11 +30,19 @@ const CinemaDetailPage: React.FC = () => {
 
   useEffect(() => {
     if (!id || !selectedDate) return;
-    setShowtimesLoading(true);
-    showtimeService.getShowtimesByCinema(Number(id), selectedDate)
-      .then((d) => setShowtimes(Array.isArray(d) ? d : []))
-      .catch(() => setShowtimes([]))
-      .finally(() => setShowtimesLoading(false));
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      setShowtimesLoading(true);
+      showtimeService.getShowtimesByCinema(Number(id), selectedDate)
+        .then((d) => { if (active) setShowtimes(Array.isArray(d) ? d : []); })
+        .catch(() => { if (active) setShowtimes([]); })
+        .finally(() => { if (active) setShowtimesLoading(false); });
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [id, selectedDate]);
 
   if (loading) return <PageLoading />;

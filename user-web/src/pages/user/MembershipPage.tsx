@@ -59,7 +59,10 @@ const MembershipPage: React.FC = () => {
   };
 
   useEffect(() => {
-    loadData();
+    const timer = window.setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   if (loading) return <PageLoading />;

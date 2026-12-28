@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -57,7 +57,7 @@ const BookingDetailPage: React.FC = () => {
   const [proofRemainingSec, setProofRemainingSec] = useState(0);
   const [proofError, setProofError] = useState('');
 
-  const loadBooking = async () => {
+  const loadBooking = useCallback(async () => {
     if (!id) return;
     setLoading(true);
     try {
@@ -74,11 +74,14 @@ const BookingDetailPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
-    loadBooking();
-  }, [id]);
+    const timer = window.setTimeout(() => {
+      void loadBooking();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadBooking]);
 
   // Live countdown timer for 10-minute signed refund proof URL
   useEffect(() => {

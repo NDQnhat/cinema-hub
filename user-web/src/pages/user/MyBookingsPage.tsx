@@ -59,7 +59,10 @@ const MyBookingsPage: React.FC = () => {
   };
 
   useEffect(() => {
-    load(activeTab);
+    const timer = window.setTimeout(() => {
+      void load(activeTab);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [activeTab]);
 
   const handleCancelUnpaid = async () => {

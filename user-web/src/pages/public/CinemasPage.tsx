@@ -28,7 +28,10 @@ const CinemasPage: React.FC = () => {
   };
 
   useEffect(() => {
-    void load(cityParam ? decodeURIComponent(cityParam) : undefined);
+    const timer = window.setTimeout(() => {
+      void load(cityParam ? decodeURIComponent(cityParam) : undefined);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [cityParam]);
 
   const handleNearby = () => {

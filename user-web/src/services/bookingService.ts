@@ -69,16 +69,23 @@ const safeHttpsUrl = (v: unknown): string | undefined => {
   return s.toLowerCase().startsWith('https://') ? s : undefined;
 };
 
-const mapBank = (raw: any): BankOption => ({
-  bin: String(valueOf(raw, 'bin') ?? ''),
-  code: String(valueOf(raw, 'code') ?? ''),
-  name: String(valueOf(raw, 'name') ?? ''),
-  shortName: String(valueOf(raw, 'shortName', 'short_name') ?? ''),
-  logo: safeHttpsUrl(valueOf(raw, 'logo')) ?? '',
-});
+const asRecord = (raw: unknown): Record<string, unknown> =>
+  raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
 
-const mapRefundRequest = (raw: any): RefundRequestItem | null => {
-  if (!raw || typeof raw !== 'object') return null;
+const mapBank = (rawInput: unknown): BankOption => {
+  const raw = asRecord(rawInput);
+  return {
+    bin: String(valueOf(raw, 'bin') ?? ''),
+    code: String(valueOf(raw, 'code') ?? ''),
+    name: String(valueOf(raw, 'name') ?? ''),
+    shortName: String(valueOf(raw, 'shortName', 'short_name') ?? ''),
+    logo: safeHttpsUrl(valueOf(raw, 'logo')) ?? '',
+  };
+};
+
+const mapRefundRequest = (rawInput: unknown): RefundRequestItem | null => {
+  if (!rawInput || typeof rawInput !== 'object') return null;
+  const raw = rawInput as Record<string, unknown>;
   const id = Number(valueOf(raw, 'id') ?? 0);
   const rawStatus = valueOf(raw, 'status');
   if (!id || !rawStatus) return null;

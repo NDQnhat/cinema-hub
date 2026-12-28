@@ -43,48 +43,60 @@ const CheckoutPage: React.FC = () => {
 
   useEffect(() => {
     if (!bookingId) return;
-    // Reset stale payment/voucher state from any previous booking
-    resetPayment();
-    setAppliedPromotion(null, 0);
-    setShowQR(false);
-    setSepayPayment(null);
-    timeoutHandledRef.current = false;
-    setLoading(true);
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      // Reset stale payment/voucher state from any previous booking
+      resetPayment();
+      setAppliedPromotion(null, 0);
+      setShowQR(false);
+      setSepayPayment(null);
+      timeoutHandledRef.current = false;
+      setLoading(true);
 
-    Promise.all([
-      bookingService.getBookingById(Number(bookingId)),
-      promotionService.getSavedPromotions(),
-      loyaltyService.getMyProfile().catch(() => null),
-    ]).then(([b, promos, lp]) => {
-      setBooking(b);
-      setSavedPromos(Array.isArray(promos) ? promos : []);
-      setLoyaltyProfile(lp);
-    }).catch(() => {}).finally(() => setLoading(false));
+      Promise.all([
+        bookingService.getBookingById(Number(bookingId)),
+        promotionService.getSavedPromotions(),
+        loyaltyService.getMyProfile().catch(() => null),
+      ]).then(([b, promos, lp]) => {
+        if (!active) return;
+        setBooking(b);
+        setSavedPromos(Array.isArray(promos) ? promos : []);
+        setLoyaltyProfile(lp);
+      }).catch(() => {}).finally(() => {
+        if (active) setLoading(false);
+      });
+    }, 0);
 
     return () => {
+      active = false;
+      window.clearTimeout(timer);
       resetPayment();
     };
   }, [bookingId, resetPayment, setAppliedPromotion]);
 
   useEffect(() => {
     if (!booking?.expiresAt || booking.status === 'PAID') {
-      setRemainingSeconds(null);
-      return;
+      const clearTimer = window.setTimeout(() => setRemainingSeconds(null), 0);
+      return () => window.clearTimeout(clearTimer);
     }
 
     const expiresAtMs = new Date(booking.expiresAt).getTime();
     if (Number.isNaN(expiresAtMs)) {
-      setRemainingSeconds(null);
-      return;
+      const clearTimer = window.setTimeout(() => setRemainingSeconds(null), 0);
+      return () => window.clearTimeout(clearTimer);
     }
 
     const syncRemaining = () => {
       setRemainingSeconds(Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000)));
     };
 
-    syncRemaining();
+    const initialTimer = window.setTimeout(syncRemaining, 0);
     const intervalId = window.setInterval(syncRemaining, 1000);
-    return () => window.clearInterval(intervalId);
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalId);
+    };
   }, [booking?.expiresAt, booking?.status]);
 
   useEffect(() => {

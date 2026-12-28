@@ -99,7 +99,12 @@ const MoviesPage: React.FC = () => {
     finally { setLoading(false); }
   }, [keyword, filters, page]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void load();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
 
   const handleFilterChange = (key: string, value: string) => {
     setFilters((f) => ({ ...f, [key]: value || undefined }));

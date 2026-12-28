@@ -38,30 +38,39 @@ const RefundRequestModal: React.FC<RefundRequestModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    setSelectedBin(initialData?.bankBin ?? '');
-    setAccountNo(initialData?.bankAccountNo ?? '');
-    setAccountName(initialData?.bankAccountName ?? '');
-    setReason(initialData?.reason ?? '');
-    setBankQuery('');
+    const timer = window.setTimeout(() => {
+      setSelectedBin(initialData?.bankBin ?? '');
+      setAccountNo(initialData?.bankAccountNo ?? '');
+      setAccountName(initialData?.bankAccountName ?? '');
+      setReason(initialData?.reason ?? '');
+      setBankQuery('');
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, initialData]);
 
-    if (banks.length > 0) return;
+  useEffect(() => {
+    if (!isOpen || banks.length > 0) return;
     let active = true;
-    setLoadingBanks(true);
-    bookingService
-      .getBanks()
-      .then((list) => {
-        if (active) setBanks(list);
-      })
-      .catch(() => {
-        if (active) showError('Không thể tải danh sách ngân hàng. Vui lòng thử lại sau.');
-      })
-      .finally(() => {
-        if (active) setLoadingBanks(false);
-      });
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      setLoadingBanks(true);
+      bookingService
+        .getBanks()
+        .then((list) => {
+          if (active) setBanks(list);
+        })
+        .catch(() => {
+          if (active) showError('Không thể tải danh sách ngân hàng. Vui lòng thử lại sau.');
+        })
+        .finally(() => {
+          if (active) setLoadingBanks(false);
+        });
+    }, 0);
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
-  }, [isOpen, initialData]);
+  }, [isOpen, banks.length, showError]);
 
   const filteredBanks = useMemo(() => {
     const q = bankQuery.trim().toLowerCase();
