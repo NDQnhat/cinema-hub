@@ -125,7 +125,7 @@ jobs:
           target: "${{ vars.DEPLOY_PATH || '/opt/cinema-hub' }}"
 
       - name: Pull images, restart stack & verify healthcheck
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.2.5
         env:
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/cinema-hub' }}
           GHCR_OWNER: ${{ steps.owner.outputs.value }}
