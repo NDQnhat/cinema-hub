@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # ---- Build Stage ----
-FROM golang:1.26.1-alpine AS builder
+FROM golang:1.27.5-alpine AS builder
 
 WORKDIR /src
 
@@ -19,7 +19,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/cinema-hub-api ./cmd/server
 
 # ---- Runtime Stage ----
-FROM alpine:3.21 AS runtime
+FROM alpine:3.25 AS runtime
 
 RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -S -g 10001 appgroup \
