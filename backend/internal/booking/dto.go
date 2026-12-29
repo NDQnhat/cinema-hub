@@ -119,10 +119,20 @@ func (r *RefundSubmitRequest) Validate() error {
 	if r.BankBIN != nil && strings.TrimSpace(*r.BankBIN) != "" && utf8.RuneCountInString(strings.TrimSpace(*r.BankBIN)) > 20 {
 		errs = append(errs, "bank_bin: Mã BIN ngân hàng không hợp lệ")
 	}
+	if r.BankName != nil && utf8.RuneCountInString(strings.TrimSpace(*r.BankName)) > 150 {
+		errs = append(errs, "bank_name: Tên ngân hàng tối đa 150 ký tự")
+	}
+	if r.BankShortName != nil && utf8.RuneCountInString(strings.TrimSpace(*r.BankShortName)) > 80 {
+		errs = append(errs, "bank_short_name: Tên viết tắt ngân hàng tối đa 80 ký tự")
+	}
+	if r.BankAccountName != nil && utf8.RuneCountInString(strings.TrimSpace(*r.BankAccountName)) > 150 {
+		errs = append(errs, "bank_account_name: Tên chủ tài khoản tối đa 150 ký tự")
+	}
 	if r.BankLogoURL != nil && strings.TrimSpace(*r.BankLogoURL) != "" {
-		u := strings.ToLower(strings.TrimSpace(*r.BankLogoURL))
-		if !strings.HasPrefix(u, "https://") {
-			errs = append(errs, "bank_logo_url: URL logo ngân hàng phải bắt đầu bằng https://")
+		trimmedLogo := strings.TrimSpace(*r.BankLogoURL)
+		u := strings.ToLower(trimmedLogo)
+		if utf8.RuneCountInString(trimmedLogo) > 500 || !strings.HasPrefix(u, "https://") {
+			errs = append(errs, "bank_logo_url: URL logo ngân hàng không hợp lệ (phải bắt đầu bằng https:// và tối đa 500 ký tự)")
 		}
 	}
 	if len(errs) > 0 {

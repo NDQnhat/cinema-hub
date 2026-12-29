@@ -82,6 +82,17 @@ func (h *Handler) streamSeatUpdates(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, h.log, fmt.Errorf("seat event hub is not configured"))
 		return
 	}
+	if h.svc != nil {
+		exists, err := h.svc.ShowtimeExists(r.Context(), showtimeID)
+		if err != nil {
+			httpx.WriteError(w, r, h.log, err)
+			return
+		}
+		if !exists {
+			httpx.WriteError(w, r, h.log, domain.NewResourceNotFoundException(fmt.Sprintf("Showtime not found: %d", showtimeID)))
+			return
+		}
+	}
 	h.hub.ServeSSE(w, r, showtimeID)
 }
 

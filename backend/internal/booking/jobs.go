@@ -132,7 +132,7 @@ func (s *Service) SendUpcomingShowtimeReminders(ctx context.Context) (int, error
 			item.BookingCode,
 		)
 
-		s.CreateNotificationSafe(
+		if s.createNotificationChecked(
 			ctx,
 			*item.UserID,
 			"Nhắc lịch chiếu sắp bắt đầu: "+movieTitle,
@@ -143,8 +143,9 @@ func (s *Service) SendUpcomingShowtimeReminders(ctx context.Context) (int, error
 				"bookingCode": item.BookingCode,
 				"kind":        "SHOWTIME_REMINDER_2H",
 			},
-		)
-		sent++
+		) {
+			sent++
+		}
 	}
 	return sent, nil
 }

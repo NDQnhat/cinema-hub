@@ -120,35 +120,81 @@ func (s *Service) afterCommit(ctx context.Context, fn func()) error {
 	return nil
 }
 
+// MaxActiveBookingsPerUser caps concurrent unexpired PENDING/CONFIRMED bookings per account (anti seat-hoarding).
+const MaxActiveBookingsPerUser = 5
+
+type showtimeLocker interface {
+	LockShowtimeForBooking(ctx context.Context, showtimeID int64) (bool, error)
+}
+
+type showtimeVenueChecker interface {
+	IsShowtimeVenueActive(ctx context.Context, showtimeID int64) (bool, error)
+}
+
+type activeBookingCounter interface {
+	CountActiveBookingsByUser(ctx context.Context, userID int64, now time.Time) (int64, error)
+}
+
+type bookingHistoryChecker interface {
+	HasBookingHistoryRows(ctx context.Context, bookingID int64) (bool, error)
+}
+
+type refundRequestLocker interface {
+	LockRefundRequestForResubmit(ctx context.Context, bookingID int64) (int64, bool, error)
+}
+
+type pendingRefundCloser interface {
+	ClosePendingRefundRequestsForBooking(ctx context.Context, bookingID int64, note string, now time.Time) error
+}
+
+type showtimeExistenceChecker interface {
+	ShowtimeExists(ctx context.Context, showtimeID int64) (bool, error)
+}
+
+// ShowtimeExists reports whether a showtime exists for SSE admission control (BK-13).
+// Non-SQL test fakes that do not implement showtimeExistenceChecker return true.
+func (s *Service) ShowtimeExists(ctx context.Context, showtimeID int64) (bool, error) {
+	if checker, ok := s.repo.(showtimeExistenceChecker); ok {
+		return checker.ShowtimeExists(ctx, showtimeID)
+	}
+	return true, nil
+}
+
 // GetSeatsByShowtime returns the seat map for showtimeID, lazily initializing showtime_seats
-// under a room FOR UPDATE lock if empty (tolerating concurrent duplicate-key 1062 inserts).
+// under a room FOR UPDATE lock if empty (skipping cancelled/ended showtimes and deleted rooms),
+// and recomputing authoritative prices for AVAILABLE/expired-HELD seats (BK-5).
 func (s *Service) GetSeatsByShowtime(ctx context.Context, showtimeID int64) ([]ShowtimeSeatResponse, error) {
-	var seats []ShowtimeSeatRecord
+	var (
+		seats    []ShowtimeSeatRecord
+		showtime *ShowtimeRecord
+	)
 	err := database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
 		var err error
 		seats, err = s.repo.FindShowtimeSeatsWithDetails(txCtx, showtimeID)
 		if err != nil {
 			return err
 		}
+		showtime, err = s.repo.FindShowtimeWithDetails(txCtx, showtimeID)
+		if err != nil {
+			return err
+		}
 		if len(seats) == 0 {
-			showtime, err := s.repo.FindShowtimeWithDetails(txCtx, showtimeID)
-			if err != nil {
-				return err
-			}
 			if showtime == nil {
 				return domain.NewResourceNotFoundException(fmt.Sprintf("Showtime not found: %d", showtimeID))
+			}
+			if showtime.Status == domain.ShowtimeStatusCancelled || showtime.Status == domain.ShowtimeStatusEnded {
+				return nil
 			}
 			if showtime.RoomID != nil {
 				lockedRoom, err := s.repo.LockActiveRoom(txCtx, *showtime.RoomID)
 				if err != nil {
 					return err
 				}
-				targetRoomID := *showtime.RoomID
-				targetRoomType := showtime.RoomType
-				if lockedRoom != nil {
-					targetRoomID = lockedRoom.ID
-					targetRoomType = lockedRoom.RoomType
+				if lockedRoom == nil {
+					return nil
 				}
+				targetRoomID := lockedRoom.ID
+				targetRoomType := lockedRoom.RoomType
 
 				seats, err = s.repo.FindShowtimeSeatsWithDetails(txCtx, showtimeID)
 				if err != nil {
@@ -192,6 +238,7 @@ func (s *Service) GetSeatsByShowtime(ctx context.Context, showtimeID int64) ([]S
 	}
 
 	now := s.currentTime()
+	surchargeCache := make(map[priceKey]int64)
 	resp := make([]ShowtimeSeatResponse, 0, len(seats))
 	for _, ss := range seats {
 		if !ss.HasSeat || ss.SeatIsDeleted {
@@ -208,6 +255,12 @@ func (s *Service) GetSeatsByShowtime(ctx context.Context, showtimeID int64) ([]S
 			}
 			displayStatus = domain.ShowtimeSeatStatusAvailable
 		}
+		displayPrice := ss.Price
+		if displayStatus == domain.ShowtimeSeatStatusAvailable && showtime != nil && ss.SeatTypeID != nil {
+			if computed, pErr := s.calculateSeatPrice(ctx, showtime, showtime.RoomType, ss.SeatTypeID, ss.SeatExtra, surchargeCache); pErr == nil {
+				displayPrice = computed
+			}
+		}
 		resp = append(resp, ShowtimeSeatResponse{
 			ID:           ss.ID,
 			ShowtimeID:   ss.ShowtimeID,
@@ -218,7 +271,7 @@ func (s *Service) GetSeatsByShowtime(ctx context.Context, showtimeID int64) ([]S
 			SeatTypeID:   ss.SeatTypeID,
 			SeatTypeName: ss.SeatTypeName,
 			Status:       displayStatus,
-			Price:        ss.Price,
+			Price:        displayPrice,
 			BookedAt:     nil,
 		})
 	}
@@ -295,6 +348,18 @@ func (s *Service) CreateBooking(ctx context.Context, userID, showtimeID int64, s
 		now := s.currentTime()
 		expiresAt := now.Add(SeatHoldDuration)
 
+		// Lock showtime FIRST (before any plain MVCC read) to serialize concurrent bookings
+		// and prevent InnoDB REPEATABLE READ anti-single-seat-gap write skew (BK-2) & cancel races (BK-8).
+		if locker, ok := s.repo.(showtimeLocker); ok {
+			found, err := locker.LockShowtimeForBooking(txCtx, showtimeID)
+			if err != nil {
+				return err
+			}
+			if !found {
+				return domain.NewResourceNotFoundException(fmt.Sprintf("Showtime not found: %d", showtimeID))
+			}
+		}
+
 		user, err := s.repo.FindUserByID(txCtx, userID)
 		if err != nil {
 			return err
@@ -305,6 +370,17 @@ func (s *Service) CreateBooking(ctx context.Context, userID, showtimeID int64, s
 		if user.IsActive != nil && !*user.IsActive {
 			return domain.NewAccountDisabledError("Tài khoản đã bị vô hiệu hóa")
 		}
+		if !isWalkInEmail(user.Email) {
+			if counter, ok := s.repo.(activeBookingCounter); ok {
+				activeCount, err := counter.CountActiveBookingsByUser(txCtx, userID, now)
+				if err != nil {
+					return err
+				}
+				if activeCount >= MaxActiveBookingsPerUser {
+					return domain.NewTooManyRequestsException("Bạn đang có quá nhiều đơn giữ ghế chưa thanh toán. Vui lòng hoàn tất hoặc hủy đơn cũ trước.")
+				}
+			}
+		}
 
 		showtime, err := s.repo.FindShowtimeWithDetails(txCtx, showtimeID)
 		if err != nil {
@@ -312,6 +388,15 @@ func (s *Service) CreateBooking(ctx context.Context, userID, showtimeID int64, s
 		}
 		if showtime == nil {
 			return domain.NewResourceNotFoundException(fmt.Sprintf("Showtime not found: %d", showtimeID))
+		}
+		if checker, ok := s.repo.(showtimeVenueChecker); ok {
+			active, err := checker.IsShowtimeVenueActive(txCtx, showtimeID)
+			if err != nil {
+				return err
+			}
+			if !active {
+				return domain.NewBusinessException("Phòng chiếu hoặc rạp hiện không hoạt động")
+			}
 		}
 		if showtime.Status != domain.ShowtimeStatusScheduled {
 			return domain.NewBusinessException("Cannot book seats for this showtime status: " + string(showtime.Status))
@@ -563,6 +648,52 @@ func (s *Service) CancelBooking(ctx context.Context, bookingID, userID int64) er
 			return domain.NewForbiddenException("You do not own this booking")
 		}
 		if b.Status == domain.BookingStatusPaid {
+			// 0 VND PAID bookings have no bank payout (V7 CHECK amount > 0); allow direct cancel/reversal.
+			if b.FinalAmount == 0 {
+				if _, err := s.validateRefundEligibilityTx(txCtx, b, s.currentTime()); err != nil {
+					return err
+				}
+				payments, err := s.repo.FindPaymentsByBookingID(txCtx, bookingID)
+				if err != nil {
+					return err
+				}
+				var successPaymentID int64
+				for _, p := range payments {
+					if p.Status == domain.PaymentStatusSuccess {
+						successPaymentID = p.ID
+						break
+					}
+				}
+				if successPaymentID > 0 {
+					return s.RefundPaymentTx(txCtx, successPaymentID, true, "User cancelled 0 VND paid booking")
+				}
+				if err := s.repo.UpdateBookingStatus(txCtx, b.ID, domain.BookingStatusRefunded); err != nil {
+					return err
+				}
+				b.Status = domain.BookingStatusRefunded
+				if err := s.ReleaseSeatsForBookingTx(txCtx, b.ID); err != nil {
+					return err
+				}
+				if err := s.cancelNonUsedTicketsTx(txCtx, b.ID); err != nil {
+					return err
+				}
+				if err := s.RollbackPromotionTx(txCtx, b.ID); err != nil {
+					return err
+				}
+				if err := s.RestoreConcessionStockTx(txCtx, b.ID); err != nil {
+					return err
+				}
+				if err := s.ReversePointsForBookingTx(txCtx, b); err != nil {
+					return err
+				}
+				s.notifyBookingLifecycle(
+					txCtx,
+					b,
+					"Hủy đơn đặt vé 0đ #"+b.BookingCode,
+					"Đơn đặt vé 0đ #"+b.BookingCode+" đã được hủy và hoàn lại ghế, combo và điểm thưởng (nếu có).",
+				)
+				return nil
+			}
 			return domain.NewBusinessException(fmt.Sprintf(
 				"Đơn đặt vé đã thanh toán cần gửi yêu cầu hoàn tiền qua /bookings/%d/refund-request để Quản trị viên xét duyệt",
 				bookingID,
@@ -598,7 +729,10 @@ func (s *Service) ExpireBooking(ctx context.Context, bookingID, userID int64) er
 		if b.Status == domain.BookingStatusExpired || b.Status == domain.BookingStatusCancelled {
 			return nil
 		}
-		if b.Status == domain.BookingStatusPaid || b.Status == domain.BookingStatusCheckedIn {
+		if b.Status == domain.BookingStatusPaid ||
+			b.Status == domain.BookingStatusCheckedIn ||
+			b.Status == domain.BookingStatusCompleted ||
+			b.Status == domain.BookingStatusRefunded {
 			return domain.NewBusinessException("Paid booking cannot be expired")
 		}
 		if b.ExpiresAt.IsZero() || b.ExpiresAt.After(s.currentTime()) {
@@ -702,22 +836,39 @@ func (s *Service) UpdateBookingStatus(ctx context.Context, bookingID int64, stat
 			return s.FinalizeSuccessfulBookingTx(txCtx, bookingID)
 		}
 
+		if target == domain.BookingStatusCompleted && b.ShowtimeID != nil {
+			showtime, err := s.repo.FindShowtimeWithDetails(txCtx, *b.ShowtimeID)
+			if err != nil {
+				return err
+			}
+			if showtime != nil && showtime.StartTime != nil && s.currentTime().Before(*showtime.StartTime) {
+				return domain.NewBusinessException("Cannot mark booking COMPLETED before showtime starts")
+			}
+		}
+
 		if target == domain.BookingStatusRefunded {
 			payments, err := s.repo.FindPaymentsByBookingID(txCtx, bookingID)
 			if err != nil {
 				return err
 			}
-			var successPaymentID int64
+			var successPaymentIDs []int64
 			for _, p := range payments {
 				if p.Status == domain.PaymentStatusSuccess {
-					successPaymentID = p.ID
-					break
+					successPaymentIDs = append(successPaymentIDs, p.ID)
 				}
 			}
-			if successPaymentID == 0 {
+			if len(successPaymentIDs) == 0 {
 				return domain.NewBusinessException("Successful payment is required before refunding booking")
 			}
-			return s.RefundPaymentTx(txCtx, successPaymentID, false, "Refunded by booking status update")
+			if len(successPaymentIDs) > 1 {
+				return domain.NewConflictException("Booking has multiple SUCCESS payments; please reconcile payments individually before refunding")
+			}
+			if closer, ok := s.repo.(pendingRefundCloser); ok {
+				if err := closer.ClosePendingRefundRequestsForBooking(txCtx, bookingID, "Đã hoàn tiền từ trang quản lý đơn đặt vé", s.currentTime()); err != nil {
+					return err
+				}
+			}
+			return s.RefundPaymentTx(txCtx, successPaymentIDs[0], false, "Refunded by booking status update")
 		}
 
 		if target == domain.BookingStatusCancelled || target == domain.BookingStatusExpired {
@@ -740,6 +891,15 @@ func (s *Service) DeleteBookingByAdmin(ctx context.Context, bookingID int64) err
 			b.Status == domain.BookingStatusCompleted ||
 			b.Status == domain.BookingStatusRefunded {
 			return domain.NewBusinessException("Cannot hard-delete a paid, checked-in, completed, or refunded booking")
+		}
+		if checker, ok := s.repo.(bookingHistoryChecker); ok {
+			hasHistory, err := checker.HasBookingHistoryRows(txCtx, bookingID)
+			if err != nil {
+				return err
+			}
+			if hasHistory {
+				return domain.NewBusinessException("Cannot hard-delete a booking with payment, ticket, refund, or loyalty history. Cancel the booking instead.")
+			}
 		}
 		if err := s.repo.UpdateBookingStatus(txCtx, b.ID, domain.BookingStatusCancelled); err != nil {
 			return err
@@ -821,6 +981,12 @@ func (s *Service) SubmitRefundRequestWithBank(ctx context.Context, bookingID, us
 
 	var response *RefundRequestResponse
 	err := database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
+		// Global refund lock order: refund_requests -> bookings (prevents AB-BA deadlock with ApproveRefundRequest).
+		if locker, ok := s.repo.(refundRequestLocker); ok {
+			if _, _, err := locker.LockRefundRequestForResubmit(txCtx, bookingID); err != nil {
+				return err
+			}
+		}
 		b, err := s.repo.LockBookingByID(txCtx, bookingID)
 		if err != nil {
 			return err
@@ -863,6 +1029,9 @@ func (s *Service) SubmitRefundRequestWithBank(ctx context.Context, bookingID, us
 		amount := b.FinalAmount
 		if amount == 0 && successPayment.Amount > 0 {
 			amount = successPayment.Amount
+		}
+		if amount <= 0 {
+			return domain.NewBusinessException("Đơn đặt vé 0đ không cần yêu cầu hoàn tiền ngân hàng. Vui lòng dùng chức năng Hủy vé để hoàn ghế, combo và điểm thưởng.")
 		}
 		user, err := s.repo.FindUserByID(txCtx, userID)
 		if err != nil {
@@ -1047,8 +1216,18 @@ func (s *Service) CreateNotificationSafe(
 	notifType domain.NotificationType,
 	metadata map[string]any,
 ) {
+	_ = s.createNotificationChecked(ctx, userID, title, message, notifType, metadata)
+}
+
+func (s *Service) createNotificationChecked(
+	ctx context.Context,
+	userID int64,
+	title, message string,
+	notifType domain.NotificationType,
+	metadata map[string]any,
+) bool {
 	if userID <= 0 {
-		return
+		return false
 	}
 	resolvedTitle := strings.TrimSpace(title)
 	if resolvedTitle == "" {
@@ -1078,7 +1257,9 @@ func (s *Service) CreateNotificationSafe(
 		CreatedAt: &now,
 	}); err != nil {
 		s.log.Warn("Failed to persist notification", "user_id", userID, "title", resolvedTitle, "error", err)
+		return false
 	}
+	return true
 }
 
 // --- Exported Transactional Hooks (shared with Wave 5A/5B) ---
@@ -1135,6 +1316,21 @@ func (s *Service) FinalizeSuccessfulBookingTx(ctx context.Context, bookingID int
 	successPayment.UpdatedAt = &now
 	if err := s.repo.UpdatePayment(ctx, successPayment); err != nil {
 		return err
+	}
+	// Supersede any remaining PENDING payments on this booking so lingering links cannot double-charge.
+	for i := range payments {
+		p := &payments[i]
+		if p.ID == successPayment.ID || p.Status != domain.PaymentStatusPending {
+			continue
+		}
+		p.Status = domain.PaymentStatusFailed
+		p.UpdatedAt = &now
+		if raw, mErr := appendPaymentAuditJSON(p.RawResponse, fmt.Sprintf("Superseded by successful payment #%d", successPayment.ID), now); mErr == nil {
+			p.RawResponse = &raw
+		}
+		if err := s.repo.UpdatePayment(ctx, p); err != nil {
+			return err
+		}
 	}
 	if err := s.repo.UpdateBookingStatus(ctx, b.ID, domain.BookingStatusPaid); err != nil {
 		return err
@@ -1243,7 +1439,7 @@ func (s *Service) RefundPaymentTx(ctx context.Context, paymentID int64, enforceS
 				return err
 			}
 		}
-		if showtime == nil || showtime.StartTime == nil || showtime.StartTime.Before(now.Add(RefundWindow)) {
+		if showtime == nil || showtime.StartTime == nil || !now.Before(showtime.StartTime.Add(-RefundWindow)) {
 			return domain.NewBusinessException("Paid tickets can only be cancelled at least 12 hours before showtime")
 		}
 	}
@@ -1308,9 +1504,9 @@ func (s *Service) MarkSeatsBookedSafelyTx(ctx context.Context, b *BookingRecord,
 		if err != nil {
 			return err
 		}
-		if ownedByOther || seat.Status == domain.ShowtimeSeatStatusBooked {
+		if ownedByOther || seat.Status == domain.ShowtimeSeatStatusBooked || seat.Status == domain.ShowtimeSeatStatusMaintenance {
 			return domain.NewConflictException(fmt.Sprintf(
-				"One or more seats in booking %s are already held or booked by another booking",
+				"One or more seats in booking %s are already held, booked, or under maintenance",
 				b.BookingCode,
 			))
 		}
@@ -1363,7 +1559,7 @@ func (s *Service) ReleaseSeatsForBookingTx(ctx context.Context, bookingID int64)
 		if err != nil {
 			return err
 		}
-		if ownedByOther {
+		if ownedByOther || seat.Status == domain.ShowtimeSeatStatusMaintenance {
 			continue
 		}
 		releaseIDs = append(releaseIDs, seat.ID)
@@ -1485,7 +1681,11 @@ func (s *Service) EarnPointsForBookingTx(ctx context.Context, b *BookingRecord) 
 	if b == nil || b.ID == 0 || b.UserID == nil {
 		return nil
 	}
-	if user, err := s.repo.FindUserByID(ctx, *b.UserID); err == nil && user != nil && isWalkInEmail(user.Email) {
+	user, err := s.repo.FindUserByID(ctx, *b.UserID)
+	if err != nil {
+		return err
+	}
+	if user != nil && isWalkInEmail(user.Email) {
 		return nil
 	}
 	alreadyEarned, err := s.repo.ExistsPointLogByBookingAndAction(ctx, b.ID, domain.PointActionTypeEarn)
@@ -1555,6 +1755,13 @@ func (s *Service) ReversePointsForBookingTx(ctx context.Context, b *BookingRecor
 	if b == nil || b.ID == 0 || b.UserID == nil {
 		return nil
 	}
+	user, err := s.repo.FindUserByID(ctx, *b.UserID)
+	if err != nil {
+		return err
+	}
+	if user != nil && isWalkInEmail(user.Email) {
+		return nil
+	}
 	alreadyRefunded, err := s.repo.ExistsPointLogByBookingAndAction(ctx, b.ID, domain.PointActionTypeRefund)
 	if err != nil {
 		return err
@@ -1594,7 +1801,7 @@ func (s *Service) ReversePointsForBookingTx(ctx context.Context, b *BookingRecor
 	}
 
 	netDelta := spentToRestore - earnedToReverse
-	if netDelta != 0 || earnedToReverse > 0 || spentToRestore > 0 {
+	if netDelta != 0 || earnedToReverse > 0 || spentToRestore > 0 || b.FinalAmount > 0 || len(details) > 0 {
 		bookingID := b.ID
 		if err := s.repo.InsertPointLog(ctx, PointLogRecord{
 			UserID:       *b.UserID,
@@ -2026,6 +2233,12 @@ func (s *Service) ResubmitRefundRequest(ctx context.Context, bookingID, userID i
 
 	var response *RefundRequestResponse
 	err := database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
+		// Global refund lock order: refund_requests -> bookings (prevents AB-BA deadlock with ApproveRefundRequest).
+		if locker, ok := s.repo.(refundRequestLocker); ok {
+			if _, _, err := locker.LockRefundRequestForResubmit(txCtx, bookingID); err != nil {
+				return err
+			}
+		}
 		b, err := s.repo.LockBookingByID(txCtx, bookingID)
 		if err != nil {
 			return err

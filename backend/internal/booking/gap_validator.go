@@ -41,7 +41,7 @@ func ValidateNoSingleSeatGap(seats []ShowtimeSeatRecord, requestedSeatIDs []int6
 		if ss.SeatIsDeleted {
 			continue
 		}
-		rowKey := strings.TrimSpace(ss.SeatRow)
+		rowKey := strings.ToUpper(strings.TrimSpace(ss.SeatRow))
 		byRow[rowKey] = append(byRow[rowKey], ss)
 		if _, requested := requestedSet[ss.SeatID]; requested {
 			affectedRows[rowKey] = struct{}{}

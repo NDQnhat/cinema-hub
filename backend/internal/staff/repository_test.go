@@ -60,10 +60,10 @@ func TestSQLRepositoryLockAndBitDecimalScanning(t *testing.T) {
 
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.Local)
 
-	mock.ExpectQuery(`SELECT id, showtime_id, status, subtotal_food, final_amount, expires_at\s+FROM bookings\s+WHERE id = \?\s+FOR UPDATE`).
+	mock.ExpectQuery(`SELECT id, showtime_id, status, subtotal_ticket, subtotal_food, discount_amount, points_used, points_discount, final_amount, expires_at\s+FROM bookings\s+WHERE id = \?\s+FOR UPDATE`).
 		WithArgs(int64(5)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "showtime_id", "status", "subtotal_food", "final_amount", "expires_at"}).
-			AddRow(int64(5), int64(7), "PAID", []byte("45000.00"), []byte("135000"), now.Add(time.Hour)))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "showtime_id", "status", "subtotal_ticket", "subtotal_food", "discount_amount", "points_used", "points_discount", "final_amount", "expires_at"}).
+			AddRow(int64(5), int64(7), "PAID", []byte("90000"), []byte("45000.00"), []byte("0"), int64(0), []byte("0"), []byte("135000"), now.Add(time.Hour)))
 	bk, err := repo.LockBookingByID(context.Background(), 5)
 	if err != nil || bk == nil || bk.Status != domain.BookingStatusPaid || bk.SubtotalFood == nil || *bk.SubtotalFood != 45000 || bk.FinalAmount != 135000 {
 		t.Fatalf("LockBookingByID unexpected: %+v err=%v", bk, err)
@@ -101,6 +101,9 @@ func TestSQLRepositoryLockAndBitDecimalScanning(t *testing.T) {
 		t.Fatalf("DecrementConcessionStock: %v", err)
 	}
 
+	mock.ExpectQuery(`SELECT id FROM booking_concessions WHERE booking_id = \? AND concession_id = \? ORDER BY id ASC LIMIT 1 FOR UPDATE`).
+		WithArgs(int64(5), int64(3)).
+		WillReturnError(sql.ErrNoRows)
 	mock.ExpectExec(`INSERT INTO booking_concessions \(booking_id, concession_id, quantity, unit_price\) VALUES \(\?, \?, \?, \?\)`).
 		WithArgs(int64(5), int64(3), 2, int64(79000)).
 		WillReturnResult(sqlmock.NewResult(1, 1))

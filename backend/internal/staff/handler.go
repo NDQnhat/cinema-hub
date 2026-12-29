@@ -19,7 +19,10 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-const maxCheckInFormBodyBytes = 64 << 10
+const (
+	maxCheckInFormBodyBytes = 64 << 10
+	maxConcurrentQRDecodes  = 4
+)
 
 // Handler registers all 15 Wave 5B HTTP endpoints across:
 //   - StaffController (2 endpoints: QR text & multipart qrImage check-in)
@@ -32,6 +35,7 @@ type Handler struct {
 	paymentSvc PaymentService
 	userSvc    UserService
 	log        *slog.Logger
+	qrSem      chan struct{}
 }
 
 // NewHandler creates a Wave 5B HTTP handler.
@@ -51,6 +55,7 @@ func NewHandler(
 		paymentSvc: paymentSvc,
 		userSvc:    userSvc,
 		log:        log,
+		qrSem:      make(chan struct{}, maxConcurrentQRDecodes),
 	}
 }
 
@@ -105,6 +110,14 @@ func (h *Handler) checkInTicket(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) checkInTicketImage(w http.ResponseWriter, r *http.Request) {
 	p := requirePrincipal(w, r)
 	if p == nil {
+		return
+	}
+
+	select {
+	case h.qrSem <- struct{}{}:
+		defer func() { <-h.qrSem }()
+	default:
+		httpx.WriteError(w, r, h.log, domain.NewTooManyRequestsException("Hệ thống đang xử lý quá nhiều ảnh QR cùng lúc, vui lòng thử lại sau"))
 		return
 	}
 

@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,6 +19,8 @@ const (
 	MaxSubscribersPerShowtime = 500
 	// MaxTotalSubscribers mirrors SeatEventPublisher.MAX_TOTAL_EMITTERS.
 	MaxTotalSubscribers = 5000
+	// MaxSubscribersPerIP limits concurrent public SSE streams per remote client IP.
+	MaxSubscribersPerIP = 20
 	// DefaultStreamTimeout mirrors SeatEventPublisher's 5-minute SseEmitter timeout.
 	DefaultStreamTimeout = 5 * time.Minute
 	// DefaultKeepaliveInterval sends SSE comment pings so dead clients clear promptly.
@@ -28,6 +32,7 @@ const (
 const (
 	ErrMsgTooManyTotalStreams    = "Too many active seat stream connections. Please retry shortly."
 	ErrMsgTooManyShowtimeStreams = "Too many active viewers for this showtime stream."
+	ErrMsgTooManyPerIPStreams    = "Too many active seat stream connections from your IP address."
 )
 
 // HubOption customizes SeatEventHub limits and timers (useful for deterministic tests).
@@ -69,6 +74,7 @@ func WithHubBufferSize(size int) HubOption {
 // Subscriber represents one active SSE connection subscribed to a showtime.
 type Subscriber struct {
 	showtimeID int64
+	clientIP   string
 	ch         chan []byte
 	done       chan struct{}
 	closeOnce  sync.Once
@@ -96,12 +102,14 @@ type SeatEventHub struct {
 	log               *slog.Logger
 	maxPerShowtime    int
 	maxTotal          int
+	maxPerIP          int
 	streamTimeout     time.Duration
 	keepaliveInterval time.Duration
 	bufferSize        int
 
 	mu         sync.RWMutex
 	byShowtime map[int64]map[*Subscriber]struct{}
+	byIP       map[string]int
 	total      int
 	closed     bool
 }
@@ -115,10 +123,12 @@ func NewSeatEventHub(log *slog.Logger, opts ...HubOption) *SeatEventHub {
 		log:               log,
 		maxPerShowtime:    MaxSubscribersPerShowtime,
 		maxTotal:          MaxTotalSubscribers,
+		maxPerIP:          MaxSubscribersPerIP,
 		streamTimeout:     DefaultStreamTimeout,
 		keepaliveInterval: DefaultKeepaliveInterval,
 		bufferSize:        DefaultSubscriberBufferSize,
 		byShowtime:        make(map[int64]map[*Subscriber]struct{}),
+		byIP:              make(map[string]int),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -130,6 +140,10 @@ func NewSeatEventHub(log *slog.Logger, opts ...HubOption) *SeatEventHub {
 
 // Subscribe atomically checks capacity limits and registers a subscriber for showtimeID.
 func (h *SeatEventHub) Subscribe(showtimeID int64) (*Subscriber, error) {
+	return h.subscribeWithIP(showtimeID, "")
+}
+
+func (h *SeatEventHub) subscribeWithIP(showtimeID int64, clientIP string) (*Subscriber, error) {
 	if showtimeID <= 0 {
 		return nil, domain.NewBusinessException("Invalid showtimeId")
 	}
@@ -138,18 +152,22 @@ func (h *SeatEventHub) Subscribe(showtimeID int64) (*Subscriber, error) {
 	defer h.mu.Unlock()
 
 	if h.closed {
-		return nil, domain.NewBusinessException(ErrMsgTooManyTotalStreams)
+		return nil, domain.NewTooManyRequestsException(ErrMsgTooManyTotalStreams)
 	}
 	if h.total >= h.maxTotal {
-		return nil, domain.NewBusinessException(ErrMsgTooManyTotalStreams)
+		return nil, domain.NewTooManyRequestsException(ErrMsgTooManyTotalStreams)
+	}
+	if clientIP != "" && h.maxPerIP > 0 && h.byIP[clientIP] >= h.maxPerIP {
+		return nil, domain.NewTooManyRequestsException(ErrMsgTooManyPerIPStreams)
 	}
 	showtimeSubs := h.byShowtime[showtimeID]
 	if len(showtimeSubs) >= h.maxPerShowtime {
-		return nil, domain.NewBusinessException(ErrMsgTooManyShowtimeStreams)
+		return nil, domain.NewTooManyRequestsException(ErrMsgTooManyShowtimeStreams)
 	}
 
 	sub := &Subscriber{
 		showtimeID: showtimeID,
+		clientIP:   clientIP,
 		ch:         make(chan []byte, h.bufferSize),
 		done:       make(chan struct{}),
 	}
@@ -158,6 +176,9 @@ func (h *SeatEventHub) Subscribe(showtimeID int64) (*Subscriber, error) {
 		h.byShowtime[showtimeID] = showtimeSubs
 	}
 	showtimeSubs[sub] = struct{}{}
+	if clientIP != "" {
+		h.byIP[clientIP]++
+	}
 	h.total++
 	return sub, nil
 }
@@ -182,6 +203,13 @@ func (h *SeatEventHub) removeLocked(sub *Subscriber) {
 		delete(showtimeSubs, sub)
 		if h.total > 0 {
 			h.total--
+		}
+		if sub.clientIP != "" {
+			if n := h.byIP[sub.clientIP]; n <= 1 {
+				delete(h.byIP, sub.clientIP)
+			} else {
+				h.byIP[sub.clientIP] = n - 1
+			}
 		}
 		if len(showtimeSubs) == 0 {
 			delete(h.byShowtime, sub.showtimeID)
@@ -278,7 +306,7 @@ func (h *SeatEventHub) ShowtimeSubscribers(showtimeID int64) int {
 // Enforces capacity caps before sending HTTP 200 and clears http.Server.WriteTimeout so
 // 5-minute streams are not terminated after 30s.
 func (h *SeatEventHub) ServeSSE(w http.ResponseWriter, r *http.Request, showtimeID int64) {
-	sub, err := h.Subscribe(showtimeID)
+	sub, err := h.subscribeWithIP(showtimeID, sseClientIP(r))
 	if err != nil {
 		httpx.WriteError(w, r, h.log, err)
 		return
@@ -336,6 +364,17 @@ func (h *SeatEventHub) ServeSSE(w http.ResponseWriter, r *http.Request, showtime
 			flusher.Flush()
 		}
 	}
+}
+
+func sseClientIP(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	raw := strings.TrimSpace(r.RemoteAddr)
+	if host, _, err := net.SplitHostPort(raw); err == nil && host != "" {
+		return host
+	}
+	return raw
 }
 
 func formatSSEEvent(eventName string, data []byte) []byte {

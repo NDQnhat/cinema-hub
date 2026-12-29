@@ -174,6 +174,9 @@ func (s *Service) CheckInTicket(ctx context.Context, rawValue string, staffID in
 				if showtime.Status == domain.ShowtimeStatusCancelled {
 					return domain.NewBusinessException("Không thể check-in vé cho suất chiếu đã bị hủy")
 				}
+				if showtime.Status == domain.ShowtimeStatusEnded {
+					return domain.NewBusinessException("Không thể check-in vé vì suất chiếu đã kết thúc")
+				}
 				if showtime.EndTime != nil && showtime.EndTime.Before(now) {
 					return domain.NewBusinessException("Không thể check-in vé vì suất chiếu đã kết thúc")
 				}
@@ -334,6 +337,18 @@ func (s *Service) CreateCounterBooking(ctx context.Context, req *booking.Booking
 
 	var effectiveUserID int64
 	if req.UserID != nil {
+		if s.userSvc != nil {
+			targetUser, err := s.userSvc.GetUserByID(ctx, *req.UserID)
+			if err != nil {
+				return nil, err
+			}
+			if targetUser.Role != nil {
+				upper := strings.ToUpper(strings.TrimSpace(*targetUser.Role))
+				if upper == "ROLE_ADMIN" || upper == "ROLE_STAFF" {
+					return nil, domain.NewForbiddenException("Không thể tạo đơn đặt vé tại quầy thay mặt tài khoản ADMIN hoặc STAFF")
+				}
+			}
+		}
 		effectiveUserID = *req.UserID
 	} else {
 		walkInID, err := s.GetOrCreateWalkInCustomer(ctx)
@@ -458,6 +473,9 @@ func (s *Service) AddComboToBooking(ctx context.Context, bookingID, concessionID
 		if !b.ExpiresAt.IsZero() && !b.ExpiresAt.After(s.now()) {
 			return domain.NewBusinessException("Cannot add combo to an expired booking")
 		}
+		if (b.DiscountAmount != nil && *b.DiscountAmount > 0) || b.PointsUsed > 0 {
+			return domain.NewBusinessException("Không thể thêm combo sau khi đơn đã áp dụng mã giảm giá hoặc đổi điểm thưởng")
+		}
 
 		c, err := s.repo.LockConcessionByID(txCtx, concessionID)
 		if err != nil {
@@ -488,10 +506,23 @@ func (s *Service) AddComboToBooking(ctx context.Context, bookingID, concessionID
 		if !ok {
 			return domain.NewBusinessException("Calculated amount overflows supported range")
 		}
-		nextFinal, ok := addInt64Checked(b.FinalAmount, added)
+		ticketSubtotal := int64(0)
+		if b.SubtotalTicket != nil {
+			ticketSubtotal = *b.SubtotalTicket
+		}
+		promoDiscount := int64(0)
+		if b.DiscountAmount != nil {
+			promoDiscount = *b.DiscountAmount
+		}
+		pointsDiscount := int64(0)
+		if b.PointsDiscount != nil {
+			pointsDiscount = *b.PointsDiscount
+		}
+		baseTotal, ok := addInt64Checked(ticketSubtotal, nextFood)
 		if !ok {
 			return domain.NewBusinessException("Calculated amount overflows supported range")
 		}
+		nextFinal := max(int64(0), baseTotal-promoDiscount-pointsDiscount)
 
 		if err := s.repo.DecrementConcessionStock(txCtx, c.ID, quantity); err != nil {
 			return err

@@ -71,12 +71,16 @@ type TicketScanTarget struct {
 
 // LockedBooking captures the subset of bookings columns locked via FOR UPDATE in Wave 5B.
 type LockedBooking struct {
-	ID           int64
-	ShowtimeID   *int64
-	Status       domain.BookingStatus
-	SubtotalFood *int64
-	FinalAmount  int64
-	ExpiresAt    time.Time
+	ID             int64
+	ShowtimeID     *int64
+	Status         domain.BookingStatus
+	SubtotalTicket *int64
+	SubtotalFood   *int64
+	DiscountAmount *int64
+	PointsUsed     int
+	PointsDiscount *int64
+	FinalAmount    int64
+	ExpiresAt      time.Time
 }
 
 // LockedTicket captures the subset of tickets columns locked via FOR UPDATE during check-in.

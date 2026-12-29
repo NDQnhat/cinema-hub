@@ -611,8 +611,8 @@ func (r *SQLRepository) LockExpiredHeldSeats(ctx context.Context, now time.Time)
 	const query = `
 		SELECT id, showtime_id, seat_id, status, price, held_by, held_until, booked_at
 		FROM showtime_seats
-		WHERE status = 'HELD' AND held_until < ?
-		ORDER BY id ASC FOR UPDATE`
+		WHERE status = 'HELD' AND held_until <= ?
+		ORDER BY id ASC LIMIT 500 FOR UPDATE`
 	return r.queryLockedShowtimeSeats(ctx, query, now)
 }
 
@@ -824,12 +824,12 @@ func (r *SQLRepository) FindBookingByIDWithDetails(ctx context.Context, id int64
 }
 
 func (r *SQLRepository) FindAllBookingsWithDetails(ctx context.Context) ([]BookingRecord, error) {
-	query := bookingWithDetailsSelect + ` ORDER BY b.created_at DESC`
+	query := bookingWithDetailsSelect + ` ORDER BY b.created_at DESC, b.id DESC`
 	return r.queryBookingsWithDetails(ctx, query)
 }
 
 func (r *SQLRepository) FindBookingsByUserIDWithDetails(ctx context.Context, userID int64) ([]BookingRecord, error) {
-	query := bookingWithDetailsSelect + ` WHERE b.user_id = ? ORDER BY b.created_at DESC`
+	query := bookingWithDetailsSelect + ` WHERE b.user_id = ? ORDER BY b.created_at DESC, b.id DESC`
 	return r.queryBookingsWithDetails(ctx, query, userID)
 }
 
@@ -852,7 +852,7 @@ func (r *SQLRepository) queryBookingsWithDetails(ctx context.Context, query stri
 }
 
 func (r *SQLRepository) FindExpiredBookingIDs(ctx context.Context, now time.Time) ([]int64, error) {
-	const query = `SELECT id FROM bookings WHERE status IN ('PENDING', 'CONFIRMED') AND expires_at < ? ORDER BY id ASC`
+	const query = `SELECT id FROM bookings WHERE status IN ('PENDING', 'CONFIRMED') AND expires_at <= ? ORDER BY id ASC LIMIT 500`
 	rows, err := r.q(ctx).QueryContext(ctx, query, now)
 	if err != nil {
 		return nil, err
@@ -1498,8 +1498,8 @@ func (r *SQLRepository) UpdateRefundRequestForResubmit(ctx context.Context, req 
 		    reviewed_by = NULL,
 		    reviewed_at = NULL,
 		    updated_at = ?
-		WHERE id = ?`
-	_, err := r.q(ctx).ExecContext(
+		WHERE id = ? AND status = 'REJECTED'`
+	res, err := r.q(ctx).ExecContext(
 		ctx,
 		query,
 		req.Reason,
@@ -1513,7 +1513,115 @@ func (r *SQLRepository) UpdateRefundRequestForResubmit(ctx context.Context, req 
 		req.UpdatedAt,
 		req.ID,
 	)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return domain.NewConflictException("Chỉ có thể chỉnh sửa và gửi lại yêu cầu hoàn tiền đã bị từ chối")
+	}
+	return nil
+}
+
+// LockShowtimeForBooking serializes concurrent CreateBooking/UpdateShowtime calls on the same showtime
+// (prevents InnoDB REPEATABLE READ write skew bypassing anti-single-seat-gap and concurrent cancellation).
+func (r *SQLRepository) LockShowtimeForBooking(ctx context.Context, showtimeID int64) (bool, error) {
+	var id int64
+	err := r.q(ctx).QueryRowContext(ctx, `SELECT id FROM showtimes WHERE id = ? FOR UPDATE`, showtimeID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// IsShowtimeVenueActive verifies movie, room, and cinema are non-deleted and active.
+func (r *SQLRepository) IsShowtimeVenueActive(ctx context.Context, showtimeID int64) (bool, error) {
+	const query = `
+		SELECT COALESCE(rm.is_deleted = b'0', 0)
+		   AND COALESCE(rm.is_active = b'1', 0)
+		   AND COALESCE(c.is_deleted = b'0', 0)
+		   AND COALESCE(c.is_active = b'1', 0)
+		FROM showtimes st
+		LEFT JOIN rooms rm ON rm.id = st.room_id
+		LEFT JOIN cinemas c ON c.id = rm.cinema_id
+		WHERE st.id = ?`
+	var ok bool
+	err := r.q(ctx).QueryRowContext(ctx, query, showtimeID).Scan(&ok)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return ok, nil
+}
+
+// CountActiveBookingsByUser counts unexpired PENDING/CONFIRMED bookings for seat-hoarding protection.
+func (r *SQLRepository) CountActiveBookingsByUser(ctx context.Context, userID int64, now time.Time) (int64, error) {
+	var count int64
+	err := r.q(ctx).QueryRowContext(
+		ctx,
+		`SELECT COUNT(*) FROM bookings WHERE user_id = ? AND status IN ('PENDING', 'CONFIRMED') AND expires_at > ?`,
+		userID,
+		now,
+	).Scan(&count)
+	return count, err
+}
+
+// HasBookingHistoryRows reports whether payments, tickets, refund_requests, or point_logs reference bookingID.
+func (r *SQLRepository) HasBookingHistoryRows(ctx context.Context, bookingID int64) (bool, error) {
+	const query = `SELECT EXISTS(SELECT 1 FROM payments WHERE booking_id = ?)
+		OR EXISTS(SELECT 1 FROM tickets t JOIN booking_details bd ON bd.id = t.booking_detail_id WHERE bd.booking_id = ?)
+		OR EXISTS(SELECT 1 FROM refund_requests WHERE booking_id = ?)
+		OR EXISTS(SELECT 1 FROM point_logs WHERE booking_id = ?)`
+	var exists bool
+	if err := r.q(ctx).QueryRowContext(ctx, query, bookingID, bookingID, bookingID, bookingID).Scan(&exists); err != nil {
+		return false, err
+	}
+	return exists, nil
+}
+
+// LockRefundRequestForResubmit locks a refund_requests row by ID before bookings to match global refund lock order.
+func (r *SQLRepository) LockRefundRequestForResubmit(ctx context.Context, bookingID int64) (int64, bool, error) {
+	var id int64
+	err := r.q(ctx).QueryRowContext(
+		ctx,
+		`SELECT id FROM refund_requests WHERE booking_id = ? ORDER BY id DESC LIMIT 1 FOR UPDATE`,
+		bookingID,
+	).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return id, true, nil
+}
+
+// ClosePendingRefundRequestsForBookingTx marks any PENDING refund requests APPROVED when admin refunds directly.
+func (r *SQLRepository) ClosePendingRefundRequestsForBooking(ctx context.Context, bookingID int64, note string, now time.Time) error {
+	_, err := r.q(ctx).ExecContext(
+		ctx,
+		`UPDATE refund_requests SET status = 'APPROVED', admin_note = ?, reviewed_at = ?, updated_at = ? WHERE booking_id = ? AND status = 'PENDING'`,
+		note,
+		now,
+		now,
+		bookingID,
+	)
 	return err
+}
+
+// ShowtimeExists reports whether a showtime row exists for SSE stream admission control.
+func (r *SQLRepository) ShowtimeExists(ctx context.Context, showtimeID int64) (bool, error) {
+	var exists bool
+	err := r.q(ctx).QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM showtimes WHERE id = ?)`, showtimeID).Scan(&exists)
+	return exists, err
 }
 
 func (r *SQLRepository) FindLatestRefundRequestByBookingID(ctx context.Context, bookingID int64) (*RefundRequestRecord, error) {

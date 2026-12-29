@@ -44,7 +44,7 @@ func TestSQLRepositoryLockQueriesUseOrderByIDAscForUpdate(t *testing.T) {
 		t.Fatalf("LockShowtimeSeatsByIDs failed: %+v err=%v", lockedByID, err)
 	}
 
-	mock.ExpectQuery(regexp.QuoteMeta("WHERE status = 'HELD' AND held_until < ?") + ".*" + regexp.QuoteMeta("ORDER BY id ASC FOR UPDATE")).
+	mock.ExpectQuery(regexp.QuoteMeta("WHERE status = 'HELD' AND held_until <= ?") + ".*" + regexp.QuoteMeta("ORDER BY id ASC LIMIT 500 FOR UPDATE")).
 		WithArgs(now).
 		WillReturnRows(sqlmock.NewRows(seatCols).
 			AddRow(12, 9, 3, "HELD", []byte("100000"), int64(5), now.Add(-time.Minute), nil))

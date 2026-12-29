@@ -213,8 +213,8 @@ func TestSeatEventHubServeSSELimitReturns400JSON(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/seats/showtime/12/stream", nil)
 	hub.ServeSSE(rec, req, 12)
 
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400", rec.Code)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("status = %d, want 429", rec.Code)
 	}
 	if !strings.Contains(rec.Body.String(), ErrMsgTooManyShowtimeStreams) {
 		t.Fatalf("body = %s, want limit error message", rec.Body.String())

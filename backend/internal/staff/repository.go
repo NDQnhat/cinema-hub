@@ -85,7 +85,7 @@ LEFT JOIN booking_details bd ON bd.id = t.booking_detail_id
 WHERE t.ticket_code = ? AND t.qr_token = ?
 LIMIT 1`
 
-	lockBookingByIDSQL = `SELECT id, showtime_id, status, subtotal_food, final_amount, expires_at
+	lockBookingByIDSQL = `SELECT id, showtime_id, status, subtotal_ticket, subtotal_food, discount_amount, points_used, points_discount, final_amount, expires_at
 FROM bookings
 WHERE id = ?
 FOR UPDATE`
@@ -151,17 +151,25 @@ func (r *SQLRepository) scanTicketTarget(ctx context.Context, query string, args
 
 func (r *SQLRepository) LockBookingByID(ctx context.Context, id int64) (*LockedBooking, error) {
 	var (
-		rec          LockedBooking
-		showtimeID   sql.NullInt64
-		statusRaw    sql.NullString
-		subtotalFood nullDecimalInt64
-		finalAmount  decimalInt64
+		rec            LockedBooking
+		showtimeID     sql.NullInt64
+		statusRaw      sql.NullString
+		subtotalTicket nullDecimalInt64
+		subtotalFood   nullDecimalInt64
+		discountAmount nullDecimalInt64
+		pointsUsed     sql.NullInt64
+		pointsDiscount nullDecimalInt64
+		finalAmount    decimalInt64
 	)
 	err := r.execer(ctx).QueryRowContext(ctx, lockBookingByIDSQL, id).Scan(
 		&rec.ID,
 		&showtimeID,
 		&statusRaw,
+		&subtotalTicket,
 		&subtotalFood,
+		&discountAmount,
+		&pointsUsed,
+		&pointsDiscount,
 		&finalAmount,
 		&rec.ExpiresAt,
 	)
@@ -182,9 +190,24 @@ func (r *SQLRepository) LockBookingByID(ctx context.Context, id int64) (*LockedB
 		}
 		rec.Status = parsed
 	}
+	if subtotalTicket.Valid {
+		v := subtotalTicket.Int64
+		rec.SubtotalTicket = &v
+	}
 	if subtotalFood.Valid {
 		v := subtotalFood.Int64
 		rec.SubtotalFood = &v
+	}
+	if discountAmount.Valid {
+		v := discountAmount.Int64
+		rec.DiscountAmount = &v
+	}
+	if pointsUsed.Valid {
+		rec.PointsUsed = int(pointsUsed.Int64)
+	}
+	if pointsDiscount.Valid {
+		v := pointsDiscount.Int64
+		rec.PointsDiscount = &v
 	}
 	rec.FinalAmount = int64(finalAmount)
 	return &rec, nil
@@ -355,7 +378,27 @@ func (r *SQLRepository) DecrementConcessionStock(ctx context.Context, id int64, 
 }
 
 func (r *SQLRepository) InsertBookingConcession(ctx context.Context, bookingID, concessionID int64, quantity int, unitPrice int64) error {
-	_, err := r.execer(ctx).ExecContext(
+	var existingID int64
+	err := r.execer(ctx).QueryRowContext(
+		ctx,
+		`SELECT id FROM booking_concessions WHERE booking_id = ? AND concession_id = ? ORDER BY id ASC LIMIT 1 FOR UPDATE`,
+		bookingID,
+		concessionID,
+	).Scan(&existingID)
+	if err == nil {
+		_, updErr := r.execer(ctx).ExecContext(
+			ctx,
+			`UPDATE booking_concessions SET quantity = quantity + ?, unit_price = ? WHERE id = ?`,
+			quantity,
+			unitPrice,
+			existingID,
+		)
+		return updErr
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	_, err = r.execer(ctx).ExecContext(
 		ctx,
 		`INSERT INTO booking_concessions (booking_id, concession_id, quantity, unit_price) VALUES (?, ?, ?, ?)`,
 		bookingID,

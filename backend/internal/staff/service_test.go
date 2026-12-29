@@ -808,8 +808,9 @@ func TestAddComboToBookingLockOrderAndGuards(t *testing.T) {
 			t.Fatalf("sqlmock.New: %v", err)
 		}
 		repo := newFakeStaffRepo()
+		ticket := int64(90000)
 		food := int64(20000)
-		repo.bookings[10] = &LockedBooking{ID: 10, Status: domain.BookingStatusPending, SubtotalFood: &food, FinalAmount: 110000, ExpiresAt: future}
+		repo.bookings[10] = &LockedBooking{ID: 10, Status: domain.BookingStatusPending, SubtotalTicket: &ticket, SubtotalFood: &food, FinalAmount: 110000, ExpiresAt: future}
 		repo.concessions[3] = &LockedConcession{ID: 3, Name: "Combo Doi", Price: 79000, Stock: 5, IsActive: ptrBool(true)}
 		svc := NewService(db, repo, &fakeBookingService{}, &fakeUserService{}, nil, WithNow(func() time.Time { return now }), WithLogger(silent))
 		return svc, repo, mock, func() { _ = db.Close() }
