@@ -291,6 +291,9 @@ func (f *fakeRepo) SetUserActive(ctx context.Context, id int64, active bool, now
 	}
 	return nil
 }
+func (f *fakeRepo) CountActiveAdminsForUpdate(_ context.Context, _ int64) (int64, error) {
+	return 1, nil
+}
 func (f *fakeRepo) RevokeRefreshTokensByUserID(ctx context.Context, userID int64) error {
 	if f.revokeRefreshTokensFn != nil {
 		return f.revokeRefreshTokensFn(ctx, userID)
@@ -459,7 +462,7 @@ func TestPromotionService_ValidationUppercaseCountersAndRace(t *testing.T) {
 		{"neg discount value", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &neg, StartTime: &start, EndTime: &end}, "discountValue must be greater than 0"},
 		{"percent > 100", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &val101, StartTime: &start, EndTime: &end}, "PERCENT discountValue must not exceed 100"},
 		{"neg min order", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &val10, MinOrderValue: &neg, StartTime: &start, EndTime: &end}, "minOrderValue must be greater than or equal to 0"},
-		{"neg max discount", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &val10, MaxDiscount: &neg, StartTime: &start, EndTime: &end}, "maxDiscount must be greater than or equal to 0"},
+		{"neg max discount", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &val10, MaxDiscount: &neg, StartTime: &start, EndTime: &end}, "maxDiscount must be greater than 0"},
 		{"missing times", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &val10}, "startTime and endTime are required"},
 		{"end <= start", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &val10, StartTime: &end, EndTime: &start}, "endTime must be after startTime"},
 		{"neg usage limit", PromotionRequest{Code: &code, DiscountType: &pct, DiscountValue: &val10, StartTime: &start, EndTime: &end, UsageLimit: &negInt}, "usageLimit must be greater than or equal to 0"},

@@ -133,7 +133,7 @@ func (s *Service) UpdateActor(ctx context.Context, id int64, req PersonRequest) 
 	bio := blankToNull(req.Bio)
 
 	var resp PersonResponse
-	err := database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
+	err := database.WithTx(ctx, s.db, func(txCtx context.Context, tx *database.Tx) error {
 		existing, err := s.repo.GetActorByIDForUpdate(txCtx, id)
 		if err != nil {
 			return err
@@ -154,6 +154,7 @@ func (s *Service) UpdateActor(ctx context.Context, id int64, req PersonRequest) 
 			AvatarURL: avatarURL,
 			Bio:       bio,
 		}, count)
+		tx.AfterCommit(s.clearMoviesCache)
 		return nil
 	})
 	if err != nil {
@@ -256,7 +257,7 @@ func (s *Service) UpdateDirector(ctx context.Context, id int64, req PersonReques
 	avatarURL := blankToNull(req.AvatarURL)
 
 	var resp PersonResponse
-	err := database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
+	err := database.WithTx(ctx, s.db, func(txCtx context.Context, tx *database.Tx) error {
 		existing, err := s.repo.GetDirectorByIDForUpdate(txCtx, id)
 		if err != nil {
 			return err
@@ -276,6 +277,7 @@ func (s *Service) UpdateDirector(ctx context.Context, id int64, req PersonReques
 			FullName:  fullName,
 			AvatarURL: avatarURL,
 		}, count)
+		tx.AfterCommit(s.clearMoviesCache)
 		return nil
 	})
 	if err != nil {
@@ -363,7 +365,7 @@ func (s *Service) UpdateGenre(ctx context.Context, id int32, req GenreRequest) (
 	slug := resolveGenreSlug(req.Name, req.Slug, s.now())
 
 	var resp catalog.GenreResponse
-	err := database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
+	err := database.WithTx(ctx, s.db, func(txCtx context.Context, tx *database.Tx) error {
 		existing, err := s.repo.GetGenreByIDForUpdate(txCtx, id)
 		if err != nil {
 			return err
@@ -375,6 +377,7 @@ func (s *Service) UpdateGenre(ctx context.Context, id int32, req GenreRequest) (
 			return err
 		}
 		resp = catalog.GenreResponse{ID: id, Name: req.Name, Slug: slug}
+		tx.AfterCommit(s.clearMoviesCache)
 		return nil
 	})
 	if err != nil {
@@ -384,7 +387,7 @@ func (s *Service) UpdateGenre(ctx context.Context, id int32, req GenreRequest) (
 }
 
 func (s *Service) DeleteGenre(ctx context.Context, id int32) error {
-	return database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
+	return database.WithTx(ctx, s.db, func(txCtx context.Context, tx *database.Tx) error {
 		existing, err := s.repo.GetGenreByIDForUpdate(txCtx, id)
 		if err != nil {
 			return err
@@ -395,7 +398,11 @@ func (s *Service) DeleteGenre(ctx context.Context, id int32) error {
 		if err := s.repo.DeleteGenreMovieMappings(txCtx, id); err != nil {
 			return err
 		}
-		return s.repo.DeleteGenre(txCtx, id)
+		if err := s.repo.DeleteGenre(txCtx, id); err != nil {
+			return err
+		}
+		tx.AfterCommit(s.clearMoviesCache)
+		return nil
 	})
 }
 
@@ -529,6 +536,7 @@ func (s *Service) UpdateMovie(ctx context.Context, id int64, req MovieUpdateRequ
 			v := *req.Description
 			existing.Description = &v
 		}
+		origDuration := existing.DurationMinutes
 		if req.DurationMinutes != nil {
 			existing.DurationMinutes = *req.DurationMinutes
 		}
@@ -542,6 +550,27 @@ func (s *Service) UpdateMovie(ctx context.Context, id int64, req MovieUpdateRequ
 		}
 		if err := validateScreeningDates(existing.ReleaseDate, existing.EndDate); err != nil {
 			return err
+		}
+		if existing.DurationMinutes != origDuration {
+			hasFuture, err := s.repo.HasFutureNonCancelledShowtime(txCtx, id, now)
+			if err != nil {
+				return err
+			}
+			if hasFuture {
+				return domain.NewBusinessException("Cannot change duration_minutes while non-cancelled future showtimes exist")
+			}
+		}
+		if req.ReleaseDate != nil || req.EndDate != nil {
+			minDate, maxDate, err := s.repo.GetNonCancelledShowtimeDateBounds(txCtx, id)
+			if err != nil {
+				return err
+			}
+			if minDate != nil && existing.ReleaseDate != nil && *existing.ReleaseDate > *minDate {
+				return domain.NewBusinessException("releaseDate cannot be later than existing scheduled showtimes")
+			}
+			if maxDate != nil && existing.EndDate != nil && *existing.EndDate < *maxDate {
+				return domain.NewBusinessException("endDate cannot be earlier than existing scheduled showtimes")
+			}
 		}
 		if req.AgeLimit != nil {
 			existing.AgeLimit = *req.AgeLimit
@@ -758,10 +787,13 @@ func (s *Service) GetNewsByID(ctx context.Context, id int64) (catalog.NewsPostRe
 }
 
 func (s *Service) CreateNews(ctx context.Context, authorID *int64, req NewsPostRequest) (catalog.NewsPostResponse, error) {
+	if req.ViewCount != nil && *req.ViewCount < 0 {
+		return catalog.NewsPostResponse{}, domain.NewBusinessException("viewCount must be greater than or equal to 0")
+	}
 	now := s.now()
 	var resp catalog.NewsPostResponse
 	err := database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
-		rec := NewsWriteRecord{CreatedAt: now}
+		rec := NewsWriteRecord{CreatedAt: now, UpdatedAt: &now}
 		if err := s.applyNewsRequest(txCtx, &rec, req, authorID, nil, true, now); err != nil {
 			return err
 		}
@@ -787,6 +819,13 @@ func (s *Service) CreateNews(ctx context.Context, authorID *int64, req NewsPostR
 }
 
 func (s *Service) UpdateNews(ctx context.Context, id int64, authorID *int64, req NewsPostRequest) (catalog.NewsPostResponse, error) {
+	return s.updateNewsInternal(ctx, id, authorID, req, nil)
+}
+
+func (s *Service) updateNewsInternal(ctx context.Context, id int64, authorID *int64, req NewsPostRequest, requiredCategory *domain.NewsCategory) (catalog.NewsPostResponse, error) {
+	if req.ViewCount != nil && *req.ViewCount < 0 {
+		return catalog.NewsPostResponse{}, domain.NewBusinessException("viewCount must be greater than or equal to 0")
+	}
 	now := s.now()
 	var resp catalog.NewsPostResponse
 	err := database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
@@ -797,9 +836,20 @@ func (s *Service) UpdateNews(ctx context.Context, id int64, authorID *int64, req
 		if existing == nil {
 			return domain.NewResourceNotFoundException(fmt.Sprintf("News post not found: %d", id))
 		}
+		if requiredCategory != nil {
+			if existing.Category == nil || !strings.EqualFold(*existing.Category, string(*requiredCategory)) {
+				return domain.NewResourceNotFoundException(fmt.Sprintf("Festival not found: %d", id))
+			}
+		}
 		title := existing.Title
 		slug := existing.Slug
 		content := existing.Content
+		var existingEventDate *time.Time
+		if existing.EventDate != nil && strings.TrimSpace(*existing.EventDate) != "" {
+			if parsed, pErr := parseOptionalEventDate(*existing.EventDate, now.Location()); pErr == nil {
+				existingEventDate = parsed
+			}
+		}
 		rec := NewsWriteRecord{
 			ID:           existing.ID,
 			Title:        &title,
@@ -811,6 +861,10 @@ func (s *Service) UpdateNews(ctx context.Context, id int64, authorID *int64, req
 			AuthorID:     existing.AuthorID,
 			ViewCount:    existing.ViewCount,
 			IsPublished:  existing.IsPublished,
+			EventDate:    existingEventDate,
+			Location:     existing.Location,
+			Images:       existing.Images,
+			UpdatedAt:    &now,
 		}
 		hasExistingSlug := existing.Slug != ""
 		if err := s.applyNewsRequest(txCtx, &rec, req, authorID, &id, !hasExistingSlug, now); err != nil {
@@ -836,11 +890,25 @@ func (s *Service) CreateFestival(ctx context.Context, authorID *int64, req NewsP
 	return s.CreateNews(ctx, authorID, req)
 }
 
-// UpdateFestival enforces category=EVENT regardless of client payload.
+// UpdateFestival enforces category=EVENT and ensures the target record is actually an EVENT.
 func (s *Service) UpdateFestival(ctx context.Context, id int64, authorID *int64, req NewsPostRequest) (catalog.NewsPostResponse, error) {
 	event := domain.NewsCategoryEvent
 	req.Category = &event
-	return s.UpdateNews(ctx, id, authorID, req)
+	return s.updateNewsInternal(ctx, id, authorID, req, &event)
+}
+
+// DeleteFestival deletes a festival post only when its category is EVENT.
+func (s *Service) DeleteFestival(ctx context.Context, id int64) error {
+	return database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
+		existing, err := s.repo.GetNewsByIDForUpdate(txCtx, id)
+		if err != nil {
+			return err
+		}
+		if existing == nil || existing.Category == nil || !strings.EqualFold(*existing.Category, string(domain.NewsCategoryEvent)) {
+			return domain.NewResourceNotFoundException(fmt.Sprintf("Festival not found: %d", id))
+		}
+		return s.repo.DeleteNews(txCtx, id)
+	})
 }
 
 // DeleteNews deletes a news or festival post by ID without restricting category.
@@ -926,7 +994,65 @@ func (s *Service) applyNewsRequest(
 		v := *req.IsPublished
 		rec.IsPublished = &v
 	}
+	if req.EventDate != nil {
+		parsed, err := parseOptionalEventDate(*req.EventDate, now.Location())
+		if err != nil {
+			return err
+		}
+		rec.EventDate = parsed
+	}
+	if req.Location != nil {
+		trimmed := strings.TrimSpace(*req.Location)
+		if len([]rune(trimmed)) > 255 {
+			return domain.NewBusinessException("location must not exceed 255 characters")
+		}
+		if trimmed == "" {
+			rec.Location = nil
+		} else {
+			rec.Location = &trimmed
+		}
+	}
+	if req.Images != nil {
+		trimmed := strings.TrimSpace(*req.Images)
+		if trimmed == "" {
+			rec.Images = nil
+		} else {
+			rec.Images = &trimmed
+		}
+	}
 	return nil
+}
+
+func parseOptionalEventDate(raw string, loc *time.Location) (*time.Time, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	for _, layout := range []string{
+		time.RFC3339Nano,
+		time.RFC3339,
+		"2006-01-02T15:04:05.999999999",
+		"2006-01-02T15:04:05",
+		"2006-01-02 15:04:05",
+		"2006-01-02",
+	} {
+		var (
+			t   time.Time
+			err error
+		)
+		if layout == time.RFC3339Nano || layout == time.RFC3339 {
+			t, err = time.Parse(layout, trimmed)
+			if err == nil && loc != nil {
+				t = t.In(loc)
+			}
+		} else {
+			t, err = time.ParseInLocation(layout, trimmed, loc)
+		}
+		if err == nil {
+			return &t, nil
+		}
+	}
+	return nil, domain.NewBusinessException("Invalid event_date format (expected YYYY-MM-DD or ISO-8601)")
 }
 
 func (s *Service) ensureUniqueSlug(ctx context.Context, baseSlug string, existingID *int64) (string, error) {
@@ -968,6 +1094,16 @@ func mapNewsWriteResponse(id int64, rec NewsWriteRecord) catalog.NewsPostRespons
 		ts := httpx.FormatTimestamp(rec.CreatedAt)
 		createdAt = &ts
 	}
+	var updatedAt *string
+	if rec.UpdatedAt != nil && !rec.UpdatedAt.IsZero() {
+		ts := httpx.FormatTimestamp(*rec.UpdatedAt)
+		updatedAt = &ts
+	}
+	var eventDate *string
+	if rec.EventDate != nil && !rec.EventDate.IsZero() {
+		ts := httpx.FormatTimestamp(*rec.EventDate)
+		eventDate = &ts
+	}
 	return catalog.NewsPostResponse{
 		ID:           id,
 		Title:        title,
@@ -979,6 +1115,10 @@ func mapNewsWriteResponse(id int64, rec NewsWriteRecord) catalog.NewsPostRespons
 		AuthorID:     rec.AuthorID,
 		ViewCount:    rec.ViewCount,
 		IsPublished:  rec.IsPublished,
+		EventDate:    eventDate,
+		Location:     rec.Location,
+		Images:       rec.Images,
 		CreatedAt:    createdAt,
+		UpdatedAt:    updatedAt,
 	}
 }

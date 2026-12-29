@@ -289,7 +289,7 @@ func (r *MovieUpdateRequest) Validate() error {
 	return nil
 }
 
-// NewsPostRequest mirrors com.ptit.movie.dto.request.NewsPostRequest (zero Bean Validation annotations).
+// NewsPostRequest mirrors com.ptit.movie.dto.request.NewsPostRequest plus festival metadata.
 type NewsPostRequest struct {
 	Title        *string              `json:"title"`
 	Slug         *string              `json:"slug"`
@@ -300,6 +300,9 @@ type NewsPostRequest struct {
 	AuthorID     *int64               `json:"author_id"`
 	ViewCount    *int                 `json:"view_count"`
 	IsPublished  *bool                `json:"is_published"`
+	EventDate    *string              `json:"event_date"`
+	Location     *string              `json:"location"`
+	Images       *string              `json:"images"`
 }
 
 // UnmarshalJSON enforces strict JSON object syntax and NewsCategory enum validation.
@@ -343,6 +346,33 @@ func (r *NewsPostRequest) UnmarshalJSON(data []byte) error {
 	}
 	if err := decodeField(m, "is_published", "", &out.IsPublished); err != nil {
 		return err
+	}
+	if err := decodeField(m, "event_date", "eventDate", &out.EventDate); err != nil {
+		return err
+	}
+	if err := decodeField(m, "location", "", &out.Location); err != nil {
+		return err
+	}
+	if raw, ok := pickRaw(m, "images", ""); ok && !isJSONNull(raw) {
+		trimmedRaw := bytes.TrimSpace(raw)
+		if len(trimmedRaw) > 0 && trimmedRaw[0] == '[' {
+			var list []string
+			if err := json.Unmarshal(trimmedRaw, &list); err != nil {
+				return fmt.Errorf("invalid field images: %w", err)
+			}
+			encoded, err := json.Marshal(list)
+			if err != nil {
+				return fmt.Errorf("encode field images: %w", err)
+			}
+			s := string(encoded)
+			out.Images = &s
+		} else {
+			var s string
+			if err := json.Unmarshal(trimmedRaw, &s); err != nil {
+				return fmt.Errorf("invalid field images: %w", err)
+			}
+			out.Images = &s
+		}
 	}
 	*r = out
 	return nil

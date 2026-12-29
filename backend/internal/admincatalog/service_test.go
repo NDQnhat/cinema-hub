@@ -364,7 +364,7 @@ func TestServiceMovieCreateUpdateDeleteAndAfterCommitCacheEviction(t *testing.T)
 	mock.ExpectQuery("SELECT EXISTS(SELECT 1 FROM bookings WHERE showtime_id IN (?,?))").
 		WithArgs(int64(10), int64(20)).
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
-	mock.ExpectExec("DELETE FROM seat_holds WHERE showtime_id IN (?,?)").
+	mock.ExpectExec("DELETE sh FROM seat_holds sh JOIN showtime_seats ss ON ss.id = sh.showtime_seat_id WHERE ss.showtime_id IN (?,?)").
 		WithArgs(int64(10), int64(20)).
 		WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec("DELETE FROM showtime_seats WHERE showtime_id IN (?,?)").
@@ -421,8 +421,8 @@ func TestServiceNewsSlugDisambiguationAndFestivalEnforcement(t *testing.T) {
 	mock.ExpectQuery("SELECT EXISTS(SELECT 1 FROM users WHERE id = ?)").
 		WithArgs(adminID).
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
-	mock.ExpectExec("INSERT INTO news_posts (title, slug, thumbnail_url, summary, content, category, author_id, view_count, is_published, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE ? WHEN 1 THEN b'1' WHEN 0 THEN b'0' ELSE NULL END, ?)").
-		WithArgs("Liên Hoan Phim Mùa Hè 2026 — Đặc Biệt!", "lien-hoan-phim-mua-he-2026-dac-biet-2", nil, nil, "Details", "NEWS", adminID, 0, 1, now).
+	mock.ExpectExec("INSERT INTO news_posts (title, slug, thumbnail_url, summary, content, category, author_id, view_count, is_published, event_date, location, images, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE ? WHEN 1 THEN b'1' WHEN 0 THEN b'0' ELSE NULL END, ?, ?, ?, ?, ?)").
+		WithArgs("Liên Hoan Phim Mùa Hè 2026 — Đặc Biệt!", "lien-hoan-phim-mua-he-2026-dac-biet-2", nil, nil, "Details", "NEWS", adminID, 0, 1, nil, nil, nil, now, now).
 		WillReturnResult(sqlmock.NewResult(12, 1))
 	mock.ExpectCommit()
 
@@ -448,17 +448,17 @@ func TestServiceNewsSlugDisambiguationAndFestivalEnforcement(t *testing.T) {
 	mock.ExpectQuery("SELECT " + newsColumns + " FROM news_posts WHERE id = ? FOR UPDATE").
 		WithArgs(int64(12)).
 		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "title", "slug", "thumbnail_url", "summary", "content", "category", "author_id", "view_count", "is_published", "created_at",
-		}).AddRow(int64(12), "Old Title", "kept-slug", nil, nil, "Old Body", "NEWS", int64(5), int64(9), int64(1), origCreated))
+			"id", "title", "slug", "thumbnail_url", "summary", "content", "category", "author_id", "view_count", "is_published", "event_date", "location", "images", "created_at", "updated_at",
+		}).AddRow(int64(12), "Old Title", "kept-slug", nil, nil, "Old Body", "EVENT", int64(5), int64(9), int64(1), nil, nil, nil, origCreated, origCreated))
 	mock.ExpectQuery("SELECT EXISTS(SELECT 1 FROM users WHERE id = ?)").
 		WithArgs(adminID).
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
-	mock.ExpectExec("UPDATE news_posts SET title = ?, slug = ?, thumbnail_url = ?, summary = ?, content = ?, category = ?, author_id = ?, view_count = ?, is_published = CASE ? WHEN 1 THEN b'1' WHEN 0 THEN b'0' ELSE NULL END WHERE id = ?").
-		WithArgs("New Title", "kept-slug", nil, nil, "Old Body", "EVENT", adminID, 0, 0, int64(12)).
+	mock.ExpectExec("UPDATE news_posts SET title = ?, slug = ?, thumbnail_url = ?, summary = ?, content = ?, category = ?, author_id = ?, view_count = ?, is_published = CASE ? WHEN 1 THEN b'1' WHEN 0 THEN b'0' ELSE NULL END, event_date = ?, location = ?, images = ?, updated_at = ? WHERE id = ?").
+		WithArgs("New Title", "kept-slug", nil, nil, "Old Body", "EVENT", adminID, 0, 0, nil, nil, nil, now, int64(12)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	// CreateFestival / UpdateFestival force EVENT even when client passes NEWS.
+	// UpdateFestival forces EVENT on existing EVENT row (and rejects non-EVENT posts).
 	festUp, err := svc.UpdateFestival(ctx, 12, &adminID, NewsPostRequest{
 		Title:       &newTitle,
 		Category:    &catNews,
@@ -471,6 +471,18 @@ func TestServiceNewsSlugDisambiguationAndFestivalEnforcement(t *testing.T) {
 	}
 	if festUp.Slug != "kept-slug" || *festUp.Category != "EVENT" || *festUp.AuthorID != adminID || *festUp.IsPublished != false || *festUp.ViewCount != 0 || *festUp.CreatedAt != httpx.FormatTimestamp(origCreated) {
 		t.Fatalf("UpdateFestival = %+v", festUp)
+	}
+
+	// ADM-9: UpdateFestival MUST reject modifying a non-EVENT news post.
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT " + newsColumns + " FROM news_posts WHERE id = ? FOR UPDATE").
+		WithArgs(int64(13)).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "title", "slug", "thumbnail_url", "summary", "content", "category", "author_id", "view_count", "is_published", "event_date", "location", "images", "created_at", "updated_at",
+		}).AddRow(int64(13), "News Post", "news-post", nil, nil, "Old Body", "NEWS", int64(5), int64(1), int64(1), nil, nil, nil, origCreated, origCreated))
+	mock.ExpectRollback()
+	if _, err := svc.UpdateFestival(ctx, 13, &adminID, NewsPostRequest{Title: &newTitle}); err == nil {
+		t.Fatal("expected UpdateFestival to reject non-EVENT post")
 	}
 
 	// Author missing -> 404.
@@ -494,8 +506,8 @@ func TestServiceNewsSlugDisambiguationAndFestivalEnforcement(t *testing.T) {
 	mock.ExpectQuery("SELECT " + newsColumns + " FROM news_posts WHERE id = ? FOR UPDATE").
 		WithArgs(int64(12)).
 		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "title", "slug", "thumbnail_url", "summary", "content", "category", "author_id", "view_count", "is_published", "created_at",
-		}).AddRow(int64(12), "Old Title", "kept-slug", nil, nil, "Old Body", "NEWS", int64(5), int64(9), int64(1), origCreated))
+			"id", "title", "slug", "thumbnail_url", "summary", "content", "category", "author_id", "view_count", "is_published", "event_date", "location", "images", "created_at", "updated_at",
+		}).AddRow(int64(12), "Old Title", "kept-slug", nil, nil, "Old Body", "NEWS", int64(5), int64(9), int64(1), nil, nil, nil, origCreated, origCreated))
 	mock.ExpectExec("DELETE FROM news_posts WHERE id = ?").
 		WithArgs(int64(12)).
 		WillReturnResult(sqlmock.NewResult(0, 1))

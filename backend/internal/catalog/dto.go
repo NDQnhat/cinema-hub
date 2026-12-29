@@ -149,7 +149,7 @@ type PromotionApplyResponse struct {
 	Message        string `json:"message"`
 }
 
-// NewsPostResponse mirrors com.ptit.movie.dto.response.NewsPostResponse.
+// NewsPostResponse mirrors com.ptit.movie.dto.response.NewsPostResponse plus festival & audit metadata.
 type NewsPostResponse struct {
 	ID           int64   `json:"id"`
 	Title        string  `json:"title"`
@@ -161,7 +161,11 @@ type NewsPostResponse struct {
 	AuthorID     *int64  `json:"author_id,omitempty"`
 	ViewCount    *int    `json:"view_count,omitempty"`
 	IsPublished  *bool   `json:"is_published,omitempty"`
+	EventDate    *string `json:"event_date,omitempty"`
+	Location     *string `json:"location,omitempty"`
+	Images       *string `json:"images,omitempty"`
 	CreatedAt    *string `json:"created_at,omitempty"`
+	UpdatedAt    *string `json:"updated_at,omitempty"`
 }
 
 func cloneStringPtr(src *string) *string {

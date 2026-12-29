@@ -221,8 +221,8 @@ func TestCinemaShowtimeComboReviewPromotionNewsQueries(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta("FROM news_posts WHERE id = ? AND is_published = b'1'")).
 		WithArgs(int64(11)).
 		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "title", "slug", "thumbnail_url", "summary", "content", "category", "author_id", "view_count", "is_published", "created_at",
-		}).AddRow(11, "News", "news", nil, nil, "<p>hi</p>", "NEWS", nil, 0, int64(1), now))
+			"id", "title", "slug", "thumbnail_url", "summary", "content", "category", "author_id", "view_count", "is_published", "event_date", "location", "images", "created_at", "updated_at",
+		}).AddRow(11, "News", "news", nil, nil, "<p>hi</p>", "NEWS", nil, 0, int64(1), nil, nil, nil, now, now))
 	post, err := repo.GetPublishedNewsByID(ctx, 11)
 	if err != nil || post == nil || post.ViewCount == nil || *post.ViewCount != 0 {
 		t.Fatalf("GetPublishedNewsByID = (%+v, %v)", post, err)

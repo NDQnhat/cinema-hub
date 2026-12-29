@@ -265,8 +265,8 @@ func TestSQLRepositoryMovieShowtimeLockOrderAndNewsBitEncoding(t *testing.T) {
 	// News list MUST NOT filter is_published = b'1'
 	mock.ExpectQuery("SELECT " + newsColumns + " FROM news_posts ORDER BY id ASC").
 		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "title", "slug", "thumbnail_url", "summary", "content", "category", "author_id", "view_count", "is_published", "created_at",
-		}).AddRow(int64(1), "Draft", "draft", nil, nil, "Body", "NEWS", int64(99), int64(0), int64(0), now))
+			"id", "title", "slug", "thumbnail_url", "summary", "content", "category", "author_id", "view_count", "is_published", "event_date", "location", "images", "created_at", "updated_at",
+		}).AddRow(int64(1), "Draft", "draft", nil, nil, "Body", "NEWS", int64(99), int64(0), int64(0), nil, nil, nil, now, now))
 	allNews, err := repo.ListAllNews(ctx)
 	if err != nil || len(allNews) != 1 || allNews[0].IsPublished == nil || *allNews[0].IsPublished != false || *allNews[0].ViewCount != 0 {
 		t.Fatalf("ListAllNews = %+v, %v", allNews, err)
@@ -275,8 +275,8 @@ func TestSQLRepositoryMovieShowtimeLockOrderAndNewsBitEncoding(t *testing.T) {
 	mock.ExpectQuery("SELECT " + newsColumns + " FROM news_posts WHERE category = ? ORDER BY created_at DESC").
 		WithArgs("EVENT").
 		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "title", "slug", "thumbnail_url", "summary", "content", "category", "author_id", "view_count", "is_published", "created_at",
-		}).AddRow(int64(2), "Fest", "fest", nil, nil, "Body", "EVENT", int64(99), int64(5), nil, now))
+			"id", "title", "slug", "thumbnail_url", "summary", "content", "category", "author_id", "view_count", "is_published", "event_date", "location", "images", "created_at", "updated_at",
+		}).AddRow(int64(2), "Fest", "fest", nil, nil, "Body", "EVENT", int64(99), int64(5), nil, now, "Ha Noi", `["https://img"]`, now, now))
 	fests, err := repo.ListNewsByCategory(ctx, domain.NewsCategoryEvent)
 	if err != nil || len(fests) != 1 || fests[0].IsPublished != nil {
 		t.Fatalf("ListNewsByCategory = %+v, %v", fests, err)
@@ -287,8 +287,8 @@ func TestSQLRepositoryMovieShowtimeLockOrderAndNewsBitEncoding(t *testing.T) {
 	authorID := int64(7)
 	pubFalse := false
 	vcZero := 0
-	mock.ExpectExec("INSERT INTO news_posts (title, slug, thumbnail_url, summary, content, category, author_id, view_count, is_published, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE ? WHEN 1 THEN b'1' WHEN 0 THEN b'0' ELSE NULL END, ?)").
-		WithArgs(title, slug, nil, nil, content, cat, authorID, vcZero, 0, now).
+	mock.ExpectExec("INSERT INTO news_posts (title, slug, thumbnail_url, summary, content, category, author_id, view_count, is_published, event_date, location, images, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE ? WHEN 1 THEN b'1' WHEN 0 THEN b'0' ELSE NULL END, ?, ?, ?, ?, ?)").
+		WithArgs(title, slug, nil, nil, content, cat, authorID, vcZero, 0, nil, nil, nil, now, nil).
 		WillReturnResult(sqlmock.NewResult(55, 1))
 	nid, err := repo.CreateNews(ctx, NewsWriteRecord{
 		Title: &title, Slug: &slug, Content: &content, Category: &cat,
@@ -298,8 +298,8 @@ func TestSQLRepositoryMovieShowtimeLockOrderAndNewsBitEncoding(t *testing.T) {
 		t.Fatalf("CreateNews = %d, %v", nid, err)
 	}
 
-	mock.ExpectExec("UPDATE news_posts SET title = ?, slug = ?, thumbnail_url = ?, summary = ?, content = ?, category = ?, author_id = ?, view_count = ?, is_published = CASE ? WHEN 1 THEN b'1' WHEN 0 THEN b'0' ELSE NULL END WHERE id = ?").
-		WithArgs(title, slug, nil, nil, content, cat, authorID, vcZero, nil, int64(55)).
+	mock.ExpectExec("UPDATE news_posts SET title = ?, slug = ?, thumbnail_url = ?, summary = ?, content = ?, category = ?, author_id = ?, view_count = ?, is_published = CASE ? WHEN 1 THEN b'1' WHEN 0 THEN b'0' ELSE NULL END, event_date = ?, location = ?, images = ?, updated_at = ? WHERE id = ?").
+		WithArgs(title, slug, nil, nil, content, cat, authorID, vcZero, nil, nil, nil, nil, nil, int64(55)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	if err := repo.UpdateNews(ctx, NewsWriteRecord{
 		ID: 55, Title: &title, Slug: &slug, Content: &content, Category: &cat,

@@ -874,7 +874,8 @@ func (r *SQLRepository) ListSavedPromoCodes(ctx context.Context, userID int64) (
 }
 
 const newsColumns = "id, title, slug, thumbnail_url, summary, content, category, author_id, view_count, " +
-	"CASE WHEN is_published IS NULL THEN NULL WHEN is_published = b'1' THEN 1 ELSE 0 END AS is_published, created_at"
+	"CASE WHEN is_published IS NULL THEN NULL WHEN is_published = b'1' THEN 1 ELSE 0 END AS is_published, " +
+	"event_date, location, images, created_at, updated_at"
 
 func scanNewsPost(scanner interface{ Scan(dest ...any) error }) (NewsPostResponse, error) {
 	var (
@@ -885,11 +886,16 @@ func scanNewsPost(scanner interface{ Scan(dest ...any) error }) (NewsPostRespons
 		authorID     sql.NullInt64
 		viewCount    sql.NullInt64
 		isPublished  nullBitBool
+		eventDate    sql.NullTime
+		location     sql.NullString
+		images       sql.NullString
 		createdAt    sql.NullTime
+		updatedAt    sql.NullTime
 	)
 	err := scanner.Scan(
 		&n.ID, &n.Title, &n.Slug, &thumbnailURL, &summary, &n.Content,
-		&category, &authorID, &viewCount, &isPublished, &createdAt,
+		&category, &authorID, &viewCount, &isPublished,
+		&eventDate, &location, &images, &createdAt, &updatedAt,
 	)
 	if err != nil {
 		return NewsPostResponse{}, err
@@ -900,7 +906,11 @@ func scanNewsPost(scanner interface{ Scan(dest ...any) error }) (NewsPostRespons
 	n.AuthorID = nullInt64Ptr(authorID)
 	n.ViewCount = nullIntPtr(viewCount)
 	n.IsPublished = isPublished.Ptr()
+	n.EventDate = nullTimestampPtr(eventDate)
+	n.Location = nullStringPtr(location)
+	n.Images = nullStringPtr(images)
 	n.CreatedAt = nullTimestampPtr(createdAt)
+	n.UpdatedAt = nullTimestampPtr(updatedAt)
 	return n, nil
 }
 

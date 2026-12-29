@@ -148,6 +148,7 @@ type Repository interface {
 	AssignUserRole(ctx context.Context, userID int64, roleID int) error
 	UpdateUser(ctx context.Context, rec UserRecord, passwordHash *string, now time.Time) error
 	SetUserActive(ctx context.Context, id int64, active bool, now time.Time) error
+	CountActiveAdminsForUpdate(ctx context.Context, excludeUserID int64) (int64, error)
 	RevokeRefreshTokensByUserID(ctx context.Context, userID int64) error
 	DeleteUserRolesByUserID(ctx context.Context, userID int64) error
 	DeleteUser(ctx context.Context, id int64) error
@@ -975,6 +976,34 @@ func (r *SQLRepository) SetUserActive(ctx context.Context, id int64, active bool
 		id,
 	)
 	return err
+}
+
+func (r *SQLRepository) CountActiveAdminsForUpdate(ctx context.Context, excludeUserID int64) (int64, error) {
+	rows, err := r.execer(ctx).QueryContext(
+		ctx,
+		`SELECT u.id FROM users u
+		 JOIN user_roles ur ON ur.user_id = u.id
+		 JOIN roles r ON r.id = ur.role_id
+		 WHERE UPPER(r.slug) = 'ROLE_ADMIN'
+		   AND u.is_active = b'1'
+		   AND u.id <> ?
+		 ORDER BY u.id ASC
+		 FOR UPDATE`,
+		excludeUserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = rows.Close() }()
+	var count int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return 0, err
+		}
+		count++
+	}
+	return count, rows.Err()
 }
 
 func (r *SQLRepository) RevokeRefreshTokensByUserID(ctx context.Context, userID int64) error {

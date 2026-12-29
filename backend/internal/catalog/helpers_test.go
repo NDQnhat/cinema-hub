@@ -283,7 +283,7 @@ func TestBuildMovieSearchQueryAllPermutations(t *testing.T) {
 		if hasCountry {
 			found := false
 			for _, a := range q.countArgs {
-				if a == " Vietnam " {
+				if a == "Vietnam" {
 					found = true
 				}
 			}

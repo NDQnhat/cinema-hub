@@ -84,7 +84,11 @@ type NewsWriteRecord struct {
 	AuthorID     *int64
 	ViewCount    *int
 	IsPublished  *bool
+	EventDate    *time.Time
+	Location     *string
+	Images       *string
 	CreatedAt    time.Time
+	UpdatedAt    *time.Time
 }
 
 // Repository defines all Wave 3A parameterized SQL operations.
@@ -129,6 +133,8 @@ type Repository interface {
 	DeleteReviewsByMovie(ctx context.Context, movieID int64) error
 	InsertMovieActors(ctx context.Context, movieID int64, actorIDs []int64) error
 	HasActiveShowtime(ctx context.Context, movieID int64, now time.Time) (bool, error)
+	HasFutureNonCancelledShowtime(ctx context.Context, movieID int64, now time.Time) (bool, error)
+	GetNonCancelledShowtimeDateBounds(ctx context.Context, movieID int64) (minDate, maxDate *string, err error)
 	LockShowtimeIDsByMovie(ctx context.Context, movieID int64) ([]int64, error)
 	DeleteSeatHoldsByShowtimes(ctx context.Context, showtimeIDs []int64) error
 	HasBookingsForShowtimes(ctx context.Context, showtimeIDs []int64) (bool, error)
@@ -622,11 +628,46 @@ func (r *SQLRepository) DeleteSeatHoldsByShowtimes(ctx context.Context, showtime
 	if len(showtimeIDs) == 0 {
 		return nil
 	}
-	query := "DELETE FROM seat_holds WHERE showtime_id IN (" + makePlaceholders(len(showtimeIDs)) + ")"
+	query := "DELETE sh FROM seat_holds sh JOIN showtime_seats ss ON ss.id = sh.showtime_seat_id WHERE ss.showtime_id IN (" + makePlaceholders(len(showtimeIDs)) + ")"
 	if _, err := r.q(ctx).ExecContext(ctx, query, int64Args(showtimeIDs)...); err != nil {
 		return fmt.Errorf("delete seat holds: %w", err)
 	}
 	return nil
+}
+
+func (r *SQLRepository) HasFutureNonCancelledShowtime(ctx context.Context, movieID int64, now time.Time) (bool, error) {
+	var exists bool
+	err := r.q(ctx).QueryRowContext(
+		ctx,
+		"SELECT EXISTS(SELECT 1 FROM showtimes WHERE movie_id = ? AND status <> 'CANCELLED' AND start_time >= ?)",
+		movieID,
+		now,
+	).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("check future non-cancelled showtime: %w", err)
+	}
+	return exists, nil
+}
+
+func (r *SQLRepository) GetNonCancelledShowtimeDateBounds(ctx context.Context, movieID int64) (minDate, maxDate *string, err error) {
+	var minNS, maxNS sql.NullString
+	err = r.q(ctx).QueryRowContext(
+		ctx,
+		"SELECT DATE_FORMAT(MIN(start_time), '%Y-%m-%d'), DATE_FORMAT(MAX(start_time), '%Y-%m-%d') FROM showtimes WHERE movie_id = ? AND status <> 'CANCELLED'",
+		movieID,
+	).Scan(&minNS, &maxNS)
+	if err != nil {
+		return nil, nil, fmt.Errorf("get showtime date bounds: %w", err)
+	}
+	if minNS.Valid {
+		v := minNS.String
+		minDate = &v
+	}
+	if maxNS.Valid {
+		v := maxNS.String
+		maxDate = &v
+	}
+	return minDate, maxDate, nil
 }
 
 func (r *SQLRepository) InsertMovieActors(ctx context.Context, movieID int64, actorIDs []int64) error {
@@ -713,7 +754,8 @@ func (r *SQLRepository) DeleteMovie(ctx context.Context, id int64) error {
 // --- News & Festivals ---
 
 const newsColumns = "id, title, slug, thumbnail_url, summary, content, category, author_id, view_count, " +
-	"CASE WHEN is_published IS NULL THEN NULL WHEN is_published = b'1' THEN 1 ELSE 0 END AS is_published, created_at"
+	"CASE WHEN is_published IS NULL THEN NULL WHEN is_published = b'1' THEN 1 ELSE 0 END AS is_published, " +
+	"event_date, location, images, created_at, updated_at"
 
 func (r *SQLRepository) ListAllNews(ctx context.Context) ([]catalog.NewsPostResponse, error) {
 	return r.listNews(ctx, "SELECT "+newsColumns+" FROM news_posts ORDER BY id ASC")
@@ -772,11 +814,16 @@ func scanNewsPost(scanner interface{ Scan(dest ...any) error }) (catalog.NewsPos
 		authorID     sql.NullInt64
 		viewCount    sql.NullInt64
 		isPublished  sql.NullInt64
+		eventDate    sql.NullTime
+		location     sql.NullString
+		images       sql.NullString
 		createdAt    sql.NullTime
+		updatedAt    sql.NullTime
 	)
 	if err := scanner.Scan(
 		&n.ID, &n.Title, &n.Slug, &thumbnailURL, &summary, &n.Content,
-		&category, &authorID, &viewCount, &isPublished, &createdAt,
+		&category, &authorID, &viewCount, &isPublished,
+		&eventDate, &location, &images, &createdAt, &updatedAt,
 	); err != nil {
 		return catalog.NewsPostResponse{}, err
 	}
@@ -789,7 +836,11 @@ func scanNewsPost(scanner interface{ Scan(dest ...any) error }) (catalog.NewsPos
 		v := isPublished.Int64 != 0
 		n.IsPublished = &v
 	}
+	n.EventDate = nullTimestampPtr(eventDate)
+	n.Location = nullStringPtr(location)
+	n.Images = nullStringPtr(images)
 	n.CreatedAt = nullTimestampPtr(createdAt)
+	n.UpdatedAt = nullTimestampPtr(updatedAt)
 	return n, nil
 }
 
@@ -812,8 +863,8 @@ func (r *SQLRepository) ExistsNewsBySlugAndIDNot(ctx context.Context, slug strin
 func (r *SQLRepository) CreateNews(ctx context.Context, rec NewsWriteRecord) (int64, error) {
 	const query = "INSERT INTO news_posts (" +
 		"title, slug, thumbnail_url, summary, content, category, " +
-		"author_id, view_count, is_published, created_at" +
-		") VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE ? WHEN 1 THEN b'1' WHEN 0 THEN b'0' ELSE NULL END, ?)"
+		"author_id, view_count, is_published, event_date, location, images, created_at, updated_at" +
+		") VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE ? WHEN 1 THEN b'1' WHEN 0 THEN b'0' ELSE NULL END, ?, ?, ?, ?, ?)"
 	res, err := r.q(ctx).ExecContext(
 		ctx,
 		query,
@@ -826,7 +877,11 @@ func (r *SQLRepository) CreateNews(ctx context.Context, rec NewsWriteRecord) (in
 		nullInt64Arg(rec.AuthorID),
 		nullIntArg(rec.ViewCount),
 		nullBitArg(rec.IsPublished),
+		nullTimeArg(rec.EventDate),
+		nullStringArg(rec.Location),
+		nullStringArg(rec.Images),
 		rec.CreatedAt,
+		nullTimeArg(rec.UpdatedAt),
 	)
 	if err != nil {
 		return 0, fmt.Errorf("create news post: %w", err)
@@ -842,7 +897,8 @@ func (r *SQLRepository) UpdateNews(ctx context.Context, rec NewsWriteRecord) err
 	const query = "UPDATE news_posts " +
 		"SET title = ?, slug = ?, thumbnail_url = ?, summary = ?, content = ?, " +
 		"category = ?, author_id = ?, view_count = ?, " +
-		"is_published = CASE ? WHEN 1 THEN b'1' WHEN 0 THEN b'0' ELSE NULL END " +
+		"is_published = CASE ? WHEN 1 THEN b'1' WHEN 0 THEN b'0' ELSE NULL END, " +
+		"event_date = ?, location = ?, images = ?, updated_at = ? " +
 		"WHERE id = ?"
 	_, err := r.q(ctx).ExecContext(
 		ctx,
@@ -856,6 +912,10 @@ func (r *SQLRepository) UpdateNews(ctx context.Context, rec NewsWriteRecord) err
 		nullInt64Arg(rec.AuthorID),
 		nullIntArg(rec.ViewCount),
 		nullBitArg(rec.IsPublished),
+		nullTimeArg(rec.EventDate),
+		nullStringArg(rec.Location),
+		nullStringArg(rec.Images),
+		nullTimeArg(rec.UpdatedAt),
 		rec.ID,
 	)
 	if err != nil {
@@ -918,6 +978,13 @@ func int64Args(ids []int64) []any {
 }
 
 func nullStringArg(p *string) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+func nullTimeArg(p *time.Time) any {
 	if p == nil {
 		return nil
 	}

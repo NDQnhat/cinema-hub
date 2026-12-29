@@ -416,6 +416,9 @@ func TestHandlerValidationAliasesJSONContractsAnd1048(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "title", "description", "duration_minutes", "release_date", "end_date", "age_limit", "poster_url", "trailer_url", "type", "country", "director_id",
 		}).AddRow(int64(9), "Alias Film", "Desc", 100, mustParseDate("2026-12-01"), mustParseDate("2027-01-01"), 0, "https://p", "https://t", "DRAMA", "VN", int64(5)))
+	mock.ExpectQuery("SELECT EXISTS(SELECT 1 FROM showtimes WHERE movie_id = ? AND status <> 'CANCELLED' AND start_time >= ?)").
+		WithArgs(int64(9), now).
+		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
 	mock.ExpectExec("UPDATE movies SET title = ?, description = ?, duration_minutes = ?, release_date = ?, end_date = ?, age_limit = ?, poster_url = ?, trailer_url = ?, status = ?, type = ?, country = ?, director_id = ?, updated_at = ? WHERE id = ?").
 		WithArgs("Alias Film", "Desc", 111, "2026-12-01", "2027-01-01", 0, "https://p", "https://t", "NOW_SHOWING", "DRAMA", "VN", int64(5), now, int64(9)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
@@ -453,8 +456,8 @@ func TestHandlerValidationAliasesJSONContractsAnd1048(t *testing.T) {
 	mock.ExpectQuery("SELECT EXISTS(SELECT 1 FROM users WHERE id = ?)").
 		WithArgs(int64(1)). // MUST be principal ID 1, NOT spoofed 999
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
-	mock.ExpectExec("INSERT INTO news_posts (title, slug, thumbnail_url, summary, content, category, author_id, view_count, is_published, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE ? WHEN 1 THEN b'1' WHEN 0 THEN b'0' ELSE NULL END, ?)").
-		WithArgs("News Title", "news-title", nil, nil, "Body", "EVENT", int64(1), 0, 0, now).
+	mock.ExpectExec("INSERT INTO news_posts (title, slug, thumbnail_url, summary, content, category, author_id, view_count, is_published, event_date, location, images, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE ? WHEN 1 THEN b'1' WHEN 0 THEN b'0' ELSE NULL END, ?, ?, ?, ?, ?)").
+		WithArgs("News Title", "news-title", nil, nil, "Body", "EVENT", int64(1), 0, 0, nil, nil, nil, now, now).
 		WillReturnResult(sqlmock.NewResult(77, 1))
 	mock.ExpectCommit()
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/festivals", bytes.NewBufferString(`{"title":"News Title","content":"Body","category":"NEWS","author_id":999,"view_count":0,"is_published":false}`))
@@ -477,8 +480,8 @@ func TestHandlerValidationAliasesJSONContractsAnd1048(t *testing.T) {
 	mock.ExpectQuery("SELECT EXISTS(SELECT 1 FROM users WHERE id = ?)").
 		WithArgs(int64(1)).
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
-	mock.ExpectExec("INSERT INTO news_posts (title, slug, thumbnail_url, summary, content, category, author_id, view_count, is_published, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE ? WHEN 1 THEN b'1' WHEN 0 THEN b'0' ELSE NULL END, ?)").
-		WithArgs(nil, nil, nil, nil, "Body", nil, int64(1), 0, 1, now).
+	mock.ExpectExec("INSERT INTO news_posts (title, slug, thumbnail_url, summary, content, category, author_id, view_count, is_published, event_date, location, images, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE ? WHEN 1 THEN b'1' WHEN 0 THEN b'0' ELSE NULL END, ?, ?, ?, ?, ?)").
+		WithArgs(nil, nil, nil, nil, "Body", nil, int64(1), 0, 1, nil, nil, nil, now, now).
 		WillReturnError(&mysql.MySQLError{Number: 1048, Message: "Column 'title' cannot be null"})
 	mock.ExpectRollback()
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/news", bytes.NewBufferString(`{"content":"Body"}`))

@@ -404,6 +404,16 @@ func (s *Service) AddComboToBooking(ctx context.Context, bookingID, authUserID, 
 		if booking.ExpiresAt.Valid && !booking.ExpiresAt.Time.After(now) {
 			return domain.NewBusinessException("Cannot add combo to an expired booking")
 		}
+		if (booking.DiscountAmount.Valid && booking.DiscountAmount.Int64 > 0) || booking.PointsUsed > 0 {
+			return domain.NewBusinessException("Không thể thay đổi combo sau khi đã áp dụng mã giảm giá hoặc đổi điểm thưởng")
+		}
+		promoUsed, err := s.repo.PromotionUsageExistsForBooking(txCtx, booking.ID)
+		if err != nil {
+			return err
+		}
+		if promoUsed {
+			return domain.NewBusinessException("Không thể thay đổi combo sau khi đã áp dụng mã giảm giá hoặc đổi điểm thưởng")
+		}
 
 		concession, err := s.repo.FindConcessionForUpdate(txCtx, concessionID)
 		if err != nil {
@@ -430,10 +440,38 @@ func (s *Service) AddComboToBooking(ctx context.Context, bookingID, authUserID, 
 		if err := s.repo.InsertBookingConcession(txCtx, booking.ID, concession.ID, quantity, concession.Price); err != nil {
 			return err
 		}
-		if err := s.repo.AddBookingFoodAmount(txCtx, booking.ID, addedAmount); err != nil {
+		prevFood := int64(0)
+		if booking.SubtotalFood.Valid {
+			prevFood = booking.SubtotalFood.Int64
+		}
+		ticketSubtotal := int64(0)
+		if booking.SubtotalTicket.Valid {
+			ticketSubtotal = booking.SubtotalTicket.Int64
+		}
+		promoDiscount := int64(0)
+		if booking.DiscountAmount.Valid {
+			promoDiscount = booking.DiscountAmount.Int64
+		}
+		pointsDiscount := int64(0)
+		if booking.PointsDiscount.Valid {
+			pointsDiscount = booking.PointsDiscount.Int64
+		}
+		if addedAmount > math.MaxInt64-prevFood {
+			return domain.NewBusinessException("Combo total amount overflow")
+		}
+		nextFood := prevFood + addedAmount
+		if nextFood > math.MaxInt64-ticketSubtotal {
+			return domain.NewBusinessException("Booking total amount overflow")
+		}
+		nextFinal := max(int64(0), ticketSubtotal+nextFood-promoDiscount-pointsDiscount)
+		if err := s.repo.SetBookingFoodAndFinal(txCtx, booking.ID, nextFood, nextFinal); err != nil {
 			return err
 		}
-		if addedAmount != 0 {
+		prevFinal := int64(0)
+		if booking.FinalAmount.Valid {
+			prevFinal = booking.FinalAmount.Int64
+		}
+		if nextFinal != prevFinal {
 			return s.repo.FailPendingPaymentsByBookingID(txCtx, booking.ID, now)
 		}
 		return nil
@@ -478,6 +516,16 @@ func (s *Service) ReplaceBookingCombos(ctx context.Context, bookingID, authUserI
 		now := s.now()
 		if booking.ExpiresAt.Valid && !booking.ExpiresAt.Time.After(now) {
 			return domain.NewBusinessException("Cannot update combos on an expired booking")
+		}
+		if (booking.DiscountAmount.Valid && booking.DiscountAmount.Int64 > 0) || booking.PointsUsed > 0 {
+			return domain.NewBusinessException("Không thể thay đổi combo sau khi đã áp dụng mã giảm giá hoặc đổi điểm thưởng")
+		}
+		promoUsed, err := s.repo.PromotionUsageExistsForBooking(txCtx, booking.ID)
+		if err != nil {
+			return err
+		}
+		if promoUsed {
+			return domain.NewBusinessException("Không thể thay đổi combo sau khi đã áp dụng mã giảm giá hoặc đổi điểm thưởng")
 		}
 
 		existingRows, err := s.repo.ListBookingConcessions(txCtx, booking.ID)
@@ -612,10 +660,21 @@ func (s *Service) GetReviewsByMovie(ctx context.Context, movieID int64) ([]Revie
 	return items, nil
 }
 
-// CreateReview persists a review for an authenticated user who purchased a ticket for movieID.
+// CreateReview persists a review for an authenticated user who purchased and checked in to movieID.
 func (s *Service) CreateReview(ctx context.Context, authUserID, movieID int64, rating int, comment string) (ReviewResponse, error) {
+	if utf8.RuneCountInString(comment) > 2000 {
+		return ReviewResponse{}, domain.NewBusinessException("Nội dung đánh giá tối đa 2000 ký tự")
+	}
 	var resp ReviewResponse
 	err := database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
+		movieExists, err := s.repo.MovieExists(txCtx, movieID)
+		if err != nil {
+			return err
+		}
+		if !movieExists {
+			return domain.NewResourceNotFoundException(fmt.Sprintf("Movie not found: %d", movieID))
+		}
+
 		dup, err := s.repo.ReviewExists(txCtx, authUserID, movieID)
 		if err != nil {
 			return err
@@ -646,14 +705,6 @@ func (s *Service) CreateReview(ctx context.Context, authUserID, movieID int64, r
 		}
 		if user == nil {
 			return domain.NewResourceNotFoundException(fmt.Sprintf("User not found: %d", authUserID))
-		}
-
-		movieExists, err := s.repo.MovieExists(txCtx, movieID)
-		if err != nil {
-			return err
-		}
-		if !movieExists {
-			return domain.NewResourceNotFoundException(fmt.Sprintf("Movie not found: %d", movieID))
 		}
 
 		createdAt := s.now()
@@ -782,6 +833,9 @@ func (s *Service) ApplyPromotion(ctx context.Context, bookingID, authUserID int6
 		if err != nil {
 			return err
 		}
+		if discount <= 0 {
+			return domain.NewBusinessException("Đơn hàng không đủ điều kiện nhận giảm giá từ mã này")
+		}
 		newFinal := finalAmount - discount
 		if newFinal < 0 {
 			newFinal = 0
@@ -838,6 +892,14 @@ func (s *Service) SaveUserPromotion(ctx context.Context, userID int64, promoTitl
 	}
 	if !exists {
 		return domain.NewResourceNotFoundException(fmt.Sprintf("User not found: %d", userID))
+	}
+
+	promo, err := s.repo.FindPromotionByCode(ctx, normalized)
+	if err != nil {
+		return err
+	}
+	if promo == nil {
+		return domain.NewResourceNotFoundException("Promotion not found")
 	}
 
 	alreadySaved, err := s.repo.UserPromotionExists(ctx, userID, normalized)

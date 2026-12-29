@@ -282,14 +282,26 @@ func (h *Handler) GetNearbyCinemas(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, h.log, err)
 		return
 	}
+	if lat < -90 || lat > 90 {
+		httpx.WriteError(w, r, h.log, domain.NewBusinessException("lat must be between -90 and 90"))
+		return
+	}
 	lng, err := parseRequiredFloat64(q, "lng")
 	if err != nil {
 		httpx.WriteError(w, r, h.log, err)
 		return
 	}
+	if lng < -180 || lng > 180 {
+		httpx.WriteError(w, r, h.log, domain.NewBusinessException("lng must be between -180 and 180"))
+		return
+	}
 	radius, err := parseOptionalFloat64(q, "radius")
 	if err != nil {
 		httpx.WriteError(w, r, h.log, err)
+		return
+	}
+	if radius != nil && *radius < 0 {
+		httpx.WriteError(w, r, h.log, domain.NewBusinessException("radius must be greater than or equal to 0"))
 		return
 	}
 	resp, err := h.svc.GetNearbyCinemas(r.Context(), lat, lng, radius)

@@ -43,9 +43,8 @@ func buildMovieSearchQuery(filter MovieSearchFilter, limit, offset int) movieSea
 	}
 
 	if filter.Country != nil && strings.TrimSpace(*filter.Country) != "" {
-		// Java checks trim().isEmpty() but passes the raw country value into equal().
 		where = append(where, "m.country = ?")
-		args = append(args, *filter.Country)
+		args = append(args, strings.TrimSpace(*filter.Country))
 	}
 
 	if filter.Year != nil {

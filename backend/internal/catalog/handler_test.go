@@ -278,6 +278,9 @@ func TestProtectedMutationsFormParamsReview201AndValidationErrors(t *testing.T) 
 			capturedUserID = userID
 			return &UserSummary{ID: userID, FullName: "Real User"}, nil
 		},
+		findPromotionByCodeFn: func(_ context.Context, code string) (*PromotionForApply, error) {
+			return &PromotionForApply{ID: 7, Code: code}, nil
+		},
 		insertUserPromotionFn: func(_ context.Context, userID int64, code string, _ time.Time) error {
 			capturedPromo = code
 			return nil

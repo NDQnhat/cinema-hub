@@ -555,7 +555,9 @@ func applyPromotionRequest(rec *PromotionRecord, req PromotionRequest, isCreate 
 	if req.Code != nil {
 		rec.Code = strings.ToUpper(strings.TrimSpace(*req.Code))
 	}
-	if req.Description != nil {
+	if req.ClearDescription {
+		rec.Description = nil
+	} else if req.Description != nil {
 		v := *req.Description
 		rec.Description = &v
 	}
@@ -565,15 +567,21 @@ func applyPromotionRequest(rec *PromotionRecord, req PromotionRequest, isCreate 
 	if req.DiscountValue != nil {
 		rec.DiscountValue = int64(*req.DiscountValue)
 	}
-	if req.MinOrderValue != nil {
+	if req.ClearMinOrderValue {
+		rec.MinOrderValue = nil
+	} else if req.MinOrderValue != nil {
 		v := int64(*req.MinOrderValue)
 		rec.MinOrderValue = &v
 	}
-	if req.MaxDiscount != nil {
+	if req.ClearMaxDiscount {
+		rec.MaxDiscount = nil
+	} else if req.MaxDiscount != nil {
 		v := int64(*req.MaxDiscount)
 		rec.MaxDiscount = &v
 	}
-	if req.UsageLimit != nil {
+	if req.ClearUsageLimit {
+		rec.UsageLimit = nil
+	} else if req.UsageLimit != nil {
 		v := *req.UsageLimit
 		rec.UsageLimit = &v
 	}
@@ -615,8 +623,8 @@ func (s *Service) validatePromotion(ctx context.Context, rec *PromotionRecord, c
 	if rec.MinOrderValue != nil && *rec.MinOrderValue < 0 {
 		return domain.NewBusinessException("minOrderValue must be greater than or equal to 0")
 	}
-	if rec.MaxDiscount != nil && *rec.MaxDiscount < 0 {
-		return domain.NewBusinessException("maxDiscount must be greater than or equal to 0")
+	if rec.MaxDiscount != nil && *rec.MaxDiscount <= 0 {
+		return domain.NewBusinessException("maxDiscount must be greater than 0")
 	}
 	if rec.StartTime.IsZero() || rec.EndTime.IsZero() {
 		return domain.NewBusinessException("startTime and endTime are required")
@@ -710,14 +718,17 @@ func (s *Service) CreateUser(ctx context.Context, req UserRequest) (UserResponse
 	if req.Password == nil || strings.TrimSpace(*req.Password) == "" {
 		return UserResponse{}, domain.NewBusinessException("Password is required")
 	}
+	if len([]rune(*req.Password)) < 8 {
+		return UserResponse{}, domain.NewBusinessException("Password must be at least 8 characters")
+	}
 	normalizedEmail := ""
 	if req.Email != nil {
 		normalizedEmail = strings.ToLower(strings.TrimSpace(*req.Email))
 	}
-	if normalizedEmail == "" {
-		return UserResponse{}, domain.NewBusinessException("Email is required")
+	if normalizedEmail == "" || !strings.Contains(normalizedEmail, "@") || strings.ContainsAny(normalizedEmail, " \t\r\n") {
+		return UserResponse{}, domain.NewBusinessException("Valid email is required")
 	}
-	if req.FullName == nil {
+	if req.FullName == nil || strings.TrimSpace(*req.FullName) == "" {
 		return UserResponse{}, domain.NewBusinessException("Full name is required")
 	}
 	if len([]byte(*req.Password)) > maxBCryptPasswordBytes {
@@ -813,12 +824,26 @@ func (s *Service) UpdateUser(ctx context.Context, actorID *int64, id int64, req 
 		if actorID != nil && *actorID == id && req.IsActive != nil && !*req.IsActive {
 			return domain.NewBusinessException("Cannot deactivate your own account")
 		}
+		existingRoles, err := s.repo.ListUserRolesByUserID(txCtx, id)
+		if err != nil {
+			return err
+		}
+		existing.Roles = existingRoles
+		if req.IsActive != nil && !*req.IsActive && hasAdminRole(existingRoles) {
+			remaining, err := s.repo.CountActiveAdminsForUpdate(txCtx, id)
+			if err != nil {
+				return err
+			}
+			if remaining == 0 {
+				return domain.NewBusinessException("Cannot deactivate the last active ADMIN account")
+			}
+		}
 
 		var normalizedEmail *string
 		if req.Email != nil {
 			e := strings.ToLower(strings.TrimSpace(*req.Email))
-			if e == "" {
-				return domain.NewBusinessException("Email cannot be blank")
+			if e == "" || !strings.Contains(e, "@") || strings.ContainsAny(e, " \t\r\n") {
+				return domain.NewBusinessException("Valid email is required")
 			}
 			normalizedEmail = &e
 			if !strings.EqualFold(e, existing.Email) {
@@ -831,6 +856,18 @@ func (s *Service) UpdateUser(ctx context.Context, actorID *int64, id int64, req 
 				}
 			}
 		}
+		if req.Phone != nil {
+			np := normalizePhone(req.Phone)
+			if np != nil && (existing.Phone == nil || *np != *existing.Phone) {
+				exists, err := s.repo.ExistsUserByPhone(txCtx, *np)
+				if err != nil {
+					return err
+				}
+				if exists {
+					return domain.NewConflictException(msgPhoneTaken)
+				}
+			}
+		}
 		if req.FullName != nil && strings.TrimSpace(*req.FullName) == "" {
 			return domain.NewBusinessException("Full name cannot be blank")
 		}
@@ -840,6 +877,9 @@ func (s *Service) UpdateUser(ctx context.Context, actorID *int64, id int64, req 
 
 		var passwordHash *string
 		if req.Password != nil && strings.TrimSpace(*req.Password) != "" {
+			if len([]rune(*req.Password)) < 8 {
+				return domain.NewBusinessException("Password must be at least 8 characters")
+			}
 			if len([]byte(*req.Password)) > maxBCryptPasswordBytes {
 				return domain.NewBusinessException(msgPasswordTooLong)
 			}
@@ -887,7 +927,7 @@ func (s *Service) UpdateUser(ctx context.Context, actorID *int64, id int64, req 
 		existing.UpdatedAt = &now
 
 		nextActive := existing.IsActive != nil && *existing.IsActive
-		if wasActive && !nextActive {
+		if (wasActive && !nextActive) || passwordHash != nil {
 			if err := s.repo.RevokeRefreshTokensByUserID(txCtx, id); err != nil {
 				return err
 			}
@@ -916,6 +956,19 @@ func (s *Service) DeleteUser(ctx context.Context, actorID *int64, id int64) erro
 		if existing == nil {
 			return domain.NewResourceNotFoundException(fmt.Sprintf("User not found: %d", id))
 		}
+		roles, err := s.repo.ListUserRolesByUserID(txCtx, id)
+		if err != nil {
+			return err
+		}
+		if hasAdminRole(roles) {
+			remaining, err := s.repo.CountActiveAdminsForUpdate(txCtx, id)
+			if err != nil {
+				return err
+			}
+			if remaining == 0 {
+				return domain.NewBusinessException("Cannot delete the last active ADMIN account")
+			}
+		}
 		if err := s.repo.RevokeRefreshTokensByUserID(txCtx, id); err != nil {
 			return err
 		}
@@ -939,15 +992,24 @@ func (s *Service) BanUser(ctx context.Context, actorID *int64, id int64) (UserRe
 		if existing == nil {
 			return domain.NewResourceNotFoundException(fmt.Sprintf("User not found: %d", id))
 		}
+		roles, err := s.repo.ListUserRolesByUserID(txCtx, id)
+		if err != nil {
+			return err
+		}
+		if hasAdminRole(roles) {
+			remaining, err := s.repo.CountActiveAdminsForUpdate(txCtx, id)
+			if err != nil {
+				return err
+			}
+			if remaining == 0 {
+				return domain.NewBusinessException("Cannot ban the last active ADMIN account")
+			}
+		}
 		now := s.now()
 		if err := s.repo.SetUserActive(txCtx, id, false, now); err != nil {
 			return err
 		}
 		if err := s.repo.RevokeRefreshTokensByUserID(txCtx, id); err != nil {
-			return err
-		}
-		roles, err := s.repo.ListUserRolesByUserID(txCtx, id)
-		if err != nil {
 			return err
 		}
 		active := false
@@ -1054,6 +1116,15 @@ func toUserResponse(rec UserRecord) UserResponse {
 		UpdatedAt:       formatNullTimestamp(rec.UpdatedAt),
 		Role:            roleSlug,
 	}
+}
+
+func hasAdminRole(roles []RoleRecord) bool {
+	for _, r := range roles {
+		if strings.EqualFold(r.Slug, "ROLE_ADMIN") {
+			return true
+		}
+	}
+	return false
 }
 
 func selectPrimaryRole(roles []RoleRecord) *RoleRecord {

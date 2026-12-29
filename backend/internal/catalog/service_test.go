@@ -48,6 +48,7 @@ type fakeRepo struct {
 	decrementConcessionStockFn func(ctx context.Context, concessionID int64, quantity int) error
 	insertBookingConcessionFn  func(ctx context.Context, bookingID, concessionID int64, quantity int, unitPrice int64) error
 	addBookingFoodAmountFn     func(ctx context.Context, bookingID, addedAmount int64) error
+	setBookingFoodAndFinalFn   func(ctx context.Context, bookingID, subtotalFood, finalAmount int64) error
 	listReviewsByMovieFn       func(ctx context.Context, movieID int64) ([]ReviewResponse, error)
 	reviewExistsFn             func(ctx context.Context, userID, movieID int64) (bool, error)
 	hasPurchasedMovieFn        func(ctx context.Context, userID, movieID int64) (bool, error)
@@ -221,7 +222,11 @@ func (f *fakeRepo) ListBookingConcessions(_ context.Context, _ int64) ([]Booking
 func (f *fakeRepo) DeleteBookingConcessions(_ context.Context, _ int64) error {
 	return nil
 }
-func (f *fakeRepo) SetBookingFoodAndFinal(_ context.Context, _, _, _ int64) error {
+func (f *fakeRepo) SetBookingFoodAndFinal(ctx context.Context, bookingID, subtotalFood, finalAmount int64) error {
+	f.record("set_food")
+	if f.setBookingFoodAndFinalFn != nil {
+		return f.setBookingFoodAndFinalFn(ctx, bookingID, subtotalFood, finalAmount)
+	}
 	return nil
 }
 func (f *fakeRepo) FailPendingPaymentsByBookingID(_ context.Context, _ int64, _ time.Time) error {
@@ -526,8 +531,8 @@ func TestAddComboToBookingLockOrderAndRollback(t *testing.T) {
 				gotUnitPrice = unitPrice
 				return nil
 			},
-			addBookingFoodAmountFn: func(ctx context.Context, bookingID, addedAmount int64) error {
-				gotAdded = addedAmount
+			setBookingFoodAndFinalFn: func(ctx context.Context, bookingID, subtotalFood, finalAmount int64) error {
+				gotAdded = subtotalFood
 				return nil
 			},
 		}
@@ -536,7 +541,7 @@ func TestAddComboToBookingLockOrderAndRollback(t *testing.T) {
 		if err := svc.AddComboToBooking(context.Background(), 1, 10, 2, 3); err != nil {
 			t.Fatalf("AddComboToBooking failed: %v", err)
 		}
-		wantOrder := []string{"lock_booking", "lock_concession", "dec_stock", "insert_bc", "add_food"}
+		wantOrder := []string{"lock_booking", "lock_concession", "dec_stock", "insert_bc", "set_food"}
 		if !reflect.DeepEqual(repo.callOrder, wantOrder) {
 			t.Fatalf("callOrder = %v, want %v", repo.callOrder, wantOrder)
 		}
@@ -818,6 +823,9 @@ func TestApplyAndSavePromotionSecurityAndRaces(t *testing.T) {
 	t.Run("SaveUserPromotion normalizes, enforces 50-char limit, handles 1062 idempotently", func(t *testing.T) {
 		var savedCode string
 		repo := &fakeRepo{
+			findPromotionByCodeFn: func(ctx context.Context, code string) (*PromotionForApply, error) {
+				return &PromotionForApply{ID: 7, Code: code}, nil
+			},
 			insertUserPromotionFn: func(ctx context.Context, userID int64, normalizedCode string, savedAt time.Time) error {
 				savedCode = normalizedCode
 				return &mysql.MySQLError{Number: 1062, Message: "Duplicate entry for key 'user_promotions.uq_user_promo_code'"}

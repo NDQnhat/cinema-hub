@@ -370,17 +370,21 @@ type DeleteComboResult struct {
 
 // PromotionRequest mirrors com.ptit.movie.dto.request.PromotionRequest (no Bean Validation; service validates).
 type PromotionRequest struct {
-	Code          *string                   `json:"code"`
-	Description   *string                   `json:"description"`
-	DiscountType  *domain.DiscountType      `json:"discount_type"`
-	DiscountValue *adminvenue.WholeVND      `json:"discount_value"`
-	MinOrderValue *adminvenue.WholeVND      `json:"min_order_value"`
-	MaxDiscount   *adminvenue.WholeVND      `json:"max_discount"`
-	UsageLimit    *int                      `json:"usage_limit"`
-	UsedCount     *int                      `json:"used_count"`
-	StartTime     *adminvenue.LocalDateTime `json:"start_time"`
-	EndTime       *adminvenue.LocalDateTime `json:"end_time"`
-	IsActive      *bool                     `json:"is_active"`
+	Code               *string                   `json:"code"`
+	Description        *string                   `json:"description"`
+	ClearDescription   bool                      `json:"-"`
+	DiscountType       *domain.DiscountType      `json:"discount_type"`
+	DiscountValue      *adminvenue.WholeVND      `json:"discount_value"`
+	MinOrderValue      *adminvenue.WholeVND      `json:"min_order_value"`
+	ClearMinOrderValue bool                      `json:"-"`
+	MaxDiscount        *adminvenue.WholeVND      `json:"max_discount"`
+	ClearMaxDiscount   bool                      `json:"-"`
+	UsageLimit         *int                      `json:"usage_limit"`
+	ClearUsageLimit    bool                      `json:"-"`
+	UsedCount          *int                      `json:"used_count"`
+	StartTime          *adminvenue.LocalDateTime `json:"start_time"`
+	EndTime            *adminvenue.LocalDateTime `json:"end_time"`
+	IsActive           *bool                     `json:"is_active"`
 }
 
 // UnmarshalJSON strictly validates JSON object shape, DiscountType enum, whole-VND numbers, and naive local ISO datetimes.
@@ -395,8 +399,10 @@ func (r *PromotionRequest) UnmarshalJSON(data []byte) error {
 			return err
 		}
 	}
-	if raw, ok := fields["description"]; ok && !isJSONNull(raw) {
-		if out.Description, err = decodeStringField(raw, "description"); err != nil {
+	if raw, ok := fields["description"]; ok {
+		if isJSONNull(raw) {
+			out.ClearDescription = true
+		} else if out.Description, err = decodeStringField(raw, "description"); err != nil {
 			return err
 		}
 	}
@@ -410,18 +416,24 @@ func (r *PromotionRequest) UnmarshalJSON(data []byte) error {
 			return err
 		}
 	}
-	if raw, ok := fields["min_order_value"]; ok && !isJSONNull(raw) {
-		if out.MinOrderValue, err = decodeWholeVNDField(raw, "min_order_value"); err != nil {
+	if raw, ok := fields["min_order_value"]; ok {
+		if isJSONNull(raw) {
+			out.ClearMinOrderValue = true
+		} else if out.MinOrderValue, err = decodeWholeVNDField(raw, "min_order_value"); err != nil {
 			return err
 		}
 	}
-	if raw, ok := fields["max_discount"]; ok && !isJSONNull(raw) {
-		if out.MaxDiscount, err = decodeWholeVNDField(raw, "max_discount"); err != nil {
+	if raw, ok := fields["max_discount"]; ok {
+		if isJSONNull(raw) {
+			out.ClearMaxDiscount = true
+		} else if out.MaxDiscount, err = decodeWholeVNDField(raw, "max_discount"); err != nil {
 			return err
 		}
 	}
-	if raw, ok := fields["usage_limit"]; ok && !isJSONNull(raw) {
-		if out.UsageLimit, err = decodeIntField(raw, "usage_limit"); err != nil {
+	if raw, ok := fields["usage_limit"]; ok {
+		if isJSONNull(raw) {
+			out.ClearUsageLimit = true
+		} else if out.UsageLimit, err = decodeIntField(raw, "usage_limit"); err != nil {
 			return err
 		}
 	}

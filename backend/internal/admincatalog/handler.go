@@ -633,7 +633,7 @@ func (h *Handler) DeleteFestival(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, h.log, err)
 		return
 	}
-	if err := h.svc.DeleteNews(r.Context(), id); err != nil {
+	if err := h.svc.DeleteFestival(r.Context(), id); err != nil {
 		httpx.WriteError(w, r, h.log, err)
 		return
 	}

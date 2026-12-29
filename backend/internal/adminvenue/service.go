@@ -588,6 +588,24 @@ func (s *Service) UpdateSeat(ctx context.Context, id int64, req SeatRequest) (Se
 				rid := room.ID
 				seat.RoomID = &rid
 			}
+			if req.RoomID != nil && !equalInt64Ptr(req.RoomID, originalRoomID) {
+				blocked, err := s.repo.HasHeldOrBookedShowtimeSeat(txCtx, id)
+				if err != nil {
+					return err
+				}
+				if blocked {
+					return domain.NewBusinessException("Cannot move a seat to another room while it has active holds or bookings")
+				}
+			}
+			if req.IsActive != nil && !*req.IsActive {
+				blocked, err := s.repo.HasHeldOrBookedShowtimeSeat(txCtx, id)
+				if err != nil {
+					return err
+				}
+				if blocked {
+					return domain.NewBusinessException("Cannot deactivate a seat while it has active holds or bookings")
+				}
+			}
 			if err := s.applySeatFields(txCtx, seat, req); err != nil {
 				return err
 			}
@@ -834,6 +852,9 @@ func (s *Service) CreateShowtime(ctx context.Context, req ShowtimeCreateRequest)
 		if room == nil {
 			return domain.NewResourceNotFoundException(fmt.Sprintf("Room not found: %d", *req.RoomID))
 		}
+		if room.IsActive != nil && !*room.IsActive {
+			return domain.NewBusinessException("Cannot create showtime in an inactive room")
+		}
 
 		now := s.now()
 		today := now.Format(localDateDBLayout)
@@ -970,6 +991,12 @@ func (s *Service) UpdateShowtime(ctx context.Context, id int64, req ShowtimeRequ
 				if req.MovieID != nil && *req.MovieID != showtime.MovieID {
 					return domain.NewBusinessException("Cannot change movie for a showtime that already has bookings")
 				}
+				if req.Status != nil && *req.Status == domain.ShowtimeStatusCancelled {
+					return domain.NewBusinessException("Cannot cancel a showtime that already has bookings")
+				}
+				if req.StartTime != nil && !alignWallClock(req.StartTime.Time, s.now().Location()).Equal(alignWallClock(showtime.StartTime, s.now().Location())) {
+					return domain.NewBusinessException("Cannot reschedule a showtime that already has bookings")
+				}
 			}
 
 			movieID := showtime.MovieID
@@ -991,7 +1018,8 @@ func (s *Service) UpdateShowtime(ctx context.Context, id int64, req ShowtimeRequ
 			roomChanged := showtime.RoomID != origRoomID
 
 			now := s.now()
-			startTime := alignWallClock(showtime.StartTime, now.Location())
+			origStart := alignWallClock(showtime.StartTime, now.Location())
+			startTime := origStart
 			if req.StartTime != nil {
 				startTime = alignWallClock(req.StartTime.Time, now.Location())
 			}
@@ -1001,6 +1029,9 @@ func (s *Service) UpdateShowtime(ctx context.Context, id int64, req ShowtimeRequ
 			}
 			if err := validateShowtimeWithinMovieDates(startTime, movie); err != nil {
 				return err
+			}
+			if req.StartTime != nil && !startTime.Equal(origStart) && startTime.Before(now) {
+				return domain.NewBusinessException(msgShowtimeInPast)
 			}
 
 			conflict, err := s.repo.ExistsShowtimeOverlapExclID(txCtx, showtime.RoomID, showtime.ID, endTime, startTime)
