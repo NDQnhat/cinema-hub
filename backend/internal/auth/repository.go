@@ -2,7 +2,9 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -391,11 +393,18 @@ func NewSQLRefreshTokenRepository(db *sql.DB) *SQLRefreshTokenRepository {
 	return &SQLRefreshTokenRepository{db: db}
 }
 
+// hashRefreshToken computes the SHA-256 hex digest (64 chars) stored in refresh_tokens.token
+// so plaintext JWTs never sit in the database and long RFC-5321 emails cannot overflow varchar(512).
+func hashRefreshToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
 func (r *SQLRefreshTokenRepository) Create(ctx context.Context, rt *RefreshToken) (int64, error) {
 	res, err := txOrDB(ctx, r.db).ExecContext(
 		ctx,
 		`INSERT INTO refresh_tokens (user_id, token, expiry_date, is_revoked, created_at) VALUES (?, ?, ?, b'0', ?)`,
-		rt.UserID, rt.Token, rt.ExpiryDate, sqlNullTime(rt.CreatedAt),
+		rt.UserID, hashRefreshToken(rt.Token), rt.ExpiryDate, sqlNullTime(rt.CreatedAt),
 	)
 	if err != nil {
 		return 0, fmt.Errorf("insert refresh token: %w", err)
@@ -419,7 +428,7 @@ func (r *SQLRefreshTokenRepository) FindWithLockByToken(ctx context.Context, tok
 		 WHERE token = ?
 		 ORDER BY id ASC
 		 FOR UPDATE`,
-		token,
+		hashRefreshToken(token),
 	).Scan(&rt.ID, &rt.UserID, &rt.Token, &rt.ExpiryDate, &rt.IsRevoked, &createdAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -446,7 +455,7 @@ func (r *SQLRefreshTokenRepository) RevokeByToken(ctx context.Context, token str
 	if _, err := txOrDB(ctx, r.db).ExecContext(
 		ctx,
 		`UPDATE refresh_tokens SET is_revoked = b'1' WHERE token = ? AND is_revoked = b'0'`,
-		token,
+		hashRefreshToken(token),
 	); err != nil {
 		return fmt.Errorf("revoke refresh token by value: %w", err)
 	}

@@ -6,6 +6,9 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -21,15 +24,23 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// Minimal valid 1x1 PNG header/data recognized by http.DetectContentType.
-var validPNG = []byte{
-	0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-	0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-	0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-	0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89,
-}
+var validPNG = func() []byte {
+	var buf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	if err := png.Encode(&buf, img); err != nil {
+		panic(err)
+	}
+	return buf.Bytes()
+}()
 
-var validJPEG = []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01}
+var validJPEG = func() []byte {
+	var buf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	if err := jpeg.Encode(&buf, img, nil); err != nil {
+		panic(err)
+	}
+	return buf.Bytes()
+}()
 
 func TestSignParamsMatchesCloudinarySpec(t *testing.T) {
 	got := SignParams(map[string]string{
@@ -59,6 +70,9 @@ func TestDetectAndValidateImage(t *testing.T) {
 	}
 	if _, _, err := DetectAndValidateImage([]byte("<html><body>xss</body></html>")); err == nil {
 		t.Fatal("expected HTML rejected")
+	}
+	if _, _, err := DetectAndValidateImage([]byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01}); err == nil {
+		t.Fatal("expected truncated/corrupt JPEG header rejected")
 	}
 	oversized := make([]byte, MaxImageBytes+1)
 	copy(oversized, validPNG)

@@ -122,7 +122,7 @@ func Load(envFile string) (*Config, error) {
 func LoadFromEnv() (*Config, error) {
 	var errs []error
 
-	appEnv := strings.ToLower(getEnv("APP_ENV", "development"))
+	appEnv := strings.ToLower(strings.TrimSpace(getEnv("APP_ENV", "development")))
 	serverPort := getEnvInt("SERVER_PORT", 8080, &errs)
 	dbPort := getEnvInt("DB_PORT", 3306, &errs)
 	dbMaxOpen := getEnvInt("DB_MAX_OPEN_CONNS", 10, &errs)
@@ -174,7 +174,7 @@ func LoadFromEnv() (*Config, error) {
 
 		DBHost:          getEnv("DB_HOST", "localhost"),
 		DBPort:          dbPort,
-		DBName:          getEnv("DB_NAME", "cinema_db"),
+		DBName:          getEnv("DB_NAME", "cinebooking_db"),
 		DBUsername:      getEnv("DB_USERNAME", "root"),
 		DBPassword:      os.Getenv("DB_PASSWORD"),
 		DBDSN:           os.Getenv("DB_DSN"),
@@ -270,6 +270,17 @@ func (c *Config) Validate() error {
 	}
 	if c.TrustProxyHops < 0 {
 		errs = append(errs, fmt.Errorf("TRUST_PROXY_HOPS must be >= 0, got %d", c.TrustProxyHops))
+	}
+	if c.IsProduction() {
+		if c.JWTSecret == DevFallbackJWTSecret {
+			errs = append(errs, errors.New("JWT_SECRET must not use the dev fallback secret in production"))
+		}
+		if !c.CookieSecure {
+			errs = append(errs, errors.New("COOKIE_SECURE must be true in production"))
+		}
+		if c.PaymentMockEnabled {
+			errs = append(errs, errors.New("PAYMENT_MOCK_ENABLED must be false in production"))
+		}
 	}
 	return errors.Join(errs...)
 }

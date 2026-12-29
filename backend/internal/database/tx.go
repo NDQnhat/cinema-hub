@@ -181,9 +181,15 @@ func WithTxDecision(ctx context.Context, db *sql.DB, fn func(ctx context.Context
 	}()
 
 	commit, fnErr := fn(txCtx, tx)
-	if !commit {
+	if !commit || tx.rollbackOnly {
 		_ = sqlTx.Rollback()
 		tx.afterCommit = nil
+		if tx.rollbackOnly && fnErr == nil {
+			return errors.New("transaction marked rollback-only")
+		}
+		if tx.rollbackOnly && commit {
+			return fmt.Errorf("%w (rollback-only enforced)", fnErr)
+		}
 		return fnErr
 	}
 

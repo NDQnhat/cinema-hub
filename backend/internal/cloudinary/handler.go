@@ -5,6 +5,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"sync"
+	"time"
 
 	"cinema-hub-backend-go/internal/domain"
 	"cinema-hub-backend-go/internal/httpx"
@@ -14,15 +17,23 @@ import (
 )
 
 const (
-	maxMultipartOverhead = 1 << 20 // 1 MiB overhead for form fields/headers
-	maxConcurrentUploads = 4
+	maxMultipartOverhead     = 1 << 20 // 1 MiB overhead for form fields/headers
+	maxConcurrentUploads     = 4
+	maxConcurrentUserUploads = 3 // reserves 1 slot for ADMIN uploads
+	maxUploadsPerUserWindow  = 15
+	uploadRateWindow         = time.Minute
+	maxUploadRateBuckets     = 5000
 )
 
 // Handler exposes POST /api/v1/uploads/image for Cloudinary image uploads.
 type Handler struct {
-	uploader Uploader
-	log      *slog.Logger
-	sem      chan struct{}
+	uploader  Uploader
+	log       *slog.Logger
+	sem       chan struct{}
+	userSem   chan struct{}
+	rateMu    sync.Mutex
+	userRates map[string][]time.Time
+	now       func() time.Time
 }
 
 // NewHandler creates a Cloudinary upload HTTP handler.
@@ -31,9 +42,12 @@ func NewHandler(uploader Uploader, log *slog.Logger) *Handler {
 		log = slog.Default()
 	}
 	return &Handler{
-		uploader: uploader,
-		log:      log,
-		sem:      make(chan struct{}, maxConcurrentUploads),
+		uploader:  uploader,
+		log:       log,
+		sem:       make(chan struct{}, maxConcurrentUploads),
+		userSem:   make(chan struct{}, maxConcurrentUserUploads),
+		userRates: make(map[string][]time.Time),
+		now:       time.Now,
 	}
 }
 
@@ -55,6 +69,21 @@ func (h *Handler) UploadImage(w http.ResponseWriter, r *http.Request) {
 	if principal == nil {
 		httpx.WriteError(w, r, h.log, domain.NewUnauthorizedException("Vui lòng đăng nhập để tải ảnh lên"))
 		return
+	}
+
+	isAdmin := principal.HasRole("ADMIN")
+	if !isAdmin && !h.allowUserUpload(principal.ID) {
+		httpx.WriteError(w, r, h.log, domain.NewTooManyRequestsException("Bạn đã tải ảnh quá nhiều lần, vui lòng thử lại sau 1 phút"))
+		return
+	}
+	if !isAdmin {
+		select {
+		case h.userSem <- struct{}{}:
+			defer func() { <-h.userSem }()
+		default:
+			httpx.WriteError(w, r, h.log, domain.NewTooManyRequestsException("Hệ thống đang xử lý quá nhiều ảnh cùng lúc, vui lòng thử lại sau"))
+			return
+		}
 	}
 
 	select {
@@ -123,6 +152,51 @@ func (h *Handler) UploadImage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.WriteJSON(w, http.StatusOK, httpx.NewSuccess(res, "Upload hình ảnh thành công"))
+}
+
+func (h *Handler) allowUserUpload(userID int64) bool {
+	key := strconv.FormatInt(userID, 10)
+	now := h.now()
+	cutoff := now.Add(-uploadRateWindow)
+
+	h.rateMu.Lock()
+	defer h.rateMu.Unlock()
+
+	if _, exists := h.userRates[key]; !exists && len(h.userRates) >= maxUploadRateBuckets {
+		for k, ts := range h.userRates {
+			keep := ts[:0]
+			for _, t := range ts {
+				if t.After(cutoff) {
+					keep = append(keep, t)
+				}
+			}
+			if len(keep) == 0 {
+				delete(h.userRates, k)
+			} else {
+				h.userRates[k] = keep
+			}
+		}
+		if len(h.userRates) >= maxUploadRateBuckets {
+			for k := range h.userRates {
+				delete(h.userRates, k)
+				break
+			}
+		}
+	}
+
+	ts := h.userRates[key]
+	keep := ts[:0]
+	for _, t := range ts {
+		if t.After(cutoff) {
+			keep = append(keep, t)
+		}
+	}
+	if len(keep) >= maxUploadsPerUserWindow {
+		h.userRates[key] = keep
+		return false
+	}
+	h.userRates[key] = append(keep, now)
+	return true
 }
 
 func writeNotConfigured(w http.ResponseWriter, r *http.Request) {

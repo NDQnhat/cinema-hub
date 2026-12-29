@@ -193,13 +193,17 @@ func TestHandlerAuthControllerMappingAndAll14RoutesAndCookies(t *testing.T) {
 		t.Fatalf("expected MALE gender, got %+v", loginEnv.Data.User.Gender)
 	}
 
-	// 6. POST /auth/google -> 200 + Set-Cookie.
+	// 6. POST /auth/google -> 200 + Set-Cookie (claims unverified LOCAL user & revokes pre-claim refresh tokens per SEC-5).
 	mock.ExpectBegin()
 	mock.ExpectCommit()
 	rec = doJSONReq(router, http.MethodPost, "/api/v1/auth/google", `{"id_token":"valid-google-token"}`, "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Set-Cookie"), "Max-Age=604800") {
 		t.Fatalf("google expected 200 + cookie, got %d cookie=%q body=%s", rec.Code, rec.Header().Get("Set-Cookie"), rec.Body.String())
 	}
+	var googleEnv struct {
+		Data LoginResponse `json:"data"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &googleEnv)
 
 	// 10. POST /auth/refresh: empty body w/o cookie -> 400; malformed JSON even with cookie -> 400; cookie wins over body; camelCase alias accepted.
 	rec = doJSONReq(router, http.MethodPost, "/api/v1/auth/refresh", "", "")
@@ -214,7 +218,7 @@ func TestHandlerAuthControllerMappingAndAll14RoutesAndCookies(t *testing.T) {
 
 	mock.ExpectBegin()
 	mock.ExpectCommit()
-	rec = doJSONReq(router, http.MethodPost, "/api/v1/auth/refresh", `{"refreshToken":"body-ignored"}`, "", &http.Cookie{Name: "refreshToken", Value: loginEnv.Data.RefreshToken})
+	rec = doJSONReq(router, http.MethodPost, "/api/v1/auth/refresh", `{"refreshToken":"body-ignored"}`, "", &http.Cookie{Name: "refreshToken", Value: googleEnv.Data.RefreshToken})
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Set-Cookie"), "Max-Age=604800") {
 		t.Fatalf("cookie-first refresh expected 200, got %d body=%s", rec.Code, rec.Body.String())
 	}
@@ -254,7 +258,7 @@ func TestHandlerAuthControllerMappingAndAll14RoutesAndCookies(t *testing.T) {
 		t.Fatalf("reset-password expected 200, got %d body=%s", rec.Code, rec.Body.String())
 	}
 	mock.ExpectBegin()
-	mock.ExpectRollback()
+	mock.ExpectCommit()
 	rec = doJSONReq(router, http.MethodPost, "/api/v1/auth/refresh", `{"refresh_token":"`+rotEnv2.Data.RefreshToken+`"}`, "")
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "expired or revoked") {
 		t.Fatalf("refresh token issued before reset-password must be revoked, got %d body=%s", rec.Code, rec.Body.String())

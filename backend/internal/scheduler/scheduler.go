@@ -175,8 +175,16 @@ func (s *Scheduler) wrapJob(spec JobSpec, running *atomic.Bool) func() {
 			}
 		}()
 
-		if err := spec.Fn(s.baseCtx); err != nil {
+		jobCtx := s.baseCtx
+		var cancelJob context.CancelFunc
+		if spec.LockAtMostFor > 0 {
+			jobCtx, cancelJob = context.WithTimeout(s.baseCtx, spec.LockAtMostFor)
+		}
+		if err := spec.Fn(jobCtx); err != nil {
 			s.log.Error("Scheduled job failed", "job", spec.Name, "error", err)
+		}
+		if cancelJob != nil {
+			cancelJob()
 		}
 	}
 }

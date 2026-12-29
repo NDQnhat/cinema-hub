@@ -8,6 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -214,6 +218,13 @@ func DetectAndValidateImage(data []byte) (contentType, ext string, err error) {
 	ext, ok := allowedImageContentTypes[detected]
 	if !ok {
 		return "", "", errors.New("Định dạng hình ảnh không được hỗ trợ (chỉ chấp nhận JPEG, PNG, GIF, WebP)")
+	}
+	if detected != "image/webp" {
+		if _, _, decErr := image.DecodeConfig(bytes.NewReader(data)); decErr != nil {
+			return "", "", errors.New("Dữ liệu file hình ảnh không hợp lệ hoặc bị hỏng")
+		}
+	} else if len(data) < 12 || string(data[:4]) != "RIFF" || string(data[8:12]) != "WEBP" {
+		return "", "", errors.New("Dữ liệu file WebP không hợp lệ")
 	}
 	return detected, ext, nil
 }

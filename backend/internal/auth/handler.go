@@ -216,6 +216,7 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, h.log, err)
 		return
 	}
+	http.SetCookie(w, buildRefreshCookie("", 0, h.cookieSecure))
 	httpx.WriteJSON(w, http.StatusOK, httpx.NewSuccessNoData("Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại."))
 }
 

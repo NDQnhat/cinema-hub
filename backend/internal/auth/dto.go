@@ -244,7 +244,7 @@ func (r UpdateProfileRequest) Validate() error {
 	} else if utf8.RuneCountInString(r.FullName) > 150 {
 		errs = append(errs, "full_name: Họ tên tối đa 150 ký tự")
 	}
-	if r.Phone != nil && *r.Phone != "" && !phoneRegex.MatchString(*r.Phone) {
+	if r.Phone != nil && *r.Phone != "" && !isValidPhone(*r.Phone) {
 		errs = append(errs, "phone: Số điện thoại không hợp lệ")
 	}
 	if len(errs) > 0 {

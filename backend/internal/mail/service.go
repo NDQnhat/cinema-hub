@@ -285,16 +285,24 @@ func (s *Service) enqueue(msg Message) error {
 func (s *Service) worker() {
 	defer s.wg.Done()
 	for msg := range s.queue {
-		ctx, cancel := context.WithTimeout(context.Background(), s.sendTimeout)
-		err := s.sender.Send(ctx, msg)
-		cancel()
-		if err != nil {
-			s.failed.Add(1)
-			s.log.Error("Failed to send email", "to", maskEmail(msg.To), "subject", msg.Subject, "error", err)
-			continue
-		}
-		s.sent.Add(1)
-		s.log.Info("Email sent", "to", maskEmail(msg.To), "subject", msg.Subject)
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					s.failed.Add(1)
+					s.log.Error("Mail worker recovered from panic", "to", maskEmail(msg.To), "subject", msg.Subject, "panic", fmt.Sprint(r))
+				}
+			}()
+			ctx, cancel := context.WithTimeout(context.Background(), s.sendTimeout)
+			err := s.sender.Send(ctx, msg)
+			cancel()
+			if err != nil {
+				s.failed.Add(1)
+				s.log.Error("Failed to send email", "to", maskEmail(msg.To), "subject", msg.Subject, "error", err)
+				return
+			}
+			s.sent.Add(1)
+			s.log.Info("Email sent", "to", maskEmail(msg.To), "subject", msg.Subject)
+		}()
 	}
 }
 

@@ -352,7 +352,7 @@ func shutdownSequence(
 	}
 
 	if mailSvc != nil {
-		mailCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		mailCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		if err := mailSvc.Close(mailCtx); err != nil {
 			errs = append(errs, fmt.Errorf("mail drain: %w", err))
 		}

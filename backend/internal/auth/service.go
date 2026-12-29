@@ -289,9 +289,12 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (*LoginResponse, 
 			return err
 		}
 		if user == nil {
+			// Dummy BCrypt check to reduce timing differences between existing and missing emails.
+			_ = s.encoder.Verify(req.Password, dummyBCryptHash)
 			return domain.NewResourceNotFoundException("Email khong ton tai")
 		}
 		if !user.IsActive {
+			_ = s.encoder.Verify(req.Password, dummyBCryptHash)
 			return domain.NewAccountDisabledError("Tài khoản đã bị vô hiệu hóa")
 		}
 		if !s.encoder.Verify(req.Password, user.PasswordHash) {
@@ -395,6 +398,9 @@ func (s *Service) LoginWithGoogle(ctx context.Context, idToken string) (*LoginRe
 				if err := s.userRepo.UpdatePassword(txCtx, user.ID, newHash, nil, now); err != nil {
 					return err
 				}
+				if _, err := s.refreshRepo.RevokeAllByUserID(txCtx, user.ID); err != nil {
+					return err
+				}
 				provider := "GOOGLE"
 				user.AuthProvider = &provider
 				user.PasswordHash = newHash
@@ -492,49 +498,49 @@ func (s *Service) RefreshToken(ctx context.Context, token string) (*LoginRespons
 	}
 
 	var resp *LoginResponse
-	err := database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
+	err := database.WithTxDecision(ctx, s.db, func(txCtx context.Context, _ *database.Tx) (bool, error) {
 		rt, err := s.refreshRepo.FindWithLockByToken(txCtx, trimmed)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if rt == nil {
-			return domain.NewResourceNotFoundException("Refresh token not found")
+			return false, domain.NewResourceNotFoundException("Refresh token not found")
 		}
 
 		now := s.now()
 		if rt.IsRevoked {
-			// Reuse detection: invalidate all active refresh tokens for this user.
+			// Reuse detection: MUST commit RevokeAllByUserID even while rejecting the replayed token.
 			if _, revErr := s.refreshRepo.RevokeAllByUserID(txCtx, rt.UserID); revErr != nil {
-				return revErr
+				return false, revErr
 			}
-			return domain.NewBusinessException("Refresh token is expired or revoked")
+			return true, domain.NewBusinessException("Refresh token is expired or revoked")
 		}
 		if rt.ExpiryDate.Before(now) {
-			return domain.NewBusinessException("Refresh token is expired or revoked")
+			return false, domain.NewBusinessException("Refresh token is expired or revoked")
 		}
 
 		user, err := s.userRepo.FindByIDWithRoles(txCtx, rt.UserID)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if user == nil {
-			return domain.NewResourceNotFoundException(fmt.Sprintf("User not found: %d", rt.UserID))
+			return false, domain.NewResourceNotFoundException(fmt.Sprintf("User not found: %d", rt.UserID))
 		}
 		if !user.IsActive {
-			return domain.NewAccountDisabledError("Tài khoản đã bị vô hiệu hóa")
+			return false, domain.NewAccountDisabledError("Tài khoản đã bị vô hiệu hóa")
 		}
 
 		if err := s.refreshRepo.RevokeByID(txCtx, rt.ID); err != nil {
-			return err
+			return false, err
 		}
 
 		newAccessToken, err := s.jwtSvc.GenerateAccessToken(user.Email)
 		if err != nil {
-			return fmt.Errorf("generate rotated access token: %w", err)
+			return false, fmt.Errorf("generate rotated access token: %w", err)
 		}
 		newRefreshTokenStr, err := s.jwtSvc.GenerateRefreshToken(user.Email)
 		if err != nil {
-			return fmt.Errorf("generate rotated refresh token: %w", err)
+			return false, fmt.Errorf("generate rotated refresh token: %w", err)
 		}
 
 		newRT := &RefreshToken{
@@ -545,7 +551,7 @@ func (s *Service) RefreshToken(ctx context.Context, token string) (*LoginRespons
 			CreatedAt:  &now,
 		}
 		if _, err := s.refreshRepo.Create(txCtx, newRT); err != nil {
-			return err
+			return false, err
 		}
 
 		resp = &LoginResponse{
@@ -553,7 +559,7 @@ func (s *Service) RefreshToken(ctx context.Context, token string) (*LoginRespons
 			RefreshToken: newRefreshTokenStr,
 			User:         mapToUserResponse(user),
 		}
-		return nil
+		return true, nil
 	})
 	if err != nil {
 		return nil, err
@@ -768,6 +774,9 @@ func (s *Service) PurgeExpiredAndRevokedTokens(ctx context.Context) error {
 	_, err := s.refreshRepo.DeleteExpiredOrOldRevoked(ctx, now, now.Add(-7*24*time.Hour))
 	return err
 }
+
+// dummyBCryptHash is a valid cost-10 BCrypt hash used to equalize login timing on missing/disabled users.
+const dummyBCryptHash = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
 
 func mapToUserResponse(user *User) UserResponse {
 	primary := resolvePrimaryRole(user.Roles)

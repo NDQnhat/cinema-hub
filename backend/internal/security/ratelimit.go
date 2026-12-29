@@ -191,7 +191,15 @@ func extractClientIP(r *http.Request, trustProxy bool, hops int) string {
 	if err != nil {
 		return remote
 	}
-	return addr.Unmap().String()
+	return normalizeRateLimitIP(addr)
+}
+
+func normalizeRateLimitIP(addr netip.Addr) string {
+	addr = addr.Unmap()
+	if addr.Is6() {
+		return netip.PrefixFrom(addr, 64).Masked().String()
+	}
+	return addr.String()
 }
 
 func remoteHostIP(remoteAddr string) string {

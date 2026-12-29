@@ -50,11 +50,27 @@ func BuildDSN(cfg *config.Config, multiStatements bool) (string, error) {
 		return "", fmt.Errorf("apply mysql charset: %w", err)
 	}
 	mc.ParseTime = true
-	mc.Loc = time.Local
+	mc.Loc = AppLocation()
 	mc.Timeout = cfg.DBConnTimeout()
+	if multiStatements {
+		mc.ReadTimeout = 120 * time.Second
+		mc.WriteTimeout = 120 * time.Second
+	} else {
+		mc.ReadTimeout = 30 * time.Second
+		mc.WriteTimeout = 30 * time.Second
+	}
 	mc.MultiStatements = multiStatements
 
 	return mc.FormatDSN(), nil
+}
+
+// AppLocation returns the canonical Asia/Ho_Chi_Minh timezone (falling back to fixed UTC+7
+// when OS tzdata is unavailable, such as minimal Windows environments).
+func AppLocation() *time.Location {
+	if loc, err := time.LoadLocation("Asia/Ho_Chi_Minh"); err == nil {
+		return loc
+	}
+	return time.FixedZone("ICT", 7*3600)
 }
 
 // Open initializes the primary pooled *sql.DB with multiStatements=false.

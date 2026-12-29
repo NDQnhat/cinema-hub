@@ -150,17 +150,18 @@ func TestSQLRefreshTokenAndNotificationAndPurgeQueries(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 12, 26, 3, 0, 0, 0, time.UTC)
 
+	tokHash := hashRefreshToken("tok")
 	mock.ExpectExec(`INSERT INTO refresh_tokens`).
-		WithArgs(int64(7), "tok", now.Add(7*24*time.Hour), now).
+		WithArgs(int64(7), tokHash, now.Add(7*24*time.Hour), now).
 		WillReturnResult(sqlmock.NewResult(55, 1))
 	if id, err := rtRepo.Create(ctx, &RefreshToken{UserID: 7, Token: "tok", ExpiryDate: now.Add(7 * 24 * time.Hour), CreatedAt: &now}); err != nil || id != 55 {
 		t.Fatalf("Create rt = (%d, %v)", id, err)
 	}
 
 	mock.ExpectQuery(`COALESCE\(is_revoked = b'1', 0\).*FROM refresh_tokens.*ORDER BY id ASC.*FOR UPDATE`).
-		WithArgs("tok").
+		WithArgs(tokHash).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "user_id", "token", "expiry_date", "is_revoked", "created_at"}).
-			AddRow(int64(55), int64(7), "tok", now.Add(time.Hour), false, now))
+			AddRow(int64(55), int64(7), tokHash, now.Add(time.Hour), false, now))
 	rt, err := rtRepo.FindWithLockByToken(ctx, "tok")
 	if err != nil || rt == nil || rt.ID != 55 || rt.IsRevoked {
 		t.Fatalf("FindWithLockByToken = (%+v, %v)", rt, err)
@@ -173,7 +174,7 @@ func TestSQLRefreshTokenAndNotificationAndPurgeQueries(t *testing.T) {
 	}
 
 	mock.ExpectExec(`UPDATE refresh_tokens SET is_revoked = b'1' WHERE token = \? AND is_revoked = b'0'`).
-		WithArgs("tok").WillReturnResult(sqlmock.NewResult(0, 1))
+		WithArgs(tokHash).WillReturnResult(sqlmock.NewResult(0, 1))
 	if err := rtRepo.RevokeByToken(ctx, "tok"); err != nil {
 		t.Fatalf("RevokeByToken: %v", err)
 	}

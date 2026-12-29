@@ -170,7 +170,7 @@ func WriteError(w http.ResponseWriter, r *http.Request, log *slog.Logger, err er
 		log.Warn("Data too long violation", "request_id", reqID, "mysql_code", mysqlErr.Number)
 		writeErrorBody(w, http.StatusBadRequest, "Input value exceeds maximum allowed length.", "", nil, nil, reqID)
 
-	case errors.As(err, &mysqlErr) && (mysqlErr.Number == 1048 || mysqlErr.Number == 1264):
+	case errors.As(err, &mysqlErr) && (mysqlErr.Number == 1048 || mysqlErr.Number == 1264 || mysqlErr.Number == 3819):
 		log.Warn("Invalid column constraint violation", "request_id", reqID, "mysql_code", mysqlErr.Number)
 		writeErrorBody(w, http.StatusBadRequest, "Invalid or missing required field value.", "", nil, nil, reqID)
 

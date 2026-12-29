@@ -52,7 +52,7 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.ServerPort != 8080 {
 		t.Errorf("ServerPort = %d, want 8080", cfg.ServerPort)
 	}
-	if cfg.DBHost != "localhost" || cfg.DBPort != 3306 || cfg.DBName != "cinema_db" || cfg.DBUsername != "root" {
+	if cfg.DBHost != "localhost" || cfg.DBPort != 3306 || cfg.DBName != "cinebooking_db" || cfg.DBUsername != "root" {
 		t.Errorf("unexpected DB defaults: %+v", cfg)
 	}
 	if cfg.DBMaxOpenConns != 10 || cfg.DBMaxIdleConns != 5 || cfg.DBConnTimeoutMS != 30000 {
@@ -174,6 +174,49 @@ func TestValidateRejectsShortSecretInProduction(t *testing.T) {
 	}
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("expected Validate() to fail when JWT_SECRET is whitespace-only")
+	}
+}
+
+func TestValidateProductionSafetyInvariants(t *testing.T) {
+	clearRelevantEnv(t)
+	t.Setenv("APP_ENV", " production ")
+	t.Setenv("JWT_SECRET", "prod_super_secret_value_longer_than_32_bytes_ok!")
+	t.Setenv("COOKIE_SECURE", "false")
+	t.Setenv("PAYMENT_MOCK_ENABLED", "true")
+
+	cfg, err := LoadFromEnv()
+	if err != nil {
+		t.Fatalf("LoadFromEnv error: %v", err)
+	}
+	if !cfg.IsProduction() {
+		t.Fatal("expected trimmed APP_ENV ' production ' to be treated as production")
+	}
+	err = cfg.Validate()
+	if err == nil {
+		t.Fatal("expected production safety validation failure")
+	}
+	if !strings.Contains(err.Error(), "COOKIE_SECURE") || !strings.Contains(err.Error(), "PAYMENT_MOCK_ENABLED") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	t.Setenv("COOKIE_SECURE", "true")
+	t.Setenv("PAYMENT_MOCK_ENABLED", "false")
+	t.Setenv("JWT_SECRET", DevFallbackJWTSecret)
+	cfg, err = LoadFromEnv()
+	if err != nil {
+		t.Fatalf("LoadFromEnv error: %v", err)
+	}
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "dev fallback") {
+		t.Fatalf("expected dev fallback rejection in production, got %v", err)
+	}
+
+	t.Setenv("JWT_SECRET", "prod_super_secret_value_longer_than_32_bytes_ok!")
+	cfg, err = LoadFromEnv()
+	if err != nil {
+		t.Fatalf("LoadFromEnv error: %v", err)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("expected valid production config to pass, got %v", err)
 	}
 }
 

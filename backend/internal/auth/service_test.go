@@ -438,11 +438,14 @@ func TestServiceLoginGoogleRefreshLogoutProfileAndPasswordReset(t *testing.T) {
 		t.Fatal("expected old refresh token revoked and new token active")
 	}
 
-	// Reusing revoked token -> 400.
+	// Reusing revoked token -> 400 AND MUST commit RevokeAllByUserID (SEC-1).
 	mock.ExpectBegin()
-	mock.ExpectRollback()
+	mock.ExpectCommit()
 	if _, err := svc.RefreshToken(context.Background(), loginResp.RefreshToken); err == nil || !strings.Contains(err.Error(), "expired or revoked") {
 		t.Fatalf("expected expired/revoked error, got %v", err)
+	}
+	if !rRepo.tokens[rotResp.RefreshToken].IsRevoked {
+		t.Fatal("expected rotated descendant refresh token to be revoked on reuse detection")
 	}
 
 	// Access token passed to RefreshToken -> 400 Invalid refresh token.
