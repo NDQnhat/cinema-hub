@@ -39,7 +39,7 @@ services:
       - cinema-hub-net
 
   backend:
-    image: ghcr.io/${GHCR_OWNER:?GHCR_OWNER must be set}/${IMAGE_PREFIX:-cinema-hub}-backend:${IMAGE_TAG:-latest}
+    image: ghcr.io/${GHCR_OWNER:?GHCR_OWNER must be set}/${IMAGE_PREFIX:-cinema-hub}-backend:${BACKEND_IMAGE_TAG:-${IMAGE_TAG:-latest}}
     restart: always
     depends_on:
       mysql:
@@ -108,7 +108,7 @@ services:
       - cinema-hub-net
 
   user-web:
-    image: ghcr.io/${GHCR_OWNER:?GHCR_OWNER must be set}/${IMAGE_PREFIX:-cinema-hub}-user-web:${IMAGE_TAG:-latest}
+    image: ghcr.io/${GHCR_OWNER:?GHCR_OWNER must be set}/${IMAGE_PREFIX:-cinema-hub}-user-web:${USER_WEB_IMAGE_TAG:-${IMAGE_TAG:-latest}}
     restart: always
     depends_on:
       backend:
@@ -126,7 +126,7 @@ services:
       - cinema-hub-net
 
   admin-web:
-    image: ghcr.io/${GHCR_OWNER:?GHCR_OWNER must be set}/${IMAGE_PREFIX:-cinema-hub}-admin-web:${IMAGE_TAG:-latest}
+    image: ghcr.io/${GHCR_OWNER:?GHCR_OWNER must be set}/${IMAGE_PREFIX:-cinema-hub}-admin-web:${ADMIN_WEB_IMAGE_TAG:-${IMAGE_TAG:-latest}}
     restart: always
     depends_on:
       backend:

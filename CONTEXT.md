@@ -2,7 +2,7 @@
 
 ## 1. System Overview
 **Cinema Hub** is an online and counter-POS cinema ticketing platform composed of three active applications:
-- **`backend/`** *(Primary Backend)*: Go `1.26.1` REST API (`chi/v5`, `database/sql`, context path `/api/v1`, MySQL 8 `cinebooking_db`, `go_schema_migrations` `V0`–`V6`, Stateless HS256 JWT + HttpOnly Refresh Cookie, in-memory TTL cache, MySQL ShedLock scheduler, SSE realtime seat stream, PayOS + SePay VietQR payment gateways, Cloudinary image & private refund-proof storage, VietQR bank directory, STARTTLS SMTP mailer, `gozxing` QR decoding).
+- **`backend/`** *(Primary Backend)*: Go `1.26.1` REST API (`chi/v5`, `database/sql`, context path `/api/v1`, MySQL 8 `cinebooking_db`, `go_schema_migrations` `V0`–`V8`, Stateless HS256 JWT + HttpOnly Refresh Cookie, in-memory TTL cache, MySQL ShedLock scheduler, SSE realtime seat stream, PayOS + SePay VietQR payment gateways, Cloudinary image & private refund-proof storage, VietQR bank directory, STARTTLS SMTP mailer, `gozxing` QR decoding).
 - **`user-web/`**: Customer SPA (React 19, TypeScript, Vite 8, Tailwind CSS 3, Zustand, React Router v7).
 - **`admin-web/`**: Operations Portal for `ADMIN` and `STAFF` (React 19, TypeScript, Vite 8, Ant Design 6, Tailwind CSS 4, Recharts 3, `qrcode`, hidden-iframe boarding-pass PDF print).
 
@@ -52,6 +52,6 @@
 ---
 
 ## 4. Environment Variables (`.env`)
-- **`backend/.env`**: `APP_ENV`, `SERVER_PORT`, `CORS_ALLOWED_ORIGINS`, `TRUST_PROXY_HEADERS`, `SCHEDULER_ENABLED`, `MIGRATIONS_DIR`, `MIGRATIONS_ENABLED`, `DB_HOST`, `DB_PORT`, `DB_NAME` (`cinebooking_db`), `DB_USERNAME`, `DB_PASSWORD`, `DB_DSN`, `JWT_SECRET`, `COOKIE_SECURE`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER_NAME`, `MAIL_APP_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`, `MAIL_SUPPORT_EMAIL`, `GOOGLE_CLIENT_ID`, `AUTH_REQUIRE_EMAIL_OTP`, `PAYOS_API_URL`, `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`, `PAYOS_RETURN_URL`, `PAYOS_CANCEL_URL`, `SEPAY_API_URL` (`https://my.sepay.vn/userapi/transactions/list`), `SEPAY_API_KEY`, `SEPAY_BANK_CODE`, `SEPAY_ACCOUNT_NO`, `SEPAY_ACCOUNT_NAME`, `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_MOCK_ENABLED`, `TICKET_QR_CHECKIN_URL`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_UPLOAD_FOLDER`, `CLOUDINARY_UPLOAD_PRESET`.
+- **`backend/.env`**: `APP_ENV`, `SERVER_PORT`, `CORS_ALLOWED_ORIGINS`, `TRUST_PROXY_HEADERS`, `TRUST_PROXY_HOPS`, `SCHEDULER_ENABLED`, `MIGRATIONS_DIR`, `MIGRATIONS_ENABLED`, `DB_HOST`, `DB_PORT`, `DB_NAME` (`cinebooking_db`), `DB_USERNAME`, `DB_PASSWORD`, `DB_DSN`, `JWT_SECRET`, `COOKIE_SECURE`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER_NAME`, `MAIL_APP_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`, `MAIL_SUPPORT_EMAIL`, `GOOGLE_CLIENT_ID`, `AUTH_REQUIRE_EMAIL_OTP`, `PAYOS_API_URL`, `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`, `PAYOS_RETURN_URL`, `PAYOS_CANCEL_URL`, `SEPAY_API_URL` (`https://my.sepay.vn/userapi/transactions/list`), `SEPAY_API_KEY`, `SEPAY_BANK_CODE`, `SEPAY_ACCOUNT_NO`, `SEPAY_ACCOUNT_NAME`, `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_MOCK_ENABLED`, `TICKET_QR_CHECKIN_URL`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_UPLOAD_FOLDER`, `CLOUDINARY_UPLOAD_PRESET`.
 - **`user-web/.env`**: `VITE_API_BASE_URL`, `VITE_MOCK_PAYMENT`, `VITE_GOOGLE_CLIENT_ID`.
 - **`admin-web/.env`**: `VITE_API_URL`.

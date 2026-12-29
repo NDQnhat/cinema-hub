@@ -130,6 +130,9 @@ jobs:
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/cinema-hub' }}
           GHCR_OWNER: ${{ steps.owner.outputs.value }}
           IMAGE_TAG: sha-${{ github.sha }}
+          BACKEND_CHANGED: ${{ needs.ci.outputs.backend }}
+          USER_WEB_CHANGED: ${{ needs.ci.outputs.user_web }}
+          ADMIN_WEB_CHANGED: ${{ needs.ci.outputs.admin_web }}
           GHCR_USERNAME: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
         with:
@@ -137,7 +140,7 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
           port: ${{ secrets.SSH_PORT || 22 }}
-          envs: DEPLOY_PATH,GHCR_OWNER,IMAGE_TAG,GHCR_USERNAME,GHCR_TOKEN
+          envs: DEPLOY_PATH,GHCR_OWNER,IMAGE_TAG,BACKEND_CHANGED,USER_WEB_CHANGED,ADMIN_WEB_CHANGED,GHCR_USERNAME,GHCR_TOKEN
           script_stop: true
           script: |
             set -euo pipefail
@@ -150,7 +153,32 @@ jobs:
 
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
 
-            export GHCR_OWNER IMAGE_TAG
+            resolve_tag() {
+              local service="$1"
+              local changed="$2"
+              if [ "$changed" = "true" ]; then
+                echo "$IMAGE_TAG"
+                return
+              fi
+              local current_ctr
+              current_ctr=$(docker compose -f docker-compose.prod.yml --env-file .env ps -q "$service" 2>/dev/null | head -n1 || true)
+              if [ -n "$current_ctr" ]; then
+                local repo_tag
+                repo_tag=$(docker inspect --format '{{.Config.Image}}' "$current_ctr" 2>/dev/null || true)
+                if [ -n "$repo_tag" ] && [[ "$repo_tag" == *:* ]]; then
+                  echo "${repo_tag##*:}"
+                  return
+                fi
+              fi
+              echo "latest"
+            }
+
+            BACKEND_IMAGE_TAG=$(resolve_tag backend "$BACKEND_CHANGED")
+            USER_WEB_IMAGE_TAG=$(resolve_tag user-web "$USER_WEB_CHANGED")
+            ADMIN_WEB_IMAGE_TAG=$(resolve_tag admin-web "$ADMIN_WEB_CHANGED")
+
+            export GHCR_OWNER BACKEND_IMAGE_TAG USER_WEB_IMAGE_TAG ADMIN_WEB_IMAGE_TAG
+            echo "Deploying tags: backend=$BACKEND_IMAGE_TAG user-web=$USER_WEB_IMAGE_TAG admin-web=$ADMIN_WEB_IMAGE_TAG"
             docker compose -f docker-compose.prod.yml --env-file .env pull
             docker compose -f docker-compose.prod.yml --env-file .env up -d --remove-orphans
 
