@@ -427,16 +427,18 @@ func (r *SQLRepository) WithSePayTxLock(ctx context.Context, sePayTxID int64, fn
 	})
 }
 
-// ExistsSuccessSePayTxID uses exact JSON_UNQUOTE(JSON_EXTRACT(...)) matching so "id":12 never collides with "id":123.
+// ExistsSuccessSePayTxID checks both the dedicated indexed sepay_tx_id column (V8)
+// and legacy raw_response JSON (exact JSON_EXTRACT match) so IDs cannot collide.
 func (r *SQLRepository) ExistsSuccessSePayTxID(ctx context.Context, sePayTxID int64) (bool, error) {
 	const query = `
 		SELECT 1
 		FROM payments
 		WHERE status = 'SUCCESS'
-		  AND JSON_UNQUOTE(JSON_EXTRACT(raw_response, '$.sepayTransaction.id')) = ?
+		  AND (sepay_tx_id = ? OR JSON_UNQUOTE(JSON_EXTRACT(raw_response, '$.sepayTransaction.id')) = ?)
 		LIMIT 1`
+	txIDStr := strconv.FormatInt(sePayTxID, 10)
 	var exists int
-	err := r.q(ctx).QueryRowContext(ctx, query, strconv.FormatInt(sePayTxID, 10)).Scan(&exists)
+	err := r.q(ctx).QueryRowContext(ctx, query, txIDStr, txIDStr).Scan(&exists)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -444,6 +446,30 @@ func (r *SQLRepository) ExistsSuccessSePayTxID(ctx context.Context, sePayTxID in
 		return false, err
 	}
 	return true, nil
+}
+
+// SetPaymentSePayTxID records the unique SePay transaction ID on payments.sepay_tx_id (V8).
+func (r *SQLRepository) SetPaymentSePayTxID(ctx context.Context, paymentID int64, sePayTxID string) error {
+	_, err := r.q(ctx).ExecContext(ctx, `UPDATE payments SET sepay_tx_id = ? WHERE id = ?`, sePayTxID, paymentID)
+	return err
+}
+
+// LockPendingRefundRequestIDByBookingID locks a pending refund request row BEFORE bookings/payments
+// to keep global lock order refund_requests -> bookings -> payments (prevents AB-BA deadlock, PM-2).
+func (r *SQLRepository) LockPendingRefundRequestIDByBookingID(ctx context.Context, bookingID int64) (*int64, error) {
+	var id int64
+	err := r.q(ctx).QueryRowContext(
+		ctx,
+		`SELECT id FROM refund_requests WHERE booking_id = ? AND status = 'PENDING' ORDER BY id ASC LIMIT 1 FOR UPDATE`,
+		bookingID,
+	).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &id, nil
 }
 
 func (r *SQLRepository) FindFirstSuccessPaymentIDByBookingID(ctx context.Context, bookingID int64) (*int64, error) {

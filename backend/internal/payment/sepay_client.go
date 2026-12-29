@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"cinema-hub-backend-go/internal/config"
+	"cinema-hub-backend-go/internal/database"
 	"cinema-hub-backend-go/internal/domain"
 )
 
@@ -121,7 +122,7 @@ func (c *SePayClient) GenerateQrURL(orderCode string, amount int64) (string, err
 }
 
 // FetchRecentTransactions fetches bank transactions from SePay, returning empty slice on error (fail-safe).
-func (c *SePayClient) FetchRecentTransactions(ctx context.Context) []SePayTransaction {
+func (c *SePayClient) FetchRecentTransactions(ctx context.Context, notBefore ...time.Time) []SePayTransaction {
 	if c == nil || strings.TrimSpace(c.apiURL) == "" || strings.TrimSpace(c.apiKey) == "" {
 		if c != nil {
 			c.log.Warn("SePay transaction fetch skipped because apiUrl/apiKey is not configured")
@@ -136,6 +137,14 @@ func (c *SePayClient) FetchRecentTransactions(ctx context.Context) []SePayTransa
 			sep = "&"
 		}
 		targetURL = targetURL + sep + "limit=200"
+	}
+	if len(notBefore) > 0 && !notBefore[0].IsZero() && !strings.Contains(targetURL, "transaction_date_min=") {
+		sep := "?"
+		if strings.Contains(targetURL, "?") {
+			sep = "&"
+		}
+		minDate := notBefore[0].In(database.AppLocation()).Add(-2 * time.Minute).Format("2006-01-02 15:04:05")
+		targetURL = targetURL + sep + "transaction_date_min=" + url.QueryEscape(minDate)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
@@ -165,40 +174,80 @@ func (c *SePayClient) FetchRecentTransactions(ctx context.Context) []SePayTransa
 	return txs
 }
 
-// FindMatchingTransaction returns the first transaction matching MOV{orderCode} (case-insensitive
-// literal substring), successful-or-empty status, amount >= requiredAmount, and (when notBefore is set
-// and transaction_date is parseable) occurring no earlier than notBefore - 1m.
+// FindMatchingTransaction returns the first transaction matching MOV{orderCode}.
 func (c *SePayClient) FindMatchingTransaction(ctx context.Context, orderCode string, requiredAmount int64, notBefore ...time.Time) *SePayTransaction {
+	matches := c.FindMatchingTransactions(ctx, orderCode, requiredAmount, notBefore...)
+	if len(matches) == 0 {
+		return nil
+	}
+	cp := matches[0]
+	return &cp
+}
+
+// FindMatchingTransactions returns all incoming transactions matching MOV{orderCode} (word-boundary,
+// case-insensitive), successful-or-empty status, amount >= requiredAmount, and occurring no earlier
+// than notBefore - 1m (fail-closed when notBefore is set and transaction_date is missing/unparseable).
+func (c *SePayClient) FindMatchingTransactions(ctx context.Context, orderCode string, requiredAmount int64, notBefore ...time.Time) []SePayTransaction {
 	token := strings.ToLower(c.BuildTransferContent(orderCode))
 	var minTime time.Time
 	if len(notBefore) > 0 && !notBefore[0].IsZero() {
 		minTime = notBefore[0].Add(-1 * time.Minute)
 	}
-	transactions := c.FetchRecentTransactions(ctx)
+	transactions := c.FetchRecentTransactions(ctx, notBefore...)
+	var out []SePayTransaction
 	for i := range transactions {
 		tx := transactions[i]
-		if !strings.Contains(strings.ToLower(tx.TransactionContent), token) {
+		if !containsTokenBoundary(strings.ToLower(tx.TransactionContent), token) {
 			continue
 		}
 		if !hasSuccessfulSePayStatus(tx.Status) {
 			continue
 		}
-		if !minTime.IsZero() && strings.TrimSpace(tx.TransactionDate) != "" {
-			if txTime, ok := parseSePayDate(tx.TransactionDate); ok && txTime.Before(minTime) {
+		if !minTime.IsZero() {
+			if strings.TrimSpace(tx.TransactionDate) == "" {
+				continue
+			}
+			txTime, ok := parseSePayDate(tx.TransactionDate)
+			if !ok || txTime.Before(minTime) {
 				continue
 			}
 		}
 		if tx.Amount == nil || *tx.Amount < requiredAmount {
 			continue
 		}
-		cp := tx
-		return &cp
+		out = append(out, tx)
 	}
-	return nil
+	return out
+}
+
+func containsTokenBoundary(haystack, token string) bool {
+	if token == "" {
+		return false
+	}
+	offset := 0
+	for {
+		idx := strings.Index(haystack[offset:], token)
+		if idx < 0 {
+			return false
+		}
+		start := offset + idx
+		end := start + len(token)
+		leftOK := start == 0 || !isAlphaNum(haystack[start-1])
+		rightOK := end == len(haystack) || !isAlphaNum(haystack[end])
+		if leftOK && rightOK {
+			return true
+		}
+		offset = start + 1
+	}
+}
+
+func isAlphaNum(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
 }
 
 func parseSePayDate(raw string) (time.Time, bool) {
 	s := strings.TrimSpace(raw)
+	loc := database.AppLocation()
 	layouts := []string{
 		time.RFC3339Nano,
 		"2006-01-02 15:04:05",
@@ -210,7 +259,7 @@ func parseSePayDate(raw string) (time.Time, bool) {
 			if t, err := time.Parse(layout, s); err == nil {
 				return t, true
 			}
-		} else if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
+		} else if t, err := time.ParseInLocation(layout, s, loc); err == nil {
 			return t, true
 		}
 	}
@@ -263,14 +312,25 @@ func decodeSePayTransaction(item map[string]json.RawMessage) SePayTransaction {
 	tx.TransactionContent = firstRawString(item,
 		"transaction_content", "transactionContent", "content", "description", "reference", "memo",
 	)
-	if hasExplicitAmountInKey(item) {
-		if amt, ok := firstRawWholeAmount(item, "amount_in", "amountIn"); ok {
+	transferType := strings.ToLower(strings.TrimSpace(firstRawString(item, "transfer_type", "transferType")))
+	isOutgoing := transferType == "out"
+	if !isOutgoing {
+		if outAmt, ok := firstRawWholeAmount(item, "amount_out", "amountOut"); ok && outAmt > 0 {
+			if inAmt, hasIn := firstRawWholeAmount(item, "amount_in", "amountIn"); !hasIn || inAmt == 0 {
+				isOutgoing = true
+			}
+		}
+	}
+	if !isOutgoing {
+		if hasExplicitAmountInKey(item) {
+			if amt, ok := firstRawWholeAmount(item, "amount_in", "amountIn"); ok {
+				tx.Amount = &amt
+			}
+		} else if amt, ok := firstRawWholeAmount(item,
+			"transfer_amount", "transferAmount", "amount", "money", "value",
+		); ok {
 			tx.Amount = &amt
 		}
-	} else if amt, ok := firstRawWholeAmount(item,
-		"transfer_amount", "transferAmount", "amount", "money", "value",
-	); ok {
-		tx.Amount = &amt
 	}
 	tx.TransactionDate = firstRawString(item,
 		"transaction_date", "transactionDate", "created_at", "createdAt",

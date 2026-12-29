@@ -764,7 +764,7 @@ func TestInitiatePayOSPaymentReuseCollisionRedirectAndMidFlightConflict(t *testi
 	mock.ExpectCommit()
 	mock.ExpectBegin()
 	mock.ExpectCommit()
-	gotURL, err = svc.InitiatePayOSPayment(context.Background(), 10, 5, "https://cinemahub.vn/done", "http://localhost:5173/cancel")
+	gotURL, err = svc.InitiatePayOSPayment(context.Background(), 10, 5, "https://cinemahub.vn/done", "https://cinemahub.vn/cancel")
 	if err != nil || gotURL != "https://pay.payos.vn/new" || gotOrderCode != colliding+1 {
 		t.Fatalf("expected new orderCode %d avoiding collision, got code=%d url=%q err=%v", colliding+1, gotOrderCode, gotURL, err)
 	}

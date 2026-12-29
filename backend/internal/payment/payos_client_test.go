@@ -158,8 +158,8 @@ func TestPayOSClientWebhookHMACWithUseNumberAndNoHTMLEscape(t *testing.T) {
 		t.Fatalf("decode data: %v", err)
 	}
 
-	// Expected TreeMap-sorted canonical string (skips nil and "undefined"; maps "null" -> ""; NO HTML escaping).
-	expectedCanonical := `amount=250000&code=00&description=A&B<C>&nested={"arr":[1000000000099,"ok"],"x":"1<2&3>4"}&nullStr=&orderCode=1000000000012`
+	// Official payOS convertObjToQueryStr: sorted keys; null, "null", "undefined" map to ""; NO HTML escaping.
+	expectedCanonical := `amount=250000&code=00&description=A&B<C>&nested={"arr":[1000000000099,"ok"],"x":"1<2&3>4"}&nullStr=&nullable=&orderCode=1000000000012&undef=`
 	validSig := hmacSHA256Hex(secret, expectedCanonical)
 
 	if !client.IsValidWebhookSignature(data, validSig) {

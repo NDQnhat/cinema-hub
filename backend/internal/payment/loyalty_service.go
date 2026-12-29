@@ -114,6 +114,13 @@ func (s *LoyaltyService) UpdateConfig(ctx context.Context, req *LoyaltyConfigReq
 		if err := s.repo.UpdateLoyaltyConfig(txCtx, next, now); err != nil {
 			return err
 		}
+		_ = s.repo.InsertAuditLog(txCtx, AuditLogRecord{
+			Action:     "LOYALTY_CONFIG_UPDATED",
+			EntityName: "loyalty_configs",
+			EntityID:   loyaltyConfigSingletonID,
+			NewData:    marshalAuditJSON(map[string]any{"vnd_per_point": next.VNDPerPoint, "point_redeem_value_vnd": next.PointRedeemVND, "max_redeem_percent": next.MaxRedeemPercent}),
+			CreatedAt:  now,
+		})
 		mapped := mapLoyaltyConfigResponse(LoyaltyConfigRecord{
 			LoyaltyConfigRecord: next,
 			UpdatedAt:           &now,
@@ -393,6 +400,13 @@ func (s *LoyaltyService) AdminAdjustPoints(ctx context.Context, userID int64, de
 		}); err != nil {
 			return err
 		}
+		_ = s.repo.InsertAuditLog(txCtx, AuditLogRecord{
+			Action:     "ADMIN_POINT_ADJUST",
+			EntityName: "loyalty_points",
+			EntityID:   userID,
+			NewData:    marshalAuditJSON(map[string]any{"delta": delta, "reason": logReason, "current_points": profile.CurrentPoints, "total_earned": profile.TotalEarned}),
+			CreatedAt:  now,
+		})
 
 		resp = &AdminLoyaltyMemberResponse{
 			UserID:        user.ID,
@@ -481,6 +495,9 @@ func validateTierOrdering(r ParsedLoyaltyConfig) error {
 	}
 	if r.GoldMinTickets <= r.SilverMinTickets || r.PlatinumMinTickets <= r.GoldMinTickets {
 		return domain.NewBusinessException("Mốc số vé nâng hạng phải tăng dần: Silver < Gold < Platinum")
+	}
+	if r.GoldMultBps < r.SilverMultBps || r.PlatinumMultBps < r.GoldMultBps {
+		return domain.NewBusinessException("Hệ số tích điểm không được giảm theo hạng: Silver <= Gold <= Platinum")
 	}
 	return nil
 }

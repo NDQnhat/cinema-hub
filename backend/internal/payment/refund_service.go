@@ -136,6 +136,11 @@ func (s *RefundService) ApproveRefundRequest(
 		var paymentID int64
 		if req.PaymentID != nil {
 			paymentID = *req.PaymentID
+			if pBookingID, pErr := s.repo.FindPaymentBookingID(txCtx, paymentID); pErr != nil {
+				return pErr
+			} else if pBookingID == nil || *pBookingID != b.ID {
+				return domain.NewBusinessException("Giao dịch thanh toán không khớp với đơn đặt vé của yêu cầu hoàn tiền")
+			}
 		} else {
 			foundID, err := s.repo.FindFirstSuccessPaymentIDByBookingID(txCtx, b.ID)
 			if err != nil {
@@ -314,8 +319,25 @@ func (s *RefundService) RefundDirectPaymentByAdmin(
 		auditMessage = strings.TrimSpace(*reason)
 	}
 
+	type pendingRefundLocker interface {
+		LockPendingRefundRequestIDByBookingID(ctx context.Context, bookingID int64) (*int64, error)
+	}
+
 	var resp *PaymentResponse
 	err := database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
+		// Enforce global lock order refund_requests -> bookings -> payments BEFORE RefundPaymentTx (prevents AB-BA deadlock, PM-2).
+		var lockedPendingReqID *int64
+		if locker, ok := s.repo.(pendingRefundLocker); ok {
+			if pBookingID, err := s.repo.FindPaymentBookingID(txCtx, paymentID); err != nil {
+				return err
+			} else if pBookingID != nil {
+				lockedPendingReqID, err = locker.LockPendingRefundRequestIDByBookingID(txCtx, *pBookingID)
+				if err != nil {
+					return err
+				}
+			}
+		}
+
 		if err := s.bookingHooks.RefundPaymentTx(txCtx, paymentID, false, auditMessage); err != nil {
 			return err
 		}
@@ -352,9 +374,15 @@ func (s *RefundService) RefundDirectPaymentByAdmin(
 		if loaded == nil {
 			return domain.NewResourceNotFoundException(fmt.Sprintf("Payment not found: %d", paymentID))
 		}
-		if pendingReqID, err := s.repo.FindPendingRefundRequestIDByBookingID(txCtx, loaded.BookingID); err != nil {
-			return err
-		} else if pendingReqID != nil {
+		pendingReqID := lockedPendingReqID
+		if pendingReqID == nil {
+			var findErr error
+			pendingReqID, findErr = s.repo.FindPendingRefundRequestIDByBookingID(txCtx, loaded.BookingID)
+			if findErr != nil {
+				return findErr
+			}
+		}
+		if pendingReqID != nil {
 			reviewerID := adminID
 			if actorID != nil {
 				reviewerID = *actorID
@@ -541,6 +569,20 @@ func (s *RefundService) UploadRefundProof(ctx context.Context, requestID int64, 
 		actorID = &id
 	}
 	if err := database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
+		// Re-lock and verify request was neither rejected nor resubmitted with new bank details during upload (PM-8).
+		locked, err := s.repo.LockRefundRequestByID(txCtx, requestID)
+		if err != nil {
+			return err
+		}
+		if locked == nil {
+			return domain.NewResourceNotFoundException(fmt.Sprintf("Không tìm thấy yêu cầu hoàn tiền: %d", requestID))
+		}
+		if locked.Status == domain.RefundRequestStatusRejected {
+			return domain.NewConflictException("Yêu cầu hoàn tiền đã bị từ chối trong khi tải ảnh chứng từ")
+		}
+		if !sameOptionalStr(locked.BankBIN, existing.BankBIN) || !sameOptionalStr(locked.BankAccountNo, existing.BankAccountNo) {
+			return domain.NewConflictException("Thông tin ngân hàng đã thay đổi trong khi tải ảnh chứng từ, vui lòng thử lại")
+		}
 		if err := s.repo.UpdateRefundProof(txCtx, requestID, upRes.PublicID, upRes.Format, now); err != nil {
 			return err
 		}
@@ -549,7 +591,7 @@ func (s *RefundService) UploadRefundProof(ctx context.Context, requestID int64, 
 			Action:     "REFUND_PROOF_UPLOADED",
 			EntityName: "refund_requests",
 			EntityID:   requestID,
-			OldData:    marshalAuditJSON(map[string]any{"status": string(existing.Status)}),
+			OldData:    marshalAuditJSON(map[string]any{"status": string(locked.Status)}),
 			NewData:    marshalAuditJSON(map[string]any{"format": upRes.Format, "uploaded": true}),
 			CreatedAt:  now,
 		})
@@ -600,6 +642,16 @@ func (s *RefundService) GetRefundProofURL(ctx context.Context, requestID, viewer
 		ExpiresAt:        httpx.FormatTimestamp(expiresAt),
 		ExpiresInSeconds: int(cloudinary.SignedURLTTL / time.Second),
 	}, nil
+}
+
+func sameOptionalStr(a, b *string) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return strings.TrimSpace(*a) == strings.TrimSpace(*b)
 }
 
 func mapRefundRequestResponse(r booking.RefundRequestRecord) booking.RefundRequestResponse {

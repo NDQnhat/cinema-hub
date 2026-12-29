@@ -41,10 +41,10 @@ func TestSQLRepositoryJoinedQueriesExactSePayGuardAndLocks(t *testing.T) {
 		t.Fatalf("FindAllPaymentsWithDetails failed: %+v err=%v", list, err)
 	}
 
-	// 2. Exact SePay duplicate transaction guard (fixes Java LIKE '%"id":12%' collision).
-	mock.ExpectQuery(regexp.QuoteMeta("WHERE status = 'SUCCESS'") + ".*" +
-		regexp.QuoteMeta("JSON_UNQUOTE(JSON_EXTRACT(raw_response, '$.sepayTransaction.id')) = ?")).
-		WithArgs("12").
+	// 2. Exact SePay duplicate transaction guard (dedicated sepay_tx_id column + exact JSON_EXTRACT fallback).
+	mock.ExpectQuery(regexp.QuoteMeta("WHERE status = 'SUCCESS'")+".*"+
+		regexp.QuoteMeta("sepay_tx_id = ? OR JSON_UNQUOTE(JSON_EXTRACT(raw_response, '$.sepayTransaction.id')) = ?")).
+		WithArgs("12", "12").
 		WillReturnRows(sqlmock.NewRows([]string{"1"}))
 	dup, err := repo.ExistsSuccessSePayTxID(ctx, 12)
 	if err != nil || dup {

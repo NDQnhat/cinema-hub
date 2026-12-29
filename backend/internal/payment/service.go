@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -147,11 +148,6 @@ func (s *PaymentService) InitiatePayOSPayment(
 		if b.Status != domain.BookingStatusConfirmed && b.Status != domain.BookingStatusPending {
 			return domain.NewBusinessException("Invalid booking status for payment")
 		}
-		if b.Status != domain.BookingStatusPending {
-			if err := s.repo.UpdateBookingStatus(txCtx, b.ID, domain.BookingStatusPending); err != nil {
-				return err
-			}
-		}
 
 		baseOrderCode := b.ID
 		baseTxCode := buildPayOSTxCode(baseOrderCode)
@@ -160,7 +156,9 @@ func (s *PaymentService) InitiatePayOSPayment(
 			return err
 		}
 
+		// Verify existing.BookingID == b.ID to prevent cross-booking checkout URL hijacking on orderCode collision (PM-1).
 		sameAmountPending := existing != nil &&
+			existing.BookingID == b.ID &&
 			existing.Status == domain.PaymentStatusPending &&
 			existing.Amount == b.FinalAmount
 		if sameAmountPending {
@@ -324,6 +322,10 @@ func (s *PaymentService) HandleLegacyWebhook(ctx context.Context, payload map[st
 		if p.Status == domain.PaymentStatusSuccess || p.Status == domain.PaymentStatusRefunded {
 			return nil
 		}
+		if p.Status == domain.PaymentStatusFailed {
+			s.log.Warn("Ignoring late legacy webhook for FAILED payment", "tx_code", txCode, "booking_id", b.ID, "vnp_code", vnpResponseCode)
+			return nil
+		}
 
 		if vnpResponseCode == payOSSuccessCode {
 			rawAmount := strings.TrimSpace(payload["vnp_Amount"])
@@ -353,6 +355,13 @@ func (s *PaymentService) HandleLegacyWebhook(ctx context.Context, payload map[st
 		p.Status = domain.PaymentStatusFailed
 		if err := s.repo.UpdatePayment(txCtx, p); err != nil {
 			return err
+		}
+		if b.Status == domain.BookingStatusPaid ||
+			b.Status == domain.BookingStatusCheckedIn ||
+			b.Status == domain.BookingStatusCompleted ||
+			b.Status == domain.BookingStatusRefunded {
+			s.log.Warn("Legacy webhook marked payment FAILED but booking is already terminal/paid", "tx_code", txCode, "booking_id", b.ID, "booking_status", b.Status)
+			return nil
 		}
 		return s.bookingHooks.FinalizeFailedBookingTx(txCtx, b.ID)
 	})
@@ -406,12 +415,19 @@ func (s *PaymentService) HandlePayOSWebhook(ctx context.Context, payload map[str
 		if p.Status == domain.PaymentStatusSuccess || p.Status == domain.PaymentStatusRefunded {
 			return nil
 		}
+		if p.Status == domain.PaymentStatusFailed {
+			s.log.Warn("Ignoring late payOS webhook for FAILED payment", "order_code", orderCode, "booking_id", b.ID)
+			return nil
+		}
 
-		success, _ := payload["success"].(bool)
+		success, hasSuccess := payload["success"].(bool)
 		code := stringField(data, "code")
-		status := "FAILED"
-		if success && code == payOSSuccessCode {
-			status = "PAID"
+		if code == payOSSuccessCode {
+			// Do not let unsigned payload["success"] == false cancel a booking when signed data.code == "00" (PM-4).
+			if hasSuccess && !success {
+				s.log.Warn("Received payOS webhook with signed data.code=00 but unsigned success=false; ignoring", "order_code", orderCode)
+				return nil
+			}
 			rawAmt, exists := data["amount"]
 			if !exists || rawAmt == nil {
 				return domain.NewBusinessException("payOS webhook amount is required")
@@ -423,9 +439,13 @@ func (s *PaymentService) HandlePayOSWebhook(ctx context.Context, payload map[str
 			if err := verifyWebhookAmount(paidAmount, b.FinalAmount); err != nil {
 				return err
 			}
+			if paidAmount > b.FinalAmount {
+				s.log.Warn("PayOS webhook overpayment detected", "order_code", orderCode, "booking_id", b.ID, "expected", b.FinalAmount, "paid", paidAmount)
+			}
+			return s.applyPayOSStatusTx(txCtx, b, p, "PAID", data)
 		}
 
-		return s.applyPayOSStatusTx(txCtx, b, p, status, data)
+		return s.applyPayOSStatusTx(txCtx, b, p, "FAILED", data)
 	})
 }
 
@@ -473,10 +493,11 @@ func (s *PaymentService) CheckPayOSPaymentStatus(ctx context.Context, orderCode,
 	if s.payOSClient == nil {
 		return "", domain.NewBusinessException("payOS is not configured")
 	}
-	status, err := s.payOSClient.GetPaymentStatus(ctx, orderCode)
+	details, err := s.payOSClient.GetPaymentDetails(ctx, orderCode)
 	if err != nil {
 		return "", err
 	}
+	status := details.Status
 
 	result := "PENDING"
 	if err := database.WithTx(ctx, s.db, func(txCtx context.Context, _ *database.Tx) error {
@@ -509,7 +530,12 @@ func (s *PaymentService) CheckPayOSPaymentStatus(ctx context.Context, orderCode,
 			result = "FAILED"
 			return nil
 		}
-		if err := s.applyPayOSStatusTx(txCtx, b, p, status, map[string]any{"payOsStatus": status}); err != nil {
+		upperStatus := strings.ToUpper(strings.TrimSpace(status))
+		if (upperStatus == "PAID" || upperStatus == "SUCCESS") && details.AmountPaid > 0 && details.AmountPaid < b.FinalAmount {
+			s.log.Warn("Rejected underpaid payOS status poll", "order_code", orderCode, "expected", b.FinalAmount, "paid", details.AmountPaid)
+			return nil
+		}
+		if err := s.applyPayOSStatusTx(txCtx, b, p, status, map[string]any{"payOsStatus": status, "amountPaid": details.AmountPaid}); err != nil {
 			return err
 		}
 		if p.Status == domain.PaymentStatusSuccess {
@@ -668,8 +694,13 @@ func (s *PaymentService) checkSePayPaymentStatusInternal(ctx context.Context, or
 			return nil
 		}
 		if p.Status == domain.PaymentStatusFailed || p.Status == domain.PaymentStatusRefunded ||
-			b.Status == domain.BookingStatusExpired || b.Status == domain.BookingStatusCancelled {
+			b.Status == domain.BookingStatusExpired || b.Status == domain.BookingStatusCancelled ||
+			b.Status == domain.BookingStatusRefunded {
 			terminal = "FAILED"
+			return nil
+		}
+		if b.Status == domain.BookingStatusPaid || b.Status == domain.BookingStatusCheckedIn || b.Status == domain.BookingStatusCompleted {
+			terminal = "SUCCESS"
 			return nil
 		}
 		now := s.now()
@@ -704,84 +735,104 @@ func (s *PaymentService) checkSePayPaymentStatusInternal(ctx context.Context, or
 		return "PENDING", nil
 	}
 
-	matched := s.sePayClient.FindMatchingTransaction(ctx, bookingCode, requiredAmount, bookingCreatedAt)
-	if matched == nil {
+	candidates := s.sePayClient.FindMatchingTransactions(ctx, bookingCode, requiredAmount, bookingCreatedAt)
+	if len(candidates) == 0 {
 		return "PENDING", nil
 	}
 
+	type sepayTxIDSetter interface {
+		SetPaymentSePayTxID(ctx context.Context, paymentID int64, sePayTxID string) error
+	}
+
 	result := "PENDING"
-	txBody := func(phaseCtx context.Context) error {
-		return database.WithTx(phaseCtx, s.db, func(txCtx context.Context, _ *database.Tx) error {
-			b, err := s.lockBookingOrNotFound(txCtx, candidate.BookingID)
-			if err != nil {
-				return err
-			}
-			if !isStaff {
-				if err := assertBookingOwnedBy(b, userID); err != nil {
+	for _, matched := range candidates {
+		// Fail-closed: require a numeric SePay transaction ID so deduplication & advisory locking always run (PM-5).
+		if matched.ID == nil {
+			s.log.Warn("Skipping SePay transaction without numeric ID (fail-closed dedup)", "booking_code", bookingCode)
+			continue
+		}
+		mCopy := matched
+		txBody := func(phaseCtx context.Context) error {
+			return database.WithTx(phaseCtx, s.db, func(txCtx context.Context, _ *database.Tx) error {
+				b, err := s.lockBookingOrNotFound(txCtx, candidate.BookingID)
+				if err != nil {
 					return err
 				}
-			}
-			p, err := s.repo.LockPaymentByID(txCtx, candidate.PaymentID)
-			if err != nil {
-				return err
-			}
-			if p == nil || p.BookingID != b.ID {
-				return domain.NewResourceNotFoundException("Payment not found for orderCode: " + orderCode)
-			}
-			if p.Status == domain.PaymentStatusSuccess {
-				result = "SUCCESS"
-				return nil
-			}
-			if p.Status == domain.PaymentStatusFailed || p.Status == domain.PaymentStatusRefunded ||
-				b.Status == domain.BookingStatusExpired || b.Status == domain.BookingStatusCancelled {
-				result = "FAILED"
-				return nil
-			}
+				if !isStaff {
+					if err := assertBookingOwnedBy(b, userID); err != nil {
+						return err
+					}
+				}
+				p, err := s.repo.LockPaymentByID(txCtx, candidate.PaymentID)
+				if err != nil {
+					return err
+				}
+				if p == nil || p.BookingID != b.ID {
+					return domain.NewResourceNotFoundException("Payment not found for orderCode: " + orderCode)
+				}
+				if p.Status == domain.PaymentStatusSuccess {
+					result = "SUCCESS"
+					return nil
+				}
+				if p.Status == domain.PaymentStatusFailed || p.Status == domain.PaymentStatusRefunded ||
+					b.Status == domain.BookingStatusExpired || b.Status == domain.BookingStatusCancelled ||
+					b.Status == domain.BookingStatusRefunded {
+					result = "FAILED"
+					return nil
+				}
+				if b.Status == domain.BookingStatusPaid || b.Status == domain.BookingStatusCheckedIn || b.Status == domain.BookingStatusCompleted {
+					result = "SUCCESS"
+					return nil
+				}
 
-			now := s.now()
-			p.UpdatedAt = &now
-			if matched.Amount == nil || *matched.Amount < b.FinalAmount {
-				s.log.Warn("Rejected underpaid SePay transaction after booking re-lock", "booking_code", b.BookingCode, "expected", b.FinalAmount)
-				return s.repo.UpdatePayment(txCtx, p)
-			}
-			if matched.ID != nil {
-				dup, err := s.repo.ExistsSuccessSePayTxID(txCtx, *matched.ID)
+				now := s.now()
+				p.UpdatedAt = &now
+				if mCopy.Amount == nil || *mCopy.Amount < b.FinalAmount {
+					s.log.Warn("Rejected underpaid SePay transaction after booking re-lock", "booking_code", b.BookingCode, "expected", b.FinalAmount)
+					return s.repo.UpdatePayment(txCtx, p)
+				}
+				dup, err := s.repo.ExistsSuccessSePayTxID(txCtx, *mCopy.ID)
 				if err != nil {
 					return err
 				}
 				if dup {
-					s.log.Warn("Rejected duplicate SePay transaction", "sepay_tx_id", *matched.ID, "booking_code", b.BookingCode)
-					return s.repo.UpdatePayment(txCtx, p)
+					s.log.Warn("Skipping already-claimed SePay transaction", "sepay_tx_id", *mCopy.ID, "booking_code", b.BookingCode)
+					return nil
 				}
-			}
 
-			rawJSON, err := json.Marshal(map[string]any{"sepayTransaction": matched})
-			if err != nil {
-				return domain.NewBusinessException("Cannot serialize payment response")
-			}
-			rawStr := string(rawJSON)
-			p.Amount = b.FinalAmount
-			p.Status = domain.PaymentStatusSuccess
-			p.PaidAt = &now
-			p.RawResponse = &rawStr
-			if err := s.repo.UpdatePayment(txCtx, p); err != nil {
-				return err
-			}
-			if err := s.bookingHooks.FinalizeSuccessfulBookingTx(txCtx, b.ID); err != nil {
-				return err
-			}
-			result = "SUCCESS"
-			return nil
-		})
-	}
-	var phase2Err error
-	if matched.ID != nil {
-		phase2Err = s.repo.WithSePayTxLock(ctx, *matched.ID, txBody)
-	} else {
-		phase2Err = txBody(ctx)
-	}
-	if phase2Err != nil {
-		return "", phase2Err
+				if *mCopy.Amount > b.FinalAmount {
+					s.log.Warn("SePay overpayment recorded", "sepay_tx_id", *mCopy.ID, "booking_code", b.BookingCode, "expected", b.FinalAmount, "received", *mCopy.Amount)
+				}
+				rawJSON, err := json.Marshal(map[string]any{"sepayTransaction": mCopy})
+				if err != nil {
+					return domain.NewBusinessException("Cannot serialize payment response")
+				}
+				rawStr := string(rawJSON)
+				p.Amount = *mCopy.Amount
+				p.Status = domain.PaymentStatusSuccess
+				p.PaidAt = &now
+				p.RawResponse = &rawStr
+				if err := s.repo.UpdatePayment(txCtx, p); err != nil {
+					return err
+				}
+				if setter, ok := s.repo.(sepayTxIDSetter); ok {
+					if err := setter.SetPaymentSePayTxID(txCtx, p.ID, strconv.FormatInt(*mCopy.ID, 10)); err != nil {
+						return err
+					}
+				}
+				if err := s.bookingHooks.FinalizeSuccessfulBookingTx(txCtx, b.ID); err != nil {
+					return err
+				}
+				result = "SUCCESS"
+				return nil
+			})
+		}
+		if err := s.repo.WithSePayTxLock(ctx, *mCopy.ID, txBody); err != nil {
+			return "", err
+		}
+		if result != "PENDING" {
+			return result, nil
+		}
 	}
 	return result, nil
 }
@@ -793,8 +844,13 @@ func (s *PaymentService) MockPaymentSuccess(ctx context.Context, bookingID, user
 		if err != nil {
 			return err
 		}
-		if b.Status == domain.BookingStatusPaid {
-			return domain.NewBusinessException("Booking is already paid")
+		if b.Status == domain.BookingStatusPaid ||
+			b.Status == domain.BookingStatusCheckedIn ||
+			b.Status == domain.BookingStatusCompleted ||
+			b.Status == domain.BookingStatusRefunded ||
+			b.Status == domain.BookingStatusCancelled ||
+			b.Status == domain.BookingStatusExpired {
+			return domain.NewBusinessException("Booking is already paid or cannot accept mock payment")
 		}
 		now := s.now()
 		txCode := mockTxPrefix + b.BookingCode
@@ -1024,6 +1080,9 @@ func (s *PaymentService) CreateStaffCounterPayment(ctx context.Context, req *Pay
 		if b.Status != domain.BookingStatusPending && b.Status != domain.BookingStatusConfirmed {
 			return domain.NewBusinessException("Chỉ có thể ghi nhận thanh toán cho đơn PENDING hoặc CONFIRMED")
 		}
+		if !b.ExpiresAt.IsZero() && !b.ExpiresAt.After(s.now()) {
+			return domain.NewBusinessException("Booking has expired")
+		}
 		amount := b.FinalAmount
 		if parsedAmount != nil {
 			if *parsedAmount != b.FinalAmount {
@@ -1090,6 +1149,9 @@ func (s *PaymentService) UpdateStaffCounterPayment(ctx context.Context, id int64
 	}
 	if req.Status != nil && *req.Status == domain.PaymentStatusRefunded {
 		return nil, domain.NewForbiddenException("Chỉ ADMIN mới có quyền hoàn tiền")
+	}
+	if req.Status != nil && *req.Status == domain.PaymentStatusFailed {
+		return nil, domain.NewForbiddenException("Nhân viên không được phép đánh dấu giao dịch thất bại để hủy đơn")
 	}
 	if req.Provider != nil && *req.Provider != domain.PaymentProviderCash && *req.Provider != domain.PaymentProviderSePay {
 		return nil, domain.NewForbiddenException("Nhân viên chỉ được phép ghi nhận thanh toán CASH hoặc SEPAY")
@@ -1163,8 +1225,33 @@ func (s *PaymentService) updatePaymentValidatedWithRole(
 		if p.Status == domain.PaymentStatusRefunded {
 			return domain.NewBusinessException("Refunded payments cannot be modified")
 		}
-		if isStaff && p.Status == domain.PaymentStatusSuccess {
-			return domain.NewForbiddenException("Nhân viên không được phép chỉnh sửa giao dịch đã thành công")
+		if isStaff {
+			if p.Provider != domain.PaymentProviderCash && p.Provider != domain.PaymentProviderSePay {
+				return domain.NewForbiddenException("Nhân viên chỉ được phép chỉnh sửa giao dịch CASH hoặc SEPAY")
+			}
+			if b.Status != domain.BookingStatusPending && b.Status != domain.BookingStatusConfirmed {
+				return domain.NewBusinessException("Chỉ có thể cập nhật thanh toán cho đơn PENDING hoặc CONFIRMED")
+			}
+			if !b.ExpiresAt.IsZero() && !b.ExpiresAt.After(s.now()) {
+				return domain.NewBusinessException("Booking has expired")
+			}
+			if p.Status == domain.PaymentStatusSuccess {
+				return domain.NewForbiddenException("Nhân viên không được phép chỉnh sửa giao dịch đã thành công")
+			}
+			if req.Status != nil && *req.Status == domain.PaymentStatusSuccess && p.Status == domain.PaymentStatusFailed {
+				return domain.NewBusinessException("Không thể chuyển giao dịch đã thất bại sang thành công")
+			}
+		}
+		if !isStaff && p.Status == domain.PaymentStatusSuccess {
+			if (req.Provider != nil && *req.Provider != p.Provider) ||
+				(parsedAmount != nil && *parsedAmount != p.Amount) ||
+				(strings.TrimSpace(req.TransactionCode) != "" && (p.TransactionCode == nil || req.TransactionCode != *p.TransactionCode)) {
+				return domain.NewBusinessException("Financial fields of a successful payment cannot be modified")
+			}
+		}
+		if req.Status != nil && *req.Status == domain.PaymentStatusSuccess && p.Status != domain.PaymentStatusSuccess &&
+			b.Status != domain.BookingStatusPending && b.Status != domain.BookingStatusConfirmed {
+			return domain.NewBusinessException("Cannot mark another payment SUCCESS for a non-pending booking")
 		}
 		if req.Status != nil && p.Status == domain.PaymentStatusSuccess && (*req.Status == domain.PaymentStatusFailed || *req.Status == domain.PaymentStatusPending) {
 			return domain.NewBusinessException("Successful payments cannot be reverted to pending or failed")
@@ -1331,6 +1418,13 @@ func (s *PaymentService) applyPayOSStatusTx(
 		if err := s.repo.UpdatePayment(ctx, p); err != nil {
 			return err
 		}
+		if b.Status == domain.BookingStatusPaid ||
+			b.Status == domain.BookingStatusCheckedIn ||
+			b.Status == domain.BookingStatusCompleted ||
+			b.Status == domain.BookingStatusRefunded {
+			// Booking is already settled via another path; do NOT call FinalizeFailedBookingTx (prevents rollback loop, PM-3).
+			return nil
+		}
 		hasOther, err := s.repo.HasOtherPendingPayment(ctx, b.ID, p.ID)
 		if err != nil {
 			return err
@@ -1398,8 +1492,12 @@ func (s *PaymentService) validateRedirectURL(requested, defaultURL string) (stri
 		return "", domain.NewBusinessException("Invalid payment redirect URL")
 	}
 	defaultParsed, err := url.Parse(defaultURL)
+	defaultIsHTTPS := err == nil && strings.EqualFold(defaultParsed.Scheme, "https")
+	if defaultIsHTTPS && scheme != "https" {
+		return "", domain.NewBusinessException("Redirect URL must use HTTPS")
+	}
 	matchesDefault := err == nil && defaultParsed.Hostname() != "" && strings.EqualFold(defaultParsed.Hostname(), host)
-	isLocalDev := host == "localhost" || host == "127.0.0.1"
+	isLocalDev := !defaultIsHTTPS && (host == "localhost" || host == "127.0.0.1")
 	if !matchesDefault && !isLocalDev {
 		return "", domain.NewForbiddenException("Redirect URL domain is not allowed")
 	}
@@ -1407,10 +1505,11 @@ func (s *PaymentService) validateRedirectURL(requested, defaultURL string) (stri
 }
 
 func (s *PaymentService) allocateUniquePayOSOrderCode(ctx context.Context, bookingID int64) (int64, error) {
+	const maxJSSafeInt = int64(9007199254740991) // 2^53 - 1
 	baseSuffix := s.now().UnixMilli() % payOSOrderCodeBase
 	for i := int64(0); i < maxOrderCodeAttempts; i++ {
 		suffix := (baseSuffix + i) % payOSOrderCodeBase
-		if bookingID > (int64(^uint64(0)>>1)-suffix)/payOSOrderCodeBase {
+		if bookingID > (maxJSSafeInt-suffix)/payOSOrderCodeBase {
 			return 0, domain.NewConflictException("Unable to allocate unique payment order code, please retry")
 		}
 		candidate := bookingID*payOSOrderCodeBase + suffix

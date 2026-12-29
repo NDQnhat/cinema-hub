@@ -177,38 +177,65 @@ func (c *PayOSClient) CreatePaymentLink(ctx context.Context, p CreatePayOSLinkPa
 	}, nil
 }
 
+// PayOSPaymentDetails captures status and collected amounts returned by GET /v2/payment-requests/{orderCode}.
+type PayOSPaymentDetails struct {
+	Status     string
+	Amount     int64
+	AmountPaid int64
+}
+
 // GetPaymentStatus queries payOS for orderCode's latest status (defaults to "PENDING").
 func (c *PayOSClient) GetPaymentStatus(ctx context.Context, orderCode int64) (string, error) {
-	if err := c.assertConfigured(); err != nil {
+	details, err := c.GetPaymentDetails(ctx, orderCode)
+	if err != nil {
 		return "", err
+	}
+	return details.Status, nil
+}
+
+// GetPaymentDetails queries payOS for orderCode's status, expected amount, and amountPaid.
+func (c *PayOSClient) GetPaymentDetails(ctx context.Context, orderCode int64) (PayOSPaymentDetails, error) {
+	if err := c.assertConfigured(); err != nil {
+		return PayOSPaymentDetails{}, err
 	}
 	endpoint := fmt.Sprintf("%s/v2/payment-requests/%d", c.apiURL, orderCode)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return "", domain.NewBusinessException("Cannot get payOS payment status")
+		return PayOSPaymentDetails{}, domain.NewBusinessException("Cannot get payOS payment status")
 	}
 	c.setAuthHeaders(req)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		c.log.Warn("Cannot get payOS payment status", "order_code", orderCode, "error", err)
-		return "", domain.NewBusinessException("Cannot get payOS payment status")
+		return PayOSPaymentDetails{}, domain.NewBusinessException("Cannot get payOS payment status")
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		c.log.Warn("payOS status returned non-2xx", "order_code", orderCode, "status", resp.StatusCode)
-		return "", domain.NewBusinessException("Cannot get payOS payment status")
+		return PayOSPaymentDetails{}, domain.NewBusinessException("Cannot get payOS payment status")
 	}
 
 	body, err := decodePayOSResponse(resp.Body)
 	if err != nil || body.Code != payOSSuccessCode {
-		return "", domain.NewBusinessException("Cannot get payOS payment status")
+		return PayOSPaymentDetails{}, domain.NewBusinessException("Cannot get payOS payment status")
 	}
+	details := PayOSPaymentDetails{Status: "PENDING"}
 	if status := stringField(body.Data, "status"); status != "" {
-		return status, nil
+		details.Status = status
 	}
-	return "PENDING", nil
+	if rawAmt, ok := body.Data["amount"]; ok && rawAmt != nil {
+		if parsed, pErr := parseAnyInt64(rawAmt); pErr == nil {
+			details.Amount = parsed
+		}
+	}
+	if rawPaid, ok := body.Data["amountPaid"]; ok && rawPaid != nil {
+		if parsed, pErr := parseAnyInt64(rawPaid); pErr == nil {
+			details.AmountPaid = parsed
+		}
+	}
+	return details, nil
 }
 
 // IsValidWebhookSignature verifies a payOS webhook HMAC-SHA256 signature using TreeMap-sorted
@@ -284,12 +311,8 @@ func buildPayOSSignatureData(data map[string]any) (string, error) {
 	var b strings.Builder
 	for _, k := range keys {
 		v := data[k]
-		if v == nil {
-			continue
-		}
-		if s, ok := v.(string); ok && s == "undefined" {
-			continue
-		}
+		// Official payOS convertObjToQueryStr maps null, "null", and "undefined" to empty string ("key=").
+		// Only keys absent from the object are omitted.
 		normalized, err := normalizePayOSSignatureValue(v)
 		if err != nil {
 			return "", err

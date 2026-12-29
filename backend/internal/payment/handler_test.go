@@ -123,8 +123,8 @@ func TestHandlerAll26RoutesMockToggleOptionalBodiesAndUseNumber(t *testing.T) {
 	repo.bookings[10] = &BookingRecord{ID: 10, BookingCode: "BK10", UserID: ptrI64(5), SubtotalTicket: 100000, FinalAmount: 100000, Status: domain.BookingStatusPending, ExpiresAt: now.Add(10 * time.Minute)}
 	repo.bookings[11] = &BookingRecord{ID: 11, BookingCode: "BK11", UserID: ptrI64(5), SubtotalTicket: 100000, FinalAmount: 100000, Status: domain.BookingStatusPaid, ExpiresAt: now.Add(10 * time.Minute)}
 	repo.payments[1] = &PaymentRecord{ID: 1, BookingID: 11, Provider: domain.PaymentProviderVNPay, TransactionCode: strPtr("PAYOS_1000000000012"), Amount: 100000, Status: domain.PaymentStatusPending}
-	repo.payments[2] = &PaymentRecord{ID: 2, BookingID: 11, Provider: domain.PaymentProviderSePay, TransactionCode: strPtr("SEPAY_BK11"), Amount: 100000, Status: domain.PaymentStatusSuccess}
-	repo.refundReqs[1] = &booking.RefundRequestRecord{ID: 1, BookingID: ptrI64(11), UserID: ptrI64(5), PaymentID: ptrI64(2), Amount: 100000, Reason: "r", Status: domain.RefundRequestStatusPending, CreatedAt: now}
+	repo.payments[20] = &PaymentRecord{ID: 20, BookingID: 11, Provider: domain.PaymentProviderSePay, TransactionCode: strPtr("SEPAY_BK11"), Amount: 100000, Status: domain.PaymentStatusSuccess}
+	repo.refundReqs[1] = &booking.RefundRequestRecord{ID: 1, BookingID: ptrI64(11), UserID: ptrI64(5), PaymentID: ptrI64(20), Amount: 100000, Reason: "r", Status: domain.RefundRequestStatusPending, CreatedAt: now}
 	repo.loyaltyCfg = &LoyaltyConfigRecord{LoyaltyConfigRecord: booking.DefaultLoyaltyConfig()}
 	repo.loyaltyProfs[5] = &LoyaltyMemberRecord{UserID: 5, CurrentPoints: 100, TotalEarned: 100, TotalSpend: 100000, TotalTickets: 1, Tier: domain.LoyaltyTierBronze}
 
