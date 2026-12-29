@@ -267,33 +267,47 @@ const PromotionPage: React.FC = () => {
 
   const validateForm = () => {
     const discountValue = Number(formData.discountValue);
+    const minOrderValue = Number(formData.minOrderValue || 0);
+    const maxDiscount = formData.maxDiscount.trim() === "" ? null : Number(formData.maxDiscount);
     const usageLimit = formData.usageLimit === "" ? null : Number(formData.usageLimit);
 
     if (!formData.title.trim() || !formData.date || !formData.endDate) {
       message.warning("Vui lòng điền đầy đủ thông tin bắt buộc");
       return false;
     }
-    if (!Number.isFinite(discountValue) || discountValue < 0) {
-      message.warning("Giá trị giảm giá không hợp lệ");
+    if (!Number.isFinite(discountValue) || discountValue <= 0) {
+      message.warning("Giá trị giảm giá phải lớn hơn 0");
       return false;
     }
     if (formData.discountType === "PERCENT" && discountValue > 100) {
       message.warning("Giảm theo phần trăm không được vượt quá 100%");
       return false;
     }
+    if (!Number.isFinite(minOrderValue) || minOrderValue < 0) {
+      message.warning("Đơn tối thiểu không được âm");
+      return false;
+    }
+    if (maxDiscount !== null && (!Number.isFinite(maxDiscount) || maxDiscount <= 0)) {
+      message.warning("Giảm tối đa phải lớn hơn 0 hoặc để trống");
+      return false;
+    }
+    if (formData.description.trim().length > 255) {
+      message.warning("Mô tả khuyến mãi tối đa 255 ký tự");
+      return false;
+    }
     if (new Date(formData.endDate) < new Date(formData.date)) {
       message.warning("Ngày kết thúc không được trước ngày bắt đầu");
       return false;
     }
-    if (usageLimit != null && (!Number.isInteger(usageLimit) || usageLimit < 0)) {
-      message.warning("Giới hạn lượt dùng không hợp lệ");
+    if (usageLimit != null && (!Number.isInteger(usageLimit) || usageLimit <= 0)) {
+      message.warning("Giới hạn lượt dùng phải là số nguyên lớn hơn 0 hoặc để trống");
       return false;
     }
     return true;
   };
 
   const handleSubmit = async () => {
-    if (!validateForm()) return;
+    if (loading || !validateForm()) return;
 
     try {
       setLoading(true);

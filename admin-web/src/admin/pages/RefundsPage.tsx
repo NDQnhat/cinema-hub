@@ -60,6 +60,7 @@ export default function RefundsPage() {
     expiresIn: number;
     loading: boolean;
   } | null>(null);
+  const proofReqIdRef = React.useRef(0);
 
   const loadRequests = async () => {
     setLoading(true);
@@ -117,9 +118,11 @@ export default function RefundsPage() {
   };
 
   const handleOpenProof = async (item: AdminRefundRequest) => {
+    const reqId = ++proofReqIdRef.current;
     setProofViewer({ item, url: "", expiresIn: 0, loading: true });
     try {
       const signed = await RefundsApis.getProofUrl(item.id);
+      if (reqId !== proofReqIdRef.current) return;
       setProofViewer({
         item,
         url: signed.url,
@@ -127,6 +130,7 @@ export default function RefundsPage() {
         loading: false,
       });
     } catch (err: unknown) {
+      if (reqId !== proofReqIdRef.current) return;
       message.error(getErrorMessage(err, "Không thể lấy liên kết chứng từ bảo mật"));
       setProofViewer(null);
     }
@@ -134,12 +138,21 @@ export default function RefundsPage() {
 
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reviewTarget) return;
+    if (!reviewTarget || submitting) return;
+    if (adminNote.length > 1000) {
+      message.warning("Ghi chú phản hồi tối đa 1000 ký tự");
+      return;
+    }
     setSubmitting(true);
     try {
       if (reviewTarget.action === "APPROVE") {
         if (proofFile) {
           await RefundsApis.uploadProof(reviewTarget.item.id, proofFile);
+          // Prevent re-uploading a duplicate orphan proof if approve fails and admin retries (AW-7)
+          setProofFile(null);
+          setReviewTarget((prev) =>
+            prev ? { ...prev, item: { ...prev.item, hasProof: true } } : prev
+          );
         }
         await RefundsApis.approve(reviewTarget.item.id, adminNote);
         message.success(`Đã duyệt hoàn tiền đơn #${reviewTarget.item.bookingCode}`);
@@ -441,10 +454,12 @@ export default function RefundsPage() {
               </label>
               <textarea
                 rows={3}
+                maxLength={1000}
                 value={adminNote}
                 onChange={(e) => setAdminNote(e.target.value)}
                 className="w-full rounded-lg border border-dark-100 bg-[#0f1115] px-3 py-2 text-sm text-white focus:border-red-500 focus:outline-none"
               />
+              <p className="text-[11px] text-gray-500 mt-1 text-right">{adminNote.length}/1000</p>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">

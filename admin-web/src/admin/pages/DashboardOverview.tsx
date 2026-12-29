@@ -88,7 +88,7 @@ const DashboardOverview = () => {
         return;
       }
 
-      setLoadError(false);
+      setLoadError(results.some((r) => r.status === 'rejected'));
       const [moviesResult, usersResult, bookingsResult, paymentsResult, revenueResult, topMoviesResult] = results;
 
       const moviesRes = moviesResult.status === 'fulfilled' ? moviesResult.value : { movies: [] };
@@ -110,11 +110,12 @@ const DashboardOverview = () => {
         date: item.date,
         revenue: Number(item.revenue || 0),
       }));
+      // Do not substitute 7-day revenue into the "Tổng doanh thu" all-time KPI (AW-11)
       const totalRevenue = paymentsResult.status === 'fulfilled'
         ? payments
           .filter((payment) => payment.status === 'SUCCESS')
           .reduce((sum: number, payment) => sum + Number(payment.amount || 0), 0)
-        : normalizedRevenue.reduce((sum, item) => sum + item.revenue, 0);
+        : 0;
 
       setData({
         totalRevenue,

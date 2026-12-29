@@ -62,8 +62,12 @@ const statusBadge: Record<EventStatus, string> = {
 };
 
 // Helper function to determine event status based on date
+const parseLocalEventDate = (dateStr: string): Date => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr); return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(dateStr); };
 const getEventStatus = (dateStr: string): EventStatus => {
-  const eventDate = new Date(dateStr);
+  if (!dateStr) return "upcoming";
+  const eventDate = parseLocalEventDate(dateStr);
+  if (Number.isNaN(eventDate.getTime())) return "upcoming";
+  eventDate.setHours(0, 0, 0, 0);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
@@ -82,7 +86,9 @@ const getEventStatus = (dateStr: string): EventStatus => {
 
 // Helper function to format date
 const formatDate = (dateStr: string): string => {
-  const date = new Date(dateStr);
+  if (!dateStr) return "—";
+  const date = parseLocalEventDate(dateStr);
+  if (Number.isNaN(date.getTime())) return "—";
   return date.toLocaleDateString("vi-VN", {
     day: "2-digit",
     month: "2-digit",
@@ -247,24 +253,6 @@ const FestivalPage: React.FC = () => {
       setSubmitting(false);
     }
   };
-
-  // Toggle Visibility
-  const handleToggleVisibility = async (event: EventItem) => {
-    try {
-      await FestivalApis.updateFestival(event.id, {
-        isVisible: !event.isVisible,
-      });
-      message.success(
-        event.isVisible ? "Đã ẩn sự kiện" : "Đã hiển thị sự kiện"
-      );
-      fetchFestivals();
-    } catch (error) {
-      console.error("Error toggling visibility:", error);
-      message.error("Có lỗi xảy ra");
-    }
-  };
-
-  void handleToggleVisibility;
 
   // Filter events based on search, type, status and date
   const filteredEvents = events.filter((event) => {
@@ -599,7 +587,7 @@ const FestivalPage: React.FC = () => {
                 onChange={(date) =>
                   setFormData({
                     ...formData,
-                    date: date ? date.toISOString() : "",
+                    date: date ? date.format("YYYY-MM-DD") : "",
                   })
                 }
                 placeholder="Chọn ngày"

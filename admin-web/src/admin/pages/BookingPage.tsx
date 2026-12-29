@@ -40,13 +40,19 @@ interface EnrichedBooking {
 
 const statusBadge = (status: BookingStatus) => {
     switch (status) {
-        case "CONFIRMED":
         case "PAID":
         case "COMPLETED":
             return (
                 <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-green-900/20 text-green-400 border border-green-900/30">
                     <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
                     Đã thanh toán
+                </span>
+            );
+        case "CONFIRMED":
+            return (
+                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-blue-900/20 text-blue-400 border border-blue-900/30">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
+                    Đã xác nhận (chưa TT)
                 </span>
             );
         case "PENDING":
@@ -153,7 +159,7 @@ const BookingPage: React.FC = () => {
     }, []);
 
     const totalBookings = bookings.length;
-    const paidBookings = bookings.filter(b => b.status === "CONFIRMED" || b.status === "PAID" || b.status === "COMPLETED").length;
+    const paidBookings = bookings.filter(b => b.status === "PAID" || b.status === "COMPLETED").length;
     const cancelledBookings = bookings.filter(b => b.status === "CANCELLED" || b.status === "REFUNDED" || b.status === "EXPIRED").length;
 
     return (

@@ -22,11 +22,12 @@ describe('StaffCheckInPage', () => {
     const submitBtn = screen.getByRole('button', { name: 'Check-in' });
     expect(submitBtn).toBeDisabled();
 
-    await userEvent.type(screen.getByPlaceholderText(/TCK_/), '   ');
+    await userEvent.type(screen.getByPlaceholderText(/Token hoặc URL QR/), '   ');
     expect(submitBtn).toBeDisabled();
   });
 
   it('handles valid QR check-in, clears input, and records history', async () => {
+    const qrToken = 'https://cinemahub.vn/checkin?token=qr-token-valid-001';
     vi.mocked(StaffApis.checkInByCode).mockResolvedValue({
       id: 10,
       ticketCode: 'TCK-001',
@@ -36,11 +37,12 @@ describe('StaffCheckInPage', () => {
     });
 
     render(<StaffCheckInPage />);
-    const input = screen.getByPlaceholderText(/TCK_/);
-    await userEvent.type(input, 'TCK-001');
+    const input = screen.getByPlaceholderText(/Token hoặc URL QR/);
+    await userEvent.type(input, qrToken);
     await userEvent.click(screen.getByRole('button', { name: 'Check-in' }));
 
     await waitFor(() => {
+      expect(StaffApis.checkInByCode).toHaveBeenCalledWith(qrToken);
       expect(screen.getByText('HỢP LỆ — CHO PHÉP VÀO RẠP')).toBeInTheDocument();
       expect(screen.getByText(/Mã vé: TCK-001/)).toBeInTheDocument();
       expect(screen.getByText('Lịch sử phiên làm việc (1)')).toBeInTheDocument();
@@ -52,7 +54,7 @@ describe('StaffCheckInPage', () => {
     vi.mocked(StaffApis.checkInByCode).mockRejectedValue(new Error('Vé này đã được sử dụng trước đó'));
 
     render(<StaffCheckInPage />);
-    await userEvent.type(screen.getByPlaceholderText(/TCK_/), 'TCK-USED');
+    await userEvent.type(screen.getByPlaceholderText(/Token hoặc URL QR/), 'qr-token-used');
     await userEvent.click(screen.getByRole('button', { name: 'Check-in' }));
 
     await waitFor(() => {

@@ -5,6 +5,8 @@ describe('safeCssUrl', () => {
   it('returns none for empty or unsafe schemes', () => {
     expect(safeCssUrl('')).toBe('none');
     expect(safeCssUrl('javascript:alert(1)')).toBe('none');
+    expect(safeCssUrl('//evil.test/phish.png')).toBe('none');
+    expect(safeCssUrl('/\\evil.test/phish.png')).toBe('none');
     expect(safeCssUrl('data:text/html,<script>alert(1)</script>')).toBe('none');
   });
 

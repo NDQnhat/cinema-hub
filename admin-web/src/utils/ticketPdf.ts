@@ -368,10 +368,15 @@ export const printBookingTicket = async (booking: TicketPdfBookingData): Promise
   document.body.appendChild(iframe);
 
   const originalTitle = document.title;
+  const printTitle = `CinemaHub-Ticket-${fileCode}`;
+  let cleaned = false;
   const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
     window.setTimeout(() => {
       try {
-        if (document.title !== originalTitle) document.title = originalTitle;
+        // Only restore document.title if another concurrent print job has not taken it over (AW-14)
+        if (document.title === printTitle) document.title = originalTitle;
         iframe.remove();
       } catch {
         // ignore
@@ -401,12 +406,12 @@ export const printBookingTicket = async (booking: TicketPdfBookingData): Promise
       fallbackTimer = null;
     }
     try {
-      document.title = `CinemaHub-Ticket-${fileCode}`;
+      document.title = printTitle;
       frameWin.onafterprint = cleanup;
       frameWin.focus();
       frameWin.print();
     } catch {
-      document.title = originalTitle;
+      if (document.title === printTitle) document.title = originalTitle;
     } finally {
       window.setTimeout(cleanup, 60000);
     }

@@ -27,6 +27,15 @@ import { validateNoSingleSeatGap } from "../../../utils/seatGapRule";
 import { downloadBookingTicketPdf, printBookingTicket } from "../../../utils/ticketPdf";
 
 const BASE_API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080/api/v1";
+const MAX_COMBO_QUANTITY = 50;
+
+const parseStrictCashVnd = (raw: string): number | null => {
+  const trimmed = raw.trim().replace(/\s+/g, "");
+  if (!trimmed) return 0;
+  if (!/^\d+$/.test(trimmed)) return null;
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+};
 
 const todayIso = () => {
   const d = new Date();
@@ -73,9 +82,29 @@ export default function StaffPosPage() {
     transferContent: string;
   } | null>(null);
   const [sepayStatus, setSepayStatus] = useState<"PENDING" | "SUCCESS" | "FAILED">("PENDING");
+  const [sepayChecking, setSepayChecking] = useState(false);
+  const [sepayCancelling, setSepayCancelling] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
 
   const eventSourceRef = useRef<EventSource | null>(null);
+  const showtimesReqIdRef = useRef(0);
+  const seatsReqIdRef = useRef(0);
+  const selectedSeatIdsRef = useRef<number[]>([]);
+  const sepayFinalizedRef = useRef(false);
+
+  useEffect(() => {
+    selectedSeatIdsRef.current = selectedSeatIds;
+  }, [selectedSeatIds]);
+
+  useEffect(() => {
+    if (!sepaySession && !submitting) return;
+    const onBeforeUnload = (evt: BeforeUnloadEvent) => {
+      evt.preventDefault();
+      evt.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [sepaySession, submitting]);
 
   const refreshCombos = useCallback(async () => {
     try {
@@ -111,6 +140,7 @@ export default function StaffPosPage() {
 
   const loadShowtimes = useCallback(async () => {
     if (!selectedCinemaId || !selectedDate) return;
+    const reqId = ++showtimesReqIdRef.current;
     setLoadingShowtimes(true);
     setSelectedShowtimeId(0);
     setSeats([]);
@@ -122,14 +152,16 @@ export default function StaffPosPage() {
         selectedDate,
         cinemaObj?.name || ""
       );
+      if (reqId !== showtimesReqIdRef.current) return;
       setShowtimes(list);
       if (list.length > 0) {
         setSelectedShowtimeId(list[0].id);
       }
     } catch (err: unknown) {
+      if (reqId !== showtimesReqIdRef.current) return;
       message.error(getErrorMessage(err, "Không thể tải suất chiếu"));
     } finally {
-      setLoadingShowtimes(false);
+      if (reqId === showtimesReqIdRef.current) setLoadingShowtimes(false);
     }
   }, [selectedCinemaId, selectedDate, cinemas]);
 
@@ -142,14 +174,17 @@ export default function StaffPosPage() {
 
   const loadSeats = useCallback(async (stId: number) => {
     if (!stId) return;
+    const reqId = ++seatsReqIdRef.current;
     setLoadingSeats(true);
     try {
       const data = await StaffApis.getSeatsByShowtime(stId);
+      if (reqId !== seatsReqIdRef.current) return;
       setSeats(data);
     } catch (err: unknown) {
+      if (reqId !== seatsReqIdRef.current) return;
       message.error(getErrorMessage(err, "Không thể tải sơ đồ ghế"));
     } finally {
-      setLoadingSeats(false);
+      if (reqId === seatsReqIdRef.current) setLoadingSeats(false);
     }
   }, []);
 
@@ -157,6 +192,7 @@ export default function StaffPosPage() {
   useEffect(() => {
     if (!selectedShowtimeId) return;
     const initTimer = window.setTimeout(() => {
+      setSeats([]);
       setSelectedSeatIds([]);
       void loadSeats(selectedShowtimeId);
     }, 0);
@@ -188,11 +224,10 @@ export default function StaffPosPage() {
         );
 
         if (nextStatus !== "AVAILABLE") {
-          setSelectedSeatIds((prev) => {
-            if (!prev.includes(targetId)) return prev;
+          if (selectedSeatIdsRef.current.includes(targetId)) {
             message.warning("Một ghế bạn đang chọn vừa được khách/quầy khác giữ hoặc đặt");
-            return prev.filter((id) => id !== targetId);
-          });
+            setSelectedSeatIds((prev) => prev.filter((id) => id !== targetId));
+          }
         }
       } catch {
         // ignore malformed SSE chunk
@@ -276,9 +311,10 @@ export default function StaffPosPage() {
   };
 
   const updateComboQty = (combo: StaffComboOption, delta: number) => {
+    const maxAllowed = Math.min(combo.stock, MAX_COMBO_QUANTITY);
     setComboQty((prev) => {
       const current = prev[combo.id] || 0;
-      const next = Math.max(0, Math.min(combo.stock, current + delta));
+      const next = Math.max(0, Math.min(maxAllowed, current + delta));
       return { ...prev, [combo.id]: next };
     });
   };
@@ -315,9 +351,12 @@ export default function StaffPosPage() {
   };
 
   const createPendingBookingWithCombos = async (): Promise<StaffBookingItem> => {
-    // Re-check local stock bounds before creating booking
+    // Re-check local stock and backend max quantity bounds before creating booking (AW-5)
     for (const combo of combos) {
       const qty = comboQty[combo.id] || 0;
+      if (qty > MAX_COMBO_QUANTITY) {
+        throw new Error(`Mỗi combo tối đa ${MAX_COMBO_QUANTITY} phần trên một đơn.`);
+      }
       if (qty > combo.stock) {
         throw new Error(`Combo "${combo.name}" chỉ còn ${combo.stock} phần trong kho.`);
       }
@@ -341,7 +380,7 @@ export default function StaffPosPage() {
     }
   };
 
-  const finalizeReceipt = async (bookingId: number, cashInfo?: { given: number; change: number }) => {
+  const finalizeReceipt = useCallback(async (bookingId: number, cashInfo?: { given: number; change: number }) => {
     const finalized = await StaffApis.getBookingById(bookingId);
     setCashSummary(cashInfo ?? null);
     setCompletedBooking(finalized);
@@ -349,7 +388,7 @@ export default function StaffPosPage() {
     setSelectedSeatIds([]);
     setComboQty({});
     await Promise.all([loadSeats(selectedShowtimeId), refreshCombos()]);
-  };
+  }, [loadSeats, refreshCombos, selectedShowtimeId]);
 
   const handleCheckout = async () => {
     if (!selectedShowtimeId) {
@@ -381,6 +420,7 @@ export default function StaffPosPage() {
       const pendingBooking = await createPendingBookingWithCombos();
       createdBookingId = pendingBooking.id;
       const qr = await StaffApis.createSePayQr(pendingBooking.id);
+      sepayFinalizedRef.current = false;
       setSepayStatus("PENDING");
       setSepaySession({
         bookingId: pendingBooking.id,
@@ -405,18 +445,23 @@ export default function StaffPosPage() {
   };
 
   const handleConfirmCashPayment = async () => {
-    const given = Math.floor(Number(cashGivenInput.replace(/[^0-9]/g, "")));
-    if (!Number.isFinite(given) || given < grandTotal) {
+    const parsedGiven = parseStrictCashVnd(cashGivenInput);
+    if (parsedGiven === null) {
+      message.warning("Vui lòng chỉ nhập số tiền nguyên không âm (không chứa dấu chấm, phẩy hoặc dấu trừ)");
+      return;
+    }
+    if (parsedGiven < grandTotal) {
       message.warning(`Số tiền khách đưa phải ít nhất ${grandTotal.toLocaleString("vi-VN")}đ`);
       return;
     }
     setSubmitting(true);
     let createdBookingId: number | null = null;
+    let paymentCommitted = false;
     try {
       const refreshedBeforePay = await createPendingBookingWithCombos();
       createdBookingId = refreshedBeforePay.id;
       const due = refreshedBeforePay.finalAmount || grandTotal;
-      if (given < due) {
+      if (parsedGiven < due) {
         await cancelPendingBookingBestEffort(createdBookingId);
         createdBookingId = null;
         message.warning(`Tổng thực tế là ${due.toLocaleString("vi-VN")}đ, vui lòng nhập đủ tiền khách đưa`);
@@ -427,9 +472,20 @@ export default function StaffPosPage() {
         amount: due,
         provider: "CASH",
       });
+      paymentCommitted = true;
       setCashModalOpen(false);
-      await finalizeReceipt(refreshedBeforePay.id, { given, change: given - due });
+      await finalizeReceipt(refreshedBeforePay.id, { given: parsedGiven, change: parsedGiven - due });
     } catch (err: unknown) {
+      if (paymentCommitted) {
+        // Payment already committed — never cancel or ask cashier to double-charge (AW-6)
+        setSelectedSeatIds([]);
+        setComboQty({});
+        message.warning(
+          `Đã ghi nhận thu tiền cho đơn #${createdBookingId ?? ""} nhưng chưa tải được biên nhận. Vui lòng kiểm tra mục Đơn đặt vé, KHÔNG thu tiền lại.`
+        );
+        await Promise.all([loadSeats(selectedShowtimeId), refreshCombos()]);
+        return;
+      }
       await cancelPendingBookingBestEffort(createdBookingId);
       const status = getErrorStatus(err);
       const errMsg = getErrorMessage(err, "Đặt vé tại quầy thất bại");
@@ -449,10 +505,12 @@ export default function StaffPosPage() {
     if (!sepaySession || sepayStatus !== "PENDING") return;
     let active = true;
     const poll = async () => {
+      if (sepayFinalizedRef.current) return;
       try {
         const st = await StaffApis.checkSePayStatus(sepaySession.orderCode);
-        if (!active) return;
+        if (!active || sepayFinalizedRef.current) return;
         if (st === "SUCCESS" || st === "PAID") {
+          sepayFinalizedRef.current = true;
           setSepayStatus("SUCCESS");
           const bkId = sepaySession.bookingId;
           setSepaySession(null);
@@ -470,10 +528,9 @@ export default function StaffPosPage() {
       active = false;
       window.clearInterval(timer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sepaySession, sepayStatus]);
+  }, [sepaySession, sepayStatus, finalizeReceipt]);
 
-  const parsedCashGiven = Math.floor(Number(cashGivenInput.replace(/[^0-9]/g, ""))) || 0;
+  const parsedCashGiven = parseStrictCashVnd(cashGivenInput) ?? 0;
   const cashChange = parsedCashGiven - grandTotal;
 
   const handleDownloadPdf = async () => {
@@ -697,7 +754,7 @@ export default function StaffPosPage() {
                         <button
                           type="button"
                           onClick={() => updateComboQty(combo, 1)}
-                          disabled={q >= combo.stock}
+                          disabled={q >= Math.min(combo.stock, MAX_COMBO_QUANTITY)}
                           className="h-6 w-6 rounded border border-dark-100 text-xs text-gray-300 disabled:opacity-40"
                         >
                           +
@@ -916,7 +973,14 @@ export default function StaffPosPage() {
               type="text"
               inputMode="numeric"
               value={cashGivenInput}
-              onChange={(e) => setCashGivenInput(e.target.value.replace(/[^0-9]/g, ""))}
+              onChange={(e) => {
+                const raw = e.target.value;
+                if (raw === "" || /^\d+$/.test(raw)) {
+                  setCashGivenInput(raw);
+                } else {
+                  message.warning("Tiền mặt chỉ chấp nhận số nguyên không âm");
+                }
+              }}
               placeholder="Nhập số tiền khách đưa..."
               className="w-full rounded-lg border border-dark-100 bg-[#0f1115] px-3 py-2.5 text-lg font-bold text-white tabular-nums focus:border-red-500 focus:outline-none"
             />
@@ -975,10 +1039,22 @@ export default function StaffPosPage() {
       {/* SePay Transfer QR Modal */}
       <Modal
         open={Boolean(sepaySession)}
+        maskClosable={false}
         onCancel={() => {
-          setSepaySession(null);
-          setSepayStatus("PENDING");
-          void loadSeats(selectedShowtimeId);
+          if (sepayCancelling) return;
+          Modal.confirm({
+            title: "Đóng cửa sổ QR SePay?",
+            content: "Đơn chờ thanh toán vẫn được giữ trong hệ thống và giỏ hiện tại sẽ được xóa để tránh bán trùng ghế.",
+            okText: "Giữ đơn & đóng",
+            cancelText: "Ở lại",
+            onOk: () => {
+              setSepaySession(null);
+              setSepayStatus("PENDING");
+              setSelectedSeatIds([]);
+              setComboQty({});
+              void Promise.all([loadSeats(selectedShowtimeId), refreshCombos()]);
+            },
+          });
         }}
         footer={null}
         title="Khách hàng quét QR chuyển khoản (SePay)"
@@ -1018,10 +1094,16 @@ export default function StaffPosPage() {
 
             <div className="flex flex-wrap justify-end gap-2 pt-1">
               <Button
+                loading={sepayChecking}
+                disabled={sepayChecking || sepayCancelling}
                 onClick={async () => {
+                  if (sepayChecking || sepayFinalizedRef.current) return;
+                  setSepayChecking(true);
                   try {
                     const st = await StaffApis.checkSePayStatus(sepaySession.orderCode);
+                    if (sepayFinalizedRef.current) return;
                     if (st === "SUCCESS" || st === "PAID") {
+                      sepayFinalizedRef.current = true;
                       const bkId = sepaySession.bookingId;
                       setSepayStatus("SUCCESS");
                       setSepaySession(null);
@@ -1031,6 +1113,8 @@ export default function StaffPosPage() {
                     }
                   } catch {
                     message.error("Không thể kiểm tra giao dịch lúc này");
+                  } finally {
+                    setSepayChecking(false);
                   }
                 }}
               >
@@ -1038,7 +1122,11 @@ export default function StaffPosPage() {
               </Button>
               <Button
                 danger
+                loading={sepayCancelling}
+                disabled={sepayCancelling || sepayChecking}
                 onClick={async () => {
+                  if (sepayCancelling) return;
+                  setSepayCancelling(true);
                   const bkId = sepaySession.bookingId;
                   try {
                     await StaffApis.updateBookingStatus(bkId, "CANCELLED");
@@ -1046,6 +1134,8 @@ export default function StaffPosPage() {
                   } catch (err: unknown) {
                     message.error(getErrorMessage(err, "Không thể hủy đơn lúc này"));
                     return;
+                  } finally {
+                    setSepayCancelling(false);
                   }
                   setSepaySession(null);
                   setSepayStatus("PENDING");
@@ -1057,11 +1147,14 @@ export default function StaffPosPage() {
                 Hủy đơn &amp; nhả ghế
               </Button>
               <Button
+                disabled={sepayCancelling}
                 onClick={() => {
                   message.info("Đã giữ đơn ở trạng thái chờ thanh toán.");
                   setSepaySession(null);
                   setSepayStatus("PENDING");
-                  void loadSeats(selectedShowtimeId);
+                  setSelectedSeatIds([]);
+                  setComboQty({});
+                  void Promise.all([loadSeats(selectedShowtimeId), refreshCombos()]);
                 }}
               >
                 Giữ đơn chờ thanh toán

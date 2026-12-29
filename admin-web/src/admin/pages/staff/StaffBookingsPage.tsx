@@ -138,8 +138,10 @@ export default function StaffBookingsPage() {
           <option value="ALL">Mọi trạng thái</option>
           <option value="PAID">Đã thanh toán (PAID)</option>
           <option value="CHECKED_IN">Đã soát vé (CHECKED_IN)</option>
+          <option value="COMPLETED">Hoàn tất (COMPLETED)</option>
           <option value="PENDING">Đang chờ (PENDING)</option>
           <option value="CONFIRMED">Đã xác nhận</option>
+          <option value="EXPIRED">Hết hạn (EXPIRED)</option>
           <option value="CANCELLED">Đã hủy</option>
           <option value="REFUNDED">Đã hoàn tiền</option>
         </select>

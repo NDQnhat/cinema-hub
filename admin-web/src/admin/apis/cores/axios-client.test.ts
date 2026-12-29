@@ -93,4 +93,30 @@ describe('axiosClient interceptors (admin-web)', () => {
       window.removeEventListener('admin:auth-cleared', clearedSpy);
     }
   });
+
+  it('rejects refreshed session belonging to a non-portal USER role and clears auth (AW-14)', async () => {
+    localStorage.setItem('accessToken', 'old-admin-token');
+    const clearedSpy = vi.fn();
+    window.addEventListener('admin:auth-cleared', clearedSpy);
+
+    vi.spyOn(axios, 'post').mockResolvedValue({
+      data: {
+        data: {
+          access_token: 'user-token',
+          user: { id: 9, email: 'user@cinema.local', full_name: 'Customer', role: 'USER', is_active: true },
+        },
+      },
+    });
+    axiosClient.defaults.adapter = async (config) => {
+      throw make401(config);
+    };
+
+    try {
+      await expect(axiosClient.get('/admin/users')).rejects.toThrow('portal access');
+      expect(localStorage.getItem('accessToken')).toBeNull();
+      expect(clearedSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('admin:auth-cleared', clearedSpy);
+    }
+  });
 });

@@ -130,7 +130,7 @@ export default function StaffCheckInPage() {
                   autoFocus
                   value={qrInput}
                   onChange={(e) => setQrInput(e.target.value)}
-                  placeholder="TCK_... hoặc URL/token QR"
+                  placeholder="Token hoặc URL QR đầy đủ từ vé"
                   className="w-full rounded-lg border border-dark-100 bg-[#0f1115] pl-10 pr-4 py-3 text-sm text-white placeholder-gray-500 focus:border-red-500 focus:outline-none font-mono"
                 />
               </div>
@@ -158,7 +158,7 @@ export default function StaffCheckInPage() {
               </span>
               <input
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/gif"
                 disabled={uploading}
                 onChange={handleUploadQrImage}
                 className="hidden"

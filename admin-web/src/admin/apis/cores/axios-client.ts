@@ -6,6 +6,7 @@ const cacheBusterParam = "_t";
 
 export const axiosClient = axios.create({
   baseURL: apiUrl,
+  timeout: 30000,
   headers: {
     "Content-Type": "application/json",
   },
@@ -13,7 +14,15 @@ export const axiosClient = axios.create({
   withCredentials: true,
 });
 
+const isPortalRole = (role: unknown): boolean => {
+  const s = String(role ?? "").trim().toUpperCase();
+  return s === "ADMIN" || s === "ROLE_ADMIN" || s === "STAFF" || s === "ROLE_STAFF";
+};
+
+let logoutEpoch = 0;
+
 const clearAuthStorage = () => {
+  logoutEpoch += 1;
   localStorage.removeItem("accessToken");
   // refreshToken KHÔNG còn trong localStorage — nằm trong HttpOnly Cookie
   localStorage.removeItem("userData");
@@ -92,6 +101,7 @@ axiosClient.interceptors.response.use(
     }
 
     originalRequest._retry = true;
+    const epochAtStart = logoutEpoch;
 
     try {
       // Gửi refresh request — trình duyệt tự đính kèm HttpOnly Cookie refreshToken
@@ -101,7 +111,7 @@ axiosClient.interceptors.response.use(
           .post(
             `${apiUrl}/auth/refresh`,
             {},
-            { headers: { "Content-Type": "application/json" }, withCredentials: true },
+            { headers: { "Content-Type": "application/json" }, withCredentials: true, timeout: 15000 },
           )
           .then((res) => {
             const data = res.data?.data;
@@ -110,13 +120,19 @@ axiosClient.interceptors.response.use(
             if (!newAccessToken) {
               throw new Error("Invalid refresh token response");
             }
-
-            localStorage.setItem("accessToken", newAccessToken);
-            // refreshToken mới được server ghi tự động qua Set-Cookie
+            if (epochAtStart !== logoutEpoch) {
+              throw new Error("Session cleared during refresh");
+            }
             if (data.user) {
               const normalized = normalizeUser(data.user);
+              if (!isPortalRole(normalized.role)) {
+                throw new Error("Refreshed account does not have portal access");
+              }
+              localStorage.setItem("accessToken", newAccessToken);
               localStorage.setItem("userData", JSON.stringify(normalized));
               window.dispatchEvent(new CustomEvent("admin:auth-refreshed", { detail: normalized }));
+            } else {
+              localStorage.setItem("accessToken", newAccessToken);
             }
 
             return newAccessToken;

@@ -48,11 +48,16 @@ export default function UsersPage() {
   const fetchUsers = async () => {
     try {
       // Batch-fetch in 3 parallel requests instead of 1 + N + M waterfall
-      const [usersData, bookingsData, paymentsData] = await Promise.all([
+      const [usersData, bookingsResult, paymentsResult] = await Promise.all([
         AdminApis.user.getAll(),
-        AdminApis.bookings.getAll().catch(() => []),
-        AdminApis.payments.getAll().catch(() => []),
+        AdminApis.bookings.getAll().then((d) => ({ ok: true as const, data: d })).catch(() => ({ ok: false as const, data: [] })),
+        AdminApis.payments.getAll().then((d) => ({ ok: true as const, data: d })).catch(() => ({ ok: false as const, data: [] })),
       ]);
+      const bookingsData = bookingsResult.data;
+      const paymentsData = paymentsResult.data;
+      if (!bookingsResult.ok || !paymentsResult.ok) {
+        message.warning('Một phần dữ liệu đơn vé/thanh toán không tải được; thống kê chi tiêu có thể chưa đầy đủ.');
+      }
 
       const bookingUserById = new Map<string, string>();
       for (const booking of bookingsData || []) {

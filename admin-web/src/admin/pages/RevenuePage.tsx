@@ -143,8 +143,8 @@ const formatChartLabel = (key: string, groupBy: 'day' | 'month') => {
 
 const csvEscape = (value: string | number | undefined) => {
   const raw = String(value ?? '');
-  // Neutralize CSV/Excel formula injection (OWASP)
-  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  // Neutralize CSV/Excel formula injection including leading-whitespace variants (OWASP / AW-11)
+  const safe = /^[=+\-@\t\r]/.test(raw.trimStart()) || /^[\t\r]/.test(raw) ? `'${raw}` : raw;
   return `"${safe.replace(/"/g, '""')}"`;
 };
 

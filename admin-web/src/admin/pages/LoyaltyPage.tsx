@@ -59,7 +59,7 @@ export default function LoyaltyPage() {
 
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!config) return;
+    if (!config || savingConfig) return;
     if (config.vndPerPoint <= 0 || config.pointRedeemValueVnd < 0) {
       message.warning("Tỷ lệ tích điểm phải > 0 và giá trị quy đổi không được âm");
       return;
@@ -70,6 +70,10 @@ export default function LoyaltyPage() {
     }
     if (config.silverMultiplier <= 0 || config.goldMultiplier <= 0 || config.platinumMultiplier <= 0) {
       message.warning("Hệ số nhân điểm các hạng phải lớn hơn 0");
+      return;
+    }
+    if (config.silverMultiplier > config.goldMultiplier || config.goldMultiplier > config.platinumMultiplier) {
+      message.warning("Hệ số nhân điểm phải tăng dần theo hạng (Silver ≤ Gold ≤ Platinum)");
       return;
     }
     setSavingConfig(true);
@@ -86,7 +90,7 @@ export default function LoyaltyPage() {
 
   const handleAdjustPoints = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adjustTarget) return;
+    if (!adjustTarget || adjustSaving) return;
     const delta = Number(adjustDelta);
     if (!Number.isInteger(delta) || delta === 0) {
       message.warning("Số điểm điều chỉnh phải là số nguyên khác 0");
@@ -94,6 +98,10 @@ export default function LoyaltyPage() {
     }
     if (!adjustReason.trim()) {
       message.warning("Vui lòng nhập lý do điều chỉnh");
+      return;
+    }
+    if (adjustReason.trim().length > 247) {
+      message.warning("Lý do điều chỉnh tối đa 247 ký tự");
       return;
     }
     setAdjustSaving(true);
@@ -311,6 +319,7 @@ export default function LoyaltyPage() {
               <input
                 type="text"
                 required
+                maxLength={247}
                 value={adjustReason}
                 onChange={(e) => setAdjustReason(e.target.value)}
                 className="w-full rounded-lg border border-dark-100 bg-[#0f1115] px-3 py-2 text-sm text-white"

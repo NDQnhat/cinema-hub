@@ -6,6 +6,7 @@ import { Plus, Edit, Trash2, Search, ChevronDown, ChevronRight } from 'lucide-re
 import ScreenModal from '../../components/ScreenModal';
 import { SoftDeleteBlockedModal, SoftDeleteConfirmModal } from '../../components/SoftDeleteModals';
 import { AdminApis } from '../apis';
+import { adaptDeletePreview } from '../apis/cores/screens.apis';
 import type { RoomType } from '../../types/enum_type/RoomType';
 import type { CinemaResponseDTO } from '../../types/response_type/CinemaResponseDto';
 import type { ScreenRoomResponseDTO } from '../../types/response_type/ScreenRoomResponseDto';
@@ -144,9 +145,8 @@ const ScreensSeatsPage = () => {
         } catch (err: unknown) {
             if (axios.isAxiosError(err)) {
                 const body = asRecord(err.response?.data);
-                const preview = body.data as SoftDeletePreviewDTO | undefined;
-                if (body.code === 'SOFT_DELETE_BLOCKED' && preview) {
-                    setBlockedPreview(preview);
+                if (body.code === 'SOFT_DELETE_BLOCKED' && body.data) {
+                    setBlockedPreview(adaptDeletePreview(body.data));
                     return;
                 }
             }
@@ -167,10 +167,9 @@ const ScreensSeatsPage = () => {
         } catch (err: unknown) {
             if (axios.isAxiosError(err)) {
                 const body = asRecord(err.response?.data);
-                const preview = body.data as SoftDeletePreviewDTO | undefined;
-                if (body.code === 'SOFT_DELETE_BLOCKED' && preview) {
+                if (body.code === 'SOFT_DELETE_BLOCKED' && body.data) {
                     setDeletePreview(null);
-                    setBlockedPreview(preview);
+                    setBlockedPreview(adaptDeletePreview(body.data));
                     return;
                 }
             }

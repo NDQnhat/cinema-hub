@@ -155,8 +155,11 @@ const NewsPage: React.FC = () => {
     });
   };
 
-  const formatDate = (date: string) =>
-    new Date(date).toLocaleDateString("vi-VN");
+  const formatDate = (date?: string) => {
+    if (!date) return "—";
+    const parsed = new Date(date);
+    return Number.isNaN(parsed.getTime()) ? "—" : parsed.toLocaleDateString("vi-VN");
+  };
 
   return (
     <main className="flex-1 w-full max-w-7xl mx-auto px-6 py-10 flex flex-col gap-8">

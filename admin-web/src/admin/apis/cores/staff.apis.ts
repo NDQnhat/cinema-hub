@@ -120,9 +120,9 @@ const adaptBooking = (rawInput: unknown): StaffBookingItem => {
       ? raw.combos.map((rawCombo) => {
           const c = asRecord(rawCombo);
           return {
-            concessionName: String(val(c, "concessionName", "concession_name", "name") || "Combo"),
+            concessionName: String(val(c, "comboName", "combo_name", "concessionName", "concession_name", "name") || "Combo"),
             quantity: toNum(c.quantity, 1),
-            unitPrice: toNum(val(c, "unitPrice", "unit_price")),
+            unitPrice: toNum(val(c, "price", "unitPrice", "unit_price", "comboPrice", "combo_price")),
           };
         })
       : [],
