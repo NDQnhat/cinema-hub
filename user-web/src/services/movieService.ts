@@ -17,24 +17,25 @@ const movieService = {
   },
   searchMovies: async (params: { keyword?: string; genre?: string; genreId?: number; type?: string; country?: string; year?: number; page?: number; size?: number }): Promise<Movie[]> => {
     const { genre, ...rest } = params;
+    void genre; // do not alias free-text genre name into backend MovieType enum (UW-10)
     const res = await axiosClient.get('/movies/search', {
       params: {
+        size: 100,
         ...rest,
-        type: params.type || genre,
       },
     });
     return unwrapPaged(res.data, mapMovie).content;
   },
   getMoviesByType: async (type: string): Promise<Movie[]> => {
-    const res = await axiosClient.get('/movies/by-type', { params: { type, size: 24 } });
+    const res = await axiosClient.get('/movies/by-type', { params: { type, size: 100 } });
     return unwrapPaged(res.data, mapMovie).content;
   },
   getMoviesByGenre: async (genreId: number): Promise<Movie[]> => {
-    const res = await axiosClient.get('/movies/search', { params: { genreId, size: 24 } });
+    const res = await axiosClient.get('/movies/search', { params: { genreId, size: 100 } });
     return unwrapPaged(res.data, mapMovie).content;
   },
   sortByDuration: async (order: 'asc' | 'desc'): Promise<Movie[]> => {
-    const res = await axiosClient.get('/movies/sort-by-duration', { params: { order, size: 24 } });
+    const res = await axiosClient.get('/movies/sort-by-duration', { params: { order, size: 100 } });
     return unwrapPaged(res.data, mapMovie).content;
   },
   getNowShowing: async (): Promise<Movie[]> => {

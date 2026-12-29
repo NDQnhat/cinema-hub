@@ -27,10 +27,15 @@ const ProfilePage: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedName = form.fullName.trim();
+    if (!trimmedName) {
+      showError('Họ và tên không được để trống');
+      return;
+    }
     setLoading(true);
     try {
       const updated = await authService.updateProfile({
-        fullName: form.fullName.trim(),
+        fullName: trimmedName,
         phone: form.phone.trim(),
       });
       setUser(updated);
@@ -58,6 +63,12 @@ const ProfilePage: React.FC = () => {
       });
       showSuccess('Đổi mật khẩu thành công. Vui lòng đăng nhập lại!');
       setPwForm({ oldPassword: '', newPassword: '', confirmPassword: '' });
+      const [{ default: useBookingStore }, { default: usePaymentStore }] = await Promise.all([
+        import('../../stores/bookingStore'),
+        import('../../stores/paymentStore'),
+      ]);
+      useBookingStore.getState().resetBooking();
+      usePaymentStore.getState().resetPayment();
       clearAuth();
       navigate('/login', { replace: true });
     } catch (err) {

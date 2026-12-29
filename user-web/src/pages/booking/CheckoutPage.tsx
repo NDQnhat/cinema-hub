@@ -62,11 +62,22 @@ const CheckoutPage: React.FC = () => {
   const [loyaltyProfile, setLoyaltyProfile] = useState<LoyaltyProfile | null>(null);
   const [pointsInput, setPointsInput] = useState('');
   const [redeemingPoints, setRedeemingPoints] = useState(false);
+  const [expireRetryTick, setExpireRetryTick] = useState(0);
   const timeoutHandledRef = useRef(false);
+  const timeoutBackoffTimerRef = useRef<number | null>(null);
   const isMockEnabled = import.meta.env.VITE_MOCK_PAYMENT === 'true';
 
+  const parsedBookingId = bookingId && /^\d+$/.test(bookingId) ? Number(bookingId) : null;
+  const validBookingId = parsedBookingId && parsedBookingId > 0 ? parsedBookingId : null;
+
   useEffect(() => {
-    if (!bookingId) return;
+    if (!bookingId || !validBookingId) {
+      const invalidTimer = window.setTimeout(() => {
+        setLoading(false);
+        setLoadError('Mã đơn đặt vé không hợp lệ');
+      }, 0);
+      return () => window.clearTimeout(invalidTimer);
+    }
     let active = true;
     const timer = window.setTimeout(() => {
       if (!active) return;
@@ -77,11 +88,15 @@ const CheckoutPage: React.FC = () => {
       setSepayPayment(null);
       setLoadError(null);
       timeoutHandledRef.current = false;
+      if (timeoutBackoffTimerRef.current !== null) {
+        window.clearTimeout(timeoutBackoffTimerRef.current);
+        timeoutBackoffTimerRef.current = null;
+      }
       setLoading(true);
 
       Promise.all([
-        bookingService.getBookingById(Number(bookingId)),
-        promotionService.getSavedPromotions(),
+        bookingService.getBookingById(validBookingId),
+        promotionService.getSavedPromotions().catch(() => []),
         loyaltyService.getMyProfile().catch(() => null),
       ]).then(([b, promos, lp]) => {
         if (!active) return;
@@ -90,7 +105,7 @@ const CheckoutPage: React.FC = () => {
         setLoyaltyProfile(lp);
         if (b.status === 'PENDING' || b.status === 'CONFIRMED') {
           const saved = readStoredSepaySession(bookingId);
-          if (saved?.qrCode && saved.orderCode) {
+          if (saved?.qrCode && saved.orderCode && saved.amount === b.totalAmount) {
             setSepayData({
               qrCode: saved.qrCode,
               orderCode: saved.orderCode,
@@ -100,6 +115,8 @@ const CheckoutPage: React.FC = () => {
             setSepayPayment(saved);
             setPaymentStatus('PENDING');
             setShowQR(true);
+          } else if (saved) {
+            clearStoredSepaySession(bookingId);
           }
         } else {
           clearStoredSepaySession(bookingId);
@@ -114,9 +131,13 @@ const CheckoutPage: React.FC = () => {
     return () => {
       active = false;
       window.clearTimeout(timer);
+      if (timeoutBackoffTimerRef.current !== null) {
+        window.clearTimeout(timeoutBackoffTimerRef.current);
+        timeoutBackoffTimerRef.current = null;
+      }
       resetPayment();
     };
-  }, [bookingId, resetPayment, setAppliedPromotion, setPaymentStatus, setSepayData]);
+  }, [bookingId, validBookingId, resetPayment, setAppliedPromotion, setPaymentStatus, setSepayData]);
 
   useEffect(() => {
     if (!booking?.expiresAt || !['PENDING', 'CONFIRMED'].includes(booking.status)) {
@@ -143,11 +164,22 @@ const CheckoutPage: React.FC = () => {
   }, [booking?.expiresAt, booking?.status]);
 
   useEffect(() => {
-    if (!bookingId || !booking || remainingSeconds !== 0 || timeoutHandledRef.current) return;
+    if (!bookingId || !validBookingId || !booking || remainingSeconds !== 0 || timeoutHandledRef.current) return;
     if (booking.status !== 'PENDING' && booking.status !== 'CONFIRMED') return;
 
     timeoutHandledRef.current = true;
-    void bookingService.expireBooking(Number(bookingId))
+    const scheduleRetry = () => {
+      if (timeoutBackoffTimerRef.current !== null) {
+        window.clearTimeout(timeoutBackoffTimerRef.current);
+      }
+      timeoutBackoffTimerRef.current = window.setTimeout(() => {
+        timeoutBackoffTimerRef.current = null;
+        timeoutHandledRef.current = false;
+        setExpireRetryTick((t) => t + 1);
+      }, 8000);
+    };
+
+    void bookingService.expireBooking(validBookingId)
       .then(() => {
         clearStoredSepaySession(bookingId);
         setBooking((current) => current ? { ...current, status: 'EXPIRED' } : current);
@@ -156,23 +188,32 @@ const CheckoutPage: React.FC = () => {
         showError('Booking đã quá thời gian thanh toán và đã được hủy tự động');
       })
       .catch(async () => {
-        // Re-sync actual server status to avoid premature client clock-skew lockout
+        // Re-sync actual server status with backoff to avoid client clock-skew request storms (UW-2, UW-5)
         try {
-          const fresh = await bookingService.getBookingById(Number(bookingId));
+          const fresh = await bookingService.getBookingById(validBookingId);
           setBooking(fresh);
-          if (fresh.status === 'EXPIRED' || fresh.status === 'CANCELLED') {
+          if (fresh.status === 'PAID' || fresh.status === 'CHECKED_IN' || fresh.status === 'COMPLETED') {
             clearStoredSepaySession(bookingId);
             setShowQR(false);
             setPaying(false);
-            showError('Booking đã quá thời gian thanh toán và đã được hủy tự động');
+            navigate(`/payment/result?bookingId=${validBookingId}`);
+            return;
+          }
+          if (fresh.status === 'EXPIRED' || fresh.status === 'CANCELLED' || fresh.status === 'REFUNDED') {
+            clearStoredSepaySession(bookingId);
+            setShowQR(false);
+            setPaying(false);
+            if (fresh.status !== 'REFUNDED') {
+              showError('Booking đã quá thời gian thanh toán và đã được hủy tự động');
+            }
           } else {
-            timeoutHandledRef.current = false;
+            scheduleRetry();
           }
         } catch {
-          timeoutHandledRef.current = false;
+          scheduleRetry();
         }
       });
-  }, [booking, bookingId, remainingSeconds, showError]);
+  }, [booking, bookingId, validBookingId, remainingSeconds, expireRetryTick, navigate, showError]);
 
   // Polling for VietQR status (backend provider: SePay) — sequential timeout prevents overlapping calls
   useEffect(() => {
@@ -216,12 +257,21 @@ const CheckoutPage: React.FC = () => {
     };
   }, [showQR, orderCode, bookingId, navigate, setPaymentStatus, showError]);
 
+  const clearActiveSepayQR = () => {
+    clearStoredSepaySession(bookingId);
+    setShowQR(false);
+    setSepayPayment(null);
+    resetPayment();
+  };
+
   const handleApplyPromo = async (code: string) => {
+    if (!validBookingId) return;
     setPromoLoading(true);
     try {
-      const res = await promotionService.applyPromotion({ bookingId: Number(bookingId), code });
+      const res = await promotionService.applyPromotion({ bookingId: validBookingId, code });
+      clearActiveSepayQR();
       const promo = savedPromos.find((p) => p.code === code) || { id: 0, code, name: code, discountType: 'FIXED' as const, discountValue: res.discountAmount };
-      const updatedBooking = await bookingService.getBookingById(Number(bookingId));
+      const updatedBooking = await bookingService.getBookingById(validBookingId);
       setBooking(updatedBooking);
       const appliedDiscount = updatedBooking.discountAmount || res.discountAmount;
       setAppliedPromotion(promo, appliedDiscount);
@@ -231,6 +281,7 @@ const CheckoutPage: React.FC = () => {
   };
 
   const handleRedeemPoints = async () => {
+    if (!validBookingId) return;
     const pts = Number(pointsInput);
     if (!Number.isInteger(pts) || pts <= 0) {
       showError('Vui lòng nhập số điểm hợp lệ (> 0)');
@@ -238,8 +289,9 @@ const CheckoutPage: React.FC = () => {
     }
     setRedeemingPoints(true);
     try {
-      const res = await loyaltyService.redeemPoints(Number(bookingId), pts);
-      const refreshedBooking = await bookingService.getBookingById(Number(bookingId));
+      const res = await loyaltyService.redeemPoints(validBookingId, pts);
+      clearActiveSepayQR();
+      const refreshedBooking = await bookingService.getBookingById(validBookingId);
       setBooking(refreshedBooking);
       setLoyaltyProfile((prev) => prev ? { ...prev, currentPoints: res.remainingPoints } : prev);
       setPointsInput('');
@@ -252,12 +304,14 @@ const CheckoutPage: React.FC = () => {
   };
 
   const handlePay = async () => {
+    if (!validBookingId) return;
     if (isTerminalOrExpired) { showError('Đơn đặt vé không còn ở trạng thái chờ thanh toán'); return; }
     if (finalTotal === 0) {
       setPaying(true);
       try {
-        await paymentService.confirmFreeBooking(Number(bookingId));
-        navigate(`/payment/result?status=success&bookingId=${bookingId}`);
+        await paymentService.confirmFreeBooking(validBookingId);
+        clearStoredSepaySession(bookingId);
+        navigate(`/payment/result?bookingId=${validBookingId}`);
       } catch (err) {
         showError(extractError(err));
       } finally {
@@ -269,12 +323,13 @@ const CheckoutPage: React.FC = () => {
     setPaying(true);
     try {
       if (paymentMethod === 'MOCK') {
-        await paymentService.mockSuccess(Number(bookingId));
-        navigate(`/payment/result?status=success&bookingId=${bookingId}`);
+        await paymentService.mockSuccess(validBookingId);
+        clearStoredSepaySession(bookingId);
+        navigate(`/payment/result?bookingId=${validBookingId}`);
         return;
       }
       if (paymentMethod === 'SEPAY') {
-        const res = await paymentService.createSepayPayment({ bookingId: Number(bookingId) });
+        const res = await paymentService.createSepayPayment({ bookingId: validBookingId });
         if (!res.qrCode) {
           showError('Không nhận được ảnh QR thanh toán từ hệ thống. Vui lòng thử lại.');
           return;
@@ -293,9 +348,9 @@ const CheckoutPage: React.FC = () => {
         return;
       }
       // Napas (backend provider: payOS, internal method code: VNPAY)
-      const resultUrl = `${window.location.origin}/payment/result?bookingId=${bookingId}`;
+      const resultUrl = `${window.location.origin}/payment/result?bookingId=${validBookingId}`;
       const res = await paymentService.initiatePayment({
-        bookingId: Number(bookingId),
+        bookingId: validBookingId,
         method: 'VNPAY',
         returnUrl: resultUrl,
         cancelUrl: resultUrl,
@@ -554,13 +609,20 @@ const CheckoutPage: React.FC = () => {
             </Button>
           )}
 
-          <Button variant="secondary" fullWidth size="sm" onClick={() => setCancelModal(true)} className="text-dark-200 hover:text-white">
+          <Button
+            variant="secondary"
+            fullWidth
+            size="sm"
+            onClick={() => setCancelModal(true)}
+            disabled={isTerminalOrExpired || paying || cancelling}
+            className="text-dark-200 hover:text-white"
+          >
             Hủy booking
           </Button>
         </div>
       </div>
 
-      <Modal isOpen={cancelModal} onClose={() => setCancelModal(false)} title="Xác nhận hủy booking"
+      <Modal isOpen={cancelModal} onClose={() => { if (!cancelling) setCancelModal(false); }} title="Xác nhận hủy booking"
         footer={
           <div className="flex gap-3">
             <Button variant="secondary" fullWidth onClick={() => setCancelModal(false)} disabled={cancelling}>Không</Button>

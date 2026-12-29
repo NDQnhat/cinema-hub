@@ -20,10 +20,20 @@ const NewsDetailPage: React.FC = () => {
 
   useEffect(() => {
     if (!id) return;
-    newsService.getNewsById(Number(id))
-      .then(setNews)
-      .catch(() => setError('Không thể tải bài viết'))
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      setLoading(true);
+      setError('');
+      newsService.getNewsById(Number(id))
+        .then((d) => { if (!cancelled) setNews(d); })
+        .catch(() => { if (!cancelled) setError('Không thể tải bài viết'); })
+        .finally(() => { if (!cancelled) setLoading(false); });
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [id]);
 
   if (loading) return <PageLoading />;

@@ -48,4 +48,17 @@ describe('sanitizeHtml', () => {
     expect(clean).not.toContain('/\\evil.test');
     expect(clean).toContain('src="https://ok.test/a.png"');
   });
+
+  it('blocks tab/control-char protocol-relative bypass, enforces rel on _BLANK, and keeps Cloudinary srcset commas', () => {
+    const dirty = [
+      '<a href="/&#x09;/evil.test/phish">Tab</a>',
+      '<a href="https://cinemahub.vn" target="_BLANK">Upper</a>',
+      '<img src="https://res.cloudinary.com/demo/image/upload/a.jpg" srcset="https://res.cloudinary.com/demo/image/upload/w_300,h_200/a.jpg 300w, https://res.cloudinary.com/demo/image/upload/w_600,h_400/a.jpg 600w" />',
+    ].join('');
+    const clean = sanitizeHtml(dirty);
+    expect(clean).not.toContain('evil.test');
+    expect(clean).toContain('rel="noopener noreferrer"');
+    expect(clean).toContain('w_300,h_200/a.jpg 300w');
+    expect(clean).toContain('w_600,h_400/a.jpg 600w');
+  });
 });

@@ -66,7 +66,7 @@ const BookingCard: React.FC<BookingCardProps> = ({ booking, onCancel }) => {
           </div>
           <div className="flex items-center justify-between mt-3">
             <span className="text-primary-400 font-bold">{formatCurrency(booking.totalAmount)}</span>
-            <span className={`text-xs ${booking.paymentStatus === 'PAID' ? 'text-green-400' : 'text-yellow-400'}`}>
+            <span className={`text-xs ${booking.paymentStatus === 'PAID' ? 'text-green-400' : booking.paymentStatus === 'REFUNDED' ? 'text-cyan-400' : 'text-yellow-400'}`}>
               {getStatusLabel(booking.paymentStatus)}
             </span>
           </div>
@@ -86,13 +86,13 @@ const BookingCard: React.FC<BookingCardProps> = ({ booking, onCancel }) => {
             In PDF
           </Button>
         )}
-        {(booking.status === 'PAID' || booking.status === 'CHECKED_IN' || booking.status === 'COMPLETED') && (
+        {(booking.status === 'CHECKED_IN' || booking.status === 'COMPLETED') && Boolean(booking.movieId) && (
           <Button
             variant="ghost"
             size="sm"
             className="flex-1 text-xs text-primary-400"
             leftIcon={<MessageSquare size={14} aria-hidden="true" />}
-            onClick={() => navigate(`/reviews/create/${booking.movieId || booking.id}?bookingId=${booking.id}`)}
+            onClick={() => navigate(`/reviews/create/${booking.movieId}?bookingId=${booking.id}`)}
           >
             Đánh giá
           </Button>

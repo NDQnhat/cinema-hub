@@ -38,6 +38,16 @@ const useAuthStore = create<AuthState>()(
       clearAuth: () => {
         localStorage.removeItem('accessToken');
         localStorage.removeItem('user');
+        try {
+          const keysToRemove: string[] = [];
+          for (let i = 0; i < sessionStorage.length; i++) {
+            const k = sessionStorage.key(i);
+            if (k && k.startsWith('cinemahub_sepay_session_')) keysToRemove.push(k);
+          }
+          keysToRemove.forEach((k) => sessionStorage.removeItem(k));
+        } catch {
+          // ignore storage errors
+        }
         // refreshToken cookie sẽ bị xóa bởi server khi gọi /auth/logout
         set({ user: null, accessToken: null, isAuthenticated: false });
       },

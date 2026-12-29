@@ -86,6 +86,18 @@ const router = createBrowserRouter([
         path: 'membership',
         element: <ProtectedRoute>{wrap(<MembershipPage />)}</ProtectedRoute>,
       },
+      {
+        path: '*',
+        element: (
+          <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
+            <h1 className="text-4xl font-black text-white">404</h1>
+            <p className="text-dark-400">Trang bạn tìm kiếm không tồn tại.</p>
+            <a href="/" className="btn-primary inline-flex items-center px-6 py-2.5 rounded-xl text-sm font-semibold">
+              Về trang chủ
+            </a>
+          </div>
+        ),
+      },
     ],
   },
   {

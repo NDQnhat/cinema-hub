@@ -12,16 +12,23 @@ const NewsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [category, setCategory] = useState('');
+  const loadReqIdRef = React.useRef(0);
 
   const load = async (cat: string) => {
+    const reqId = ++loadReqIdRef.current;
     setLoading(true); setError('');
     try {
       const data = cat
         ? await newsService.getNewsByCategory(cat)
         : await newsService.getNews();
+      if (reqId !== loadReqIdRef.current) return;
       setNews(Array.isArray(data) ? data : []);
-    } catch { setError('Không thể tải tin tức'); }
-    finally { setLoading(false); }
+    } catch {
+      if (reqId !== loadReqIdRef.current) return;
+      setError('Không thể tải tin tức');
+    } finally {
+      if (reqId === loadReqIdRef.current) setLoading(false);
+    }
   };
 
   useEffect(() => {

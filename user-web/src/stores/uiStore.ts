@@ -25,6 +25,7 @@ interface UIState {
 }
 
 let toastCounter = 0;
+const toastTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 const createToastId = (): string => {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -44,13 +45,21 @@ const useUIStore = create<UIState>((set, get) => ({
     const id = createToastId();
     const newToast: Toast = { id, duration: 3000, ...toast };
     set((state) => ({ toasts: [...state.toasts, newToast] }));
-    setTimeout(() => {
+    const timer = setTimeout(() => {
+      toastTimers.delete(id);
       get().removeToast(id);
     }, newToast.duration);
+    toastTimers.set(id, timer);
   },
 
-  removeToast: (id) =>
-    set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
+  removeToast: (id) => {
+    const timer = toastTimers.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      toastTimers.delete(id);
+    }
+    set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));
+  },
 
   showSuccess: (message) => get().addToast({ type: 'success', message }),
   showError: (message) => get().addToast({ type: 'error', message, duration: 5000 }),

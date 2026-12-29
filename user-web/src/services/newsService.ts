@@ -8,11 +8,11 @@ const newsService = {
     return unwrapList(res.data, mapNews);
   },
   getNewsByCategory: async (category: string): Promise<News[]> => {
-    const res = await axiosClient.get(`/movies/news/category/${category}`);
+    const res = await axiosClient.get(`/movies/news/category/${encodeURIComponent(category)}`);
     return unwrapList(res.data, mapNews);
   },
   getNewsById: async (id: number): Promise<News> => {
-    const res = await axiosClient.get(`/movies/news/${id}`);
+    const res = await axiosClient.get(`/movies/news/${encodeURIComponent(String(id))}`);
     return mapNews(res.data);
   },
 };

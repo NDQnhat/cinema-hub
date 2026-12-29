@@ -10,6 +10,7 @@ interface ShowtimeCardProps {
 
 const ShowtimeCard: React.FC<ShowtimeCardProps> = ({ showtime, onClick }) => {
   const navigate = useNavigate();
+  const [mountTimeMs] = React.useState(() => Date.now());
 
   const handleClick = () => {
     if (onClick) {
@@ -19,12 +20,21 @@ const ShowtimeCard: React.FC<ShowtimeCardProps> = ({ showtime, onClick }) => {
     }
   };
 
+  const startMs = showtime.startTime ? new Date(showtime.startTime).getTime() : NaN;
+  const isPast = !Number.isNaN(startMs) && startMs <= mountTimeMs;
+  const isDisabled =
+    showtime.status === 'CANCELLED' ||
+    showtime.status === 'FULL' ||
+    showtime.status === 'ENDED' ||
+    showtime.status === 'ONGOING' ||
+    isPast;
+
   return (
     <button
       onClick={handleClick}
-      disabled={showtime.status === 'CANCELLED' || showtime.status === 'FULL' || showtime.status === 'ENDED'}
+      disabled={isDisabled}
       className={`flex flex-col items-center px-4 py-3 rounded-xl border transition-all text-center min-w-[100px] ${
-        showtime.status === 'CANCELLED' || showtime.status === 'FULL' || showtime.status === 'ENDED'
+        isDisabled
           ? 'border-dark-700 bg-dark-800/50 text-dark-500 cursor-not-allowed opacity-60'
           : 'border-dark-600 bg-dark-800 text-white hover:border-primary-500 hover:bg-primary-600/10 hover:text-primary-300 active:scale-95'
       }`}

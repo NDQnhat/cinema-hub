@@ -15,7 +15,7 @@ const axiosClient: AxiosInstance = axios.create({
 
 axiosClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    const token = localStorage.getItem('accessToken') || useAuthStore.getState().accessToken;
+    const token = useAuthStore.getState().accessToken || localStorage.getItem('accessToken');
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -23,6 +23,20 @@ axiosClient.interceptors.request.use(
   },
   (error) => Promise.reject(error)
 );
+
+const PROTECTED_PATH_PREFIXES = [
+  '/my-bookings',
+  '/my-promotions',
+  '/reviews/create',
+  '/profile',
+  '/notifications',
+  '/membership',
+  '/booking/',
+  '/payment/',
+];
+
+const isProtectedPathname = (pathname: string): boolean =>
+  PROTECTED_PATH_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix));
 
 let isRefreshing = false;
 let failedQueue: Array<{
@@ -65,8 +79,10 @@ axiosClient.interceptors.response.use(
       originalRequest &&
       !originalRequest._retry &&
       !isAuthBypassUrl(originalRequest.url) &&
-      Boolean(useAuthStore.getState().accessToken)
+      Boolean(useAuthStore.getState().accessToken || localStorage.getItem('accessToken'))
     ) {
+      originalRequest._retry = true;
+
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
@@ -80,14 +96,13 @@ axiosClient.interceptors.response.use(
           .catch((err) => Promise.reject(err));
       }
 
-      originalRequest._retry = true;
       isRefreshing = true;
 
       try {
         const response = await axios.post(
           `${BASE_URL}/auth/refresh`,
           {},
-          { withCredentials: true }
+          { withCredentials: true, timeout: 15000 }
         );
         const payload = response.data?.data || response.data;
         const accessToken = payload?.access_token ?? payload?.accessToken;
@@ -116,7 +131,7 @@ axiosClient.interceptors.response.use(
       } catch (refreshError) {
         processQueue(refreshError as AxiosError, null);
         useAuthStore.getState().clearAuth();
-        if (window.location.pathname !== '/login') {
+        if (window.location.pathname !== '/login' && isProtectedPathname(window.location.pathname)) {
           window.location.href = '/login';
         }
         return Promise.reject(refreshError);

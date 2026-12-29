@@ -36,12 +36,27 @@ describe('API adapters (user-web)', () => {
     expect(paged.content).toHaveLength(1);
   });
 
-  it('maps booking payment status from PAID/CHECKED_IN statuses', () => {
+  it('maps booking payment status from PAID/CHECKED_IN/REFUNDED statuses', () => {
     const paid = mapBooking({ id: 10, user_id: 1, showtime_id: 2, status: 'PAID', final_amount: 180000 });
     const pending = mapBooking({ id: 11, user_id: 1, showtime_id: 2, status: 'PENDING', final_amount: 180000 });
+    const refunded = mapBooking({ id: 12, user_id: 1, showtime_id: 2, status: 'REFUNDED', final_amount: 180000 });
     expect(paid.paymentStatus).toBe('PAID');
     expect(paid.totalAmount).toBe(180000);
     expect(pending.paymentStatus).toBe('UNPAID');
+    expect(refunded.paymentStatus).toBe('REFUNDED');
+  });
+
+  it('uses negative synthetic IDs for string promotions without colliding with DB IDs', () => {
+    const first = mapPromotion('FREE10', 0);
+    const second = mapPromotion('FREE20', 1);
+    expect(first.id).toBe(-1);
+    expect(second.id).toBe(-2);
+    expect(first.id).not.toBe(second.id);
+  });
+
+  it('parses movie release year without timezone shift and ignores invalid dates', () => {
+    expect(mapMovie({ id: 1, title: 'T', release_date: '2026-01-01' }).year).toBe(2026);
+    expect(mapMovie({ id: 2, title: 'T', release_date: 'invalid' }).year).toBeUndefined();
   });
 
   it('maps promotion snake_case min_order_value and end_time fields', () => {

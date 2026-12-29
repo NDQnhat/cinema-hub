@@ -29,19 +29,22 @@ const PaymentResultContent: React.FC<{
   const backendBookingStatus = booking?.status?.toUpperCase() || '';
   const backendPaymentStatus = (checkedStatus || '').toUpperCase();
 
+  const isRefunded = backendBookingStatus === 'REFUNDED';
+
   const isSuccess =
-    backendBookingStatus === 'PAID' ||
-    backendBookingStatus === 'CHECKED_IN' ||
-    backendBookingStatus === 'COMPLETED' ||
-    backendPaymentStatus === 'SUCCESS' ||
-    backendPaymentStatus === 'PAID';
+    !isRefunded &&
+    (backendBookingStatus === 'PAID' ||
+      backendBookingStatus === 'CHECKED_IN' ||
+      backendBookingStatus === 'COMPLETED' ||
+      backendPaymentStatus === 'SUCCESS' ||
+      backendPaymentStatus === 'PAID');
 
   const isFailed =
     !isSuccess &&
+    !isRefunded &&
     (payosCancel === 'true' ||
       backendBookingStatus === 'CANCELLED' ||
       backendBookingStatus === 'EXPIRED' ||
-      backendBookingStatus === 'REFUNDED' ||
       backendPaymentStatus === 'FAILED' ||
       backendPaymentStatus === 'CANCELLED' ||
       backendPaymentStatus === 'EXPIRED' ||
@@ -55,15 +58,23 @@ const PaymentResultContent: React.FC<{
     const verify = async () => {
       try {
         let verifiedPaymentStatus: string | null = null;
+        let payosError: unknown = null;
         if (payosOrderCode) {
-          const paymentStatus = await paymentService.checkPayosStatus(payosOrderCode);
-          verifiedPaymentStatus = paymentStatus.status;
-          if (active) setCheckedStatus(paymentStatus.status);
+          try {
+            const paymentStatus = await paymentService.checkPayosStatus(payosOrderCode);
+            verifiedPaymentStatus = paymentStatus.status;
+            if (active) setCheckedStatus(paymentStatus.status);
+          } catch (err) {
+            // Do not let a stale/invalid orderCode prevent reading authoritative booking status (UW-4)
+            payosError = err;
+          }
         }
         let loadedBooking: Booking | null = null;
         if (bookingId) {
           loadedBooking = await bookingService.getBookingById(Number(bookingId));
           if (active) setBooking(loadedBooking);
+        } else if (payosError) {
+          throw payosError;
         }
 
         const bStatus = loadedBooking?.status?.toUpperCase() || '';
@@ -187,6 +198,25 @@ const PaymentResultContent: React.FC<{
             <Button variant="primary" onClick={() => navigate('/login')} size="lg">Đăng nhập lại</Button>
           )}
           <Button variant="secondary" onClick={() => navigate('/my-bookings')} size="lg">Xem vé của tôi</Button>
+          <Button variant="secondary" onClick={() => navigate('/')} size="lg">Về trang chủ</Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (isRefunded) {
+    return (
+      <div className="max-w-lg mx-auto px-4 py-12 text-center">
+        <div className="w-20 h-20 rounded-full bg-cyan-500/20 border-2 border-cyan-500 flex items-center justify-center mx-auto mb-6">
+          <Check size={40} className="text-cyan-400" aria-hidden="true" />
+        </div>
+        <h1 className="text-2xl font-black text-white mb-2">Đơn đặt vé đã được hoàn tiền</h1>
+        <p className="text-dark-400 mb-6">Giao dịch cho đơn đặt vé này đã được hoàn lại.</p>
+        {bookingId && (
+          <p className="text-dark-400 text-sm mb-6">Mã booking: <span className="text-white font-mono">{booking?.bookingCode || bookingId}</span></p>
+        )}
+        <div className="flex flex-col sm:flex-row gap-3 justify-center">
+          <Button variant="primary" onClick={() => navigate('/my-bookings')} size="lg">Xem vé của tôi</Button>
           <Button variant="secondary" onClick={() => navigate('/')} size="lg">Về trang chủ</Button>
         </div>
       </div>

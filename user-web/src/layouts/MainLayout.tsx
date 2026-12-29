@@ -27,6 +27,8 @@ import Toast from '../components/common/Toast';
 import NotificationBell from '../components/common/NotificationBell';
 import authService from '../services/authService';
 import useNotificationStore from '../stores/notificationStore';
+import useBookingStore from '../stores/bookingStore';
+import usePaymentStore from '../stores/paymentStore';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Trang chủ', icon: Home },
@@ -47,6 +49,8 @@ const Header: React.FC = () => {
     // refreshToken được gửi tự động qua HttpOnly Cookie — không cần lấy từ localStorage
     await authService.logout();
     useNotificationStore.getState().reset();
+    useBookingStore.getState().resetBooking();
+    usePaymentStore.getState().resetPayment();
     clearAuth();
     showSuccess('Đăng xuất thành công');
     navigate('/');

@@ -53,19 +53,20 @@ const MoviesPage: React.FC = () => {
       let data: Movie[];
       let serverPaged = false;
 
-      if (keyword || filters.country) {
+      if (keyword || filters.country || filters.genreId) {
         const res = await movieService.searchMovies({
           keyword: keyword || undefined,
           genreId: filters.genreId ? Number(filters.genreId) : undefined,
           country: filters.country || undefined,
+          size: 100,
         });
         data = Array.isArray(res) ? res : [];
       } else if (filters.sortBy?.startsWith('duration')) {
         const res = await movieService.sortByDuration(filters.sortBy === 'duration_asc' ? 'asc' : 'desc');
         data = Array.isArray(res) ? res : [];
-      } else if (filters.genreId) {
-        const res = await movieService.getMoviesByGenre(Number(filters.genreId));
-        data = Array.isArray(res) ? res : [];
+      } else if (filters.sortBy === 'newest' || filters.sortBy === 'rating') {
+        const res = await movieService.getMovies({ status: filters.status as never, page: 0, size: 100 });
+        data = Array.isArray(res) ? res : res.content || [];
       } else {
         const res = await movieService.getMovies({ status: filters.status as never, page: page - 1, size: PAGE_SIZE });
         if (Array.isArray(res)) {
@@ -78,15 +79,25 @@ const MoviesPage: React.FC = () => {
       }
 
       if (!serverPaged) {
-        let filtered = data;
+        let filtered = [...data];
         if (filters.status) {
           filtered = filtered.filter((m) => m.status === filters.status);
         }
-        if (filters.genreId) {
-          filtered = filtered.filter((m) => !m.genre || String(m.genre).length > 0);
-        }
         if (filters.country) {
           filtered = filtered.filter((m) => m.country === filters.country);
+        }
+        if (filters.sortBy === 'duration_asc') {
+          filtered.sort((a, b) => (a.duration || 0) - (b.duration || 0));
+        } else if (filters.sortBy === 'duration_desc') {
+          filtered.sort((a, b) => (b.duration || 0) - (a.duration || 0));
+        } else if (filters.sortBy === 'rating') {
+          filtered.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+        } else if (filters.sortBy === 'newest') {
+          filtered.sort((a, b) => {
+            const ta = a.releaseDate ? Date.parse(a.releaseDate) : 0;
+            const tb = b.releaseDate ? Date.parse(b.releaseDate) : 0;
+            return (Number.isNaN(tb) ? 0 : tb) - (Number.isNaN(ta) ? 0 : ta);
+          });
         }
         const computedTotalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
         setTotalPages(computedTotalPages);

@@ -112,7 +112,14 @@ export const mapMovie = (payload: unknown): Movie => {
   const genreNames = toStringArray(valueOf(raw, 'genre_names', 'genreNames'));
   const actorNames = toStringArray(valueOf(raw, 'actor_names', 'actorNames'));
   const releaseDate = valueOf(raw, 'release_date', 'releaseDate');
-  const releaseYear = releaseDate ? new Date(String(releaseDate)).getFullYear() : undefined;
+  const releaseDateStr = releaseDate ? String(releaseDate) : '';
+  const yearMatch = /^(\d{4})/.exec(releaseDateStr);
+  const parsedReleaseDate = releaseDateStr ? new Date(releaseDateStr) : null;
+  const releaseYear = yearMatch
+    ? Number(yearMatch[1])
+    : parsedReleaseDate && !Number.isNaN(parsedReleaseDate.getTime())
+      ? parsedReleaseDate.getFullYear()
+      : undefined;
 
   return {
     id: toNumber(raw.id),
@@ -121,7 +128,7 @@ export const mapMovie = (payload: unknown): Movie => {
     duration: toNumber(valueOf(raw, 'duration_minutes', 'durationMinutes', 'duration')),
     genre: String(raw.genre ?? raw.type ?? genreNames[0] ?? ''),
     country: toOptionalString(raw.country),
-    year: toNumber(raw.year, releaseYear),
+    year: raw.year === undefined || raw.year === null || raw.year === '' ? releaseYear : toNumber(raw.year, releaseYear),
     releaseDate: toOptionalString(releaseDate),
     director: toOptionalString(valueOf(raw, 'director', 'director_name', 'directorName')),
     cast: actorNames.length ? actorNames.join(', ') : raw.cast ? String(raw.cast) : undefined,
@@ -230,6 +237,8 @@ export const mapBooking = (payload: unknown): Booking => {
   const seatNumbers = valueOf(raw, 'seat_numbers', 'seatNumbers') ? toStringArray(valueOf(raw, 'seat_numbers', 'seatNumbers')) : toStringArray(valueOf(raw, 'seat_codes', 'seatCodes'));
   const status = String(raw.status ?? 'PENDING') as BookingStatus;
   const isPaidLikeStatus = status === 'PAID' || status === 'CHECKED_IN' || status === 'COMPLETED';
+  const paymentStatus: Booking['paymentStatus'] =
+    status === 'REFUNDED' ? 'REFUNDED' : isPaidLikeStatus ? 'PAID' : 'UNPAID';
   const totalAmount = toNumber(valueOf(raw, 'total_amount', 'totalAmount', 'final_amount', 'finalAmount'));
   const ticketTotal = toNumber(valueOf(raw, 'ticket_total', 'ticketTotal', 'subtotal_ticket', 'subtotalTicket'));
   const comboTotal = toNumber(valueOf(raw, 'combo_total', 'comboTotal', 'subtotal_food', 'subtotalFood'));
@@ -257,7 +266,7 @@ export const mapBooking = (payload: unknown): Booking => {
     comboTotal,
     totalAmount,
     status,
-    paymentStatus: isPaidLikeStatus ? 'PAID' : 'UNPAID',
+    paymentStatus,
     qrCode,
     bookingCode: toOptionalString(valueOf(raw, 'booking_code', 'bookingCode')),
     refundable: Boolean(valueOf(raw, 'refundable')),
@@ -299,7 +308,7 @@ export const mapCombo = (payload: unknown): Combo => {
 export const mapPromotion = (payload: unknown, index = 0): Promotion => {
   if (typeof payload === 'string') {
     return {
-      id: index,
+      id: -(index + 1),
       code: payload,
       name: payload,
       discountType: 'FIXED',
@@ -311,7 +320,7 @@ export const mapPromotion = (payload: unknown, index = 0): Promotion => {
   const raw = asObject(unwrapApiResponse(payload));
   const code = String(valueOf(raw, 'code', 'promo_title', 'promoTitle', 'title', 'name') ?? '');
   return {
-    id: toNumber(raw.id, index),
+    id: toNumber(raw.id, -(index + 1)),
     code,
     name: String(raw.name ?? raw.title ?? code),
     description: toOptionalString(raw.description),

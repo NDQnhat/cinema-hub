@@ -47,24 +47,68 @@ const TAG_ALLOWED_ATTRS: Record<string, Set<string>> = {
 };
 const URL_ATTRS = new Set(['href', 'src', 'poster', 'background', 'data']);
 
-const isSafeUrl = (value: string): boolean => {
-  const trimmed = value.trim().toLowerCase();
-  if (!trimmed) return true;
-  // Block protocol-relative URLs (//evil.com) and control chars
-  if (trimmed.startsWith('//') || trimmed.startsWith('/\\')) return false;
-  if (trimmed.startsWith('/') || trimmed.startsWith('#')) return true;
-  return trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('mailto:');
+const stripControlChars = (value: string): string => {
+  let out = '';
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code >= 0x20 && code !== 0x7f) out += value[i];
+  }
+  return out;
 };
 
-const sanitizeSrcset = (value: string): string =>
-  value
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter((entry) => {
-      const urlPart = entry.split(/\s+/)[0] || '';
-      return Boolean(urlPart) && isSafeUrl(urlPart);
-    })
-    .join(', ');
+const isSafeUrl = (value: string): boolean => {
+  // Strip ASCII control chars (e.g. decoded \t/\n/\r entities) before checking schemes/prefixes (UW-7)
+  const cleaned = stripControlChars(value).trim();
+  if (!cleaned) return true;
+  const lower = cleaned.toLowerCase();
+  if (lower.startsWith('//') || lower.startsWith('/\\') || lower.startsWith('\\')) return false;
+  if (lower.startsWith('#')) return true;
+  if (lower.startsWith('/')) {
+    try {
+      const resolved = new URL(cleaned, 'https://cinemahub.invalid');
+      return resolved.origin === 'https://cinemahub.invalid';
+    } catch {
+      return false;
+    }
+  }
+  try {
+    const parsed = new URL(cleaned);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'mailto:';
+  } catch {
+    return false;
+  }
+};
+
+// Parse srcset entries without splitting commas inside URL paths (e.g. Cloudinary w_300,h_200 transforms) (UW-7)
+const sanitizeSrcset = (value: string): string => {
+  const candidates: string[] = [];
+  let i = 0;
+  const len = value.length;
+
+  while (i < len) {
+    while (i < len && /[\s,]/.test(value[i])) i++;
+    if (i >= len) break;
+
+    const urlStart = i;
+    while (i < len && !/\s/.test(value[i])) i++;
+    let url = value.slice(urlStart, i);
+
+    while (i < len && /\s/.test(value[i])) i++;
+    const descStart = i;
+    while (i < len && value[i] !== ',') i++;
+    const desc = value.slice(descStart, i).trim();
+
+    if (!desc && url.endsWith(',')) {
+      url = url.slice(0, -1);
+    }
+    if (i < len && value[i] === ',') i++;
+
+    if (url && isSafeUrl(url)) {
+      candidates.push(desc ? `${url} ${desc}` : url);
+    }
+  }
+  return candidates.join(', ');
+};
 
 export const sanitizeHtml = (dirtyHtml: string): string => {
   if (!dirtyHtml) return '';
@@ -104,7 +148,7 @@ export const sanitizeHtml = (dirtyHtml: string): string => {
         }
       }
 
-      if (tag === 'a' && child.getAttribute('target') === '_blank') {
+      if (tag === 'a' && child.getAttribute('target')?.trim().toLowerCase() === '_blank') {
         child.setAttribute('rel', 'noopener noreferrer');
       }
 

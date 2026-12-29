@@ -29,14 +29,18 @@ const MyBookingsPage: React.FC = () => {
   const [cancelBookingTarget, setCancelBookingTarget] = useState<Booking | null>(null);
   const [refundBookingTarget, setRefundBookingTarget] = useState<Booking | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const loadReqIdRef = React.useRef(0);
 
   const load = async (status: string) => {
+    const reqId = ++loadReqIdRef.current;
     setLoading(true);
     setError(null);
     try {
       const data = await bookingService.getMyBookings(status || undefined);
+      if (reqId !== loadReqIdRef.current) return;
       setBookings(Array.isArray(data) ? data : []);
     } catch (err) {
+      if (reqId !== loadReqIdRef.current) return;
       setBookings([]);
       const statusCode = (err as { response?: { status?: number } })?.response?.status;
       if (statusCode === 403) {
@@ -54,7 +58,7 @@ const MyBookingsPage: React.FC = () => {
         setError({ status: statusCode, message: extractError(err) });
       }
     } finally {
-      setLoading(false);
+      if (reqId === loadReqIdRef.current) setLoading(false);
     }
   };
 

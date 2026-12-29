@@ -18,18 +18,18 @@ const paymentService = {
     return mapPaymentInitiation(res.data);
   },
   checkSepayStatus: async (orderCode: string): Promise<PaymentStatusResponse> => {
-    const res = await axiosClient.get(`/payments/sepay/check-status/${orderCode}`);
+    const res = await axiosClient.get(`/payments/sepay/check-status/${encodeURIComponent(orderCode)}`);
     return mapPaymentStatus(res.data, orderCode);
   },
   checkPayosStatus: async (orderCode: string): Promise<PaymentStatusResponse> => {
-    const res = await axiosClient.get(`/payments/payos/check-status/${orderCode}`);
+    const res = await axiosClient.get(`/payments/payos/check-status/${encodeURIComponent(orderCode)}`);
     return mapPaymentStatus(res.data, orderCode);
   },
   confirmFreeBooking: async (bookingId: number): Promise<void> => {
-    await axiosClient.post(`/payments/confirm-free/${bookingId}`);
+    await axiosClient.post(`/payments/confirm-free/${encodeURIComponent(String(bookingId))}`);
   },
   mockSuccess: async (bookingId: number): Promise<void> => {
-    await axiosClient.post(`/payments/mock-success/${bookingId}`);
+    await axiosClient.post(`/payments/mock-success/${encodeURIComponent(String(bookingId))}`);
   },
 };
 

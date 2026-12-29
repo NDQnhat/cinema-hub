@@ -11,7 +11,10 @@ interface SeatItemProps {
 
 const SeatItem: React.FC<SeatItemProps> = ({ seat, isSelected, onToggle }) => {
   const isDisabled =
-    seat.status === 'BOOKED' || seat.status === 'UNAVAILABLE' || seat.status === 'HELD';
+    seat.status === 'BOOKED' ||
+    seat.status === 'UNAVAILABLE' ||
+    seat.status === 'MAINTENANCE' ||
+    seat.status === 'HELD';
 
   const handleClick = () => {
     if (!isDisabled) onToggle(seat);

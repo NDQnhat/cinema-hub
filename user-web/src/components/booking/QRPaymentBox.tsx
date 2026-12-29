@@ -11,6 +11,20 @@ interface QRPaymentBoxProps {
   status: 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED';
 }
 
+const isSafeQrSrc = (value?: string): boolean => {
+  if (!value) return false;
+  const trimmed = value.trim();
+  if (trimmed.startsWith('data:image/png;base64,') || trimmed.startsWith('data:image/jpeg;base64,') || trimmed.startsWith('data:image/webp;base64,')) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || (parsed.protocol === 'http:' && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1'));
+  } catch {
+    return false;
+  }
+};
+
 const QRPaymentBox: React.FC<QRPaymentBoxProps> = ({
   qrCode,
   orderCode,
@@ -19,7 +33,8 @@ const QRPaymentBox: React.FC<QRPaymentBoxProps> = ({
   status,
 }) => {
   const [failedQrCode, setFailedQrCode] = useState<string | null>(null);
-  const imgError = Boolean(qrCode && failedQrCode === qrCode);
+  const safeQr = isSafeQrSrc(qrCode) ? qrCode : undefined;
+  const imgError = Boolean(qrCode && (!safeQr || failedQrCode === qrCode));
 
   return (
   <div className="glass-card p-6 text-center space-y-4">
@@ -27,9 +42,9 @@ const QRPaymentBox: React.FC<QRPaymentBoxProps> = ({
 
     {/* QR Code */}
     <div className="flex justify-center">
-      {qrCode && !imgError ? (
+      {safeQr && !imgError ? (
         <div className="p-4 bg-white rounded-xl inline-block">
-          <img src={qrCode} alt="QR thanh toán" className="w-[180px] h-[180px]" onError={() => setFailedQrCode(qrCode)} />
+          <img src={safeQr} alt="QR thanh toán" className="w-[180px] h-[180px]" onError={() => setFailedQrCode(safeQr)} />
         </div>
       ) : qrCode && imgError ? (
         <div className="w-48 h-48 bg-red-950/30 border border-red-500/30 rounded-xl flex flex-col items-center justify-center gap-2 px-4 text-red-300">

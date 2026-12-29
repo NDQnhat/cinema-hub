@@ -11,9 +11,17 @@ interface TrailerModalProps {
 const getSafeEmbedUrl = (url: string): string | null => {
   const ytMatch = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]+)/);
   if (ytMatch) return `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1`;
+  const vimeoMatch = url.match(/(?:vimeo\.com\/(?:video\/)?)(\d+)/);
+  if (vimeoMatch) return `https://player.vimeo.com/video/${vimeoMatch[1]}?autoplay=1`;
   try {
     const parsed = new URL(url);
-    if (parsed.protocol === 'https:') {
+    if (
+      parsed.protocol === 'https:' &&
+      (parsed.hostname === 'www.youtube.com' ||
+        parsed.hostname === 'youtube.com' ||
+        parsed.hostname === 'www.youtube-nocookie.com' ||
+        parsed.hostname === 'player.vimeo.com')
+    ) {
       return parsed.toString();
     }
   } catch {

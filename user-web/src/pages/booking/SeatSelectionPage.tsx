@@ -33,12 +33,25 @@ const SeatSelectionPage: React.FC = () => {
   const eventSourceRef = useRef<EventSource | null>(null);
   const fallbackPollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isMountedRef = useRef(true);
   const sseRetryCountRef = useRef(0);
 
-  const loadSeats = useCallback(async (stId: number) => {
+  const parsedShowtimeId = showtimeId && /^\d+$/.test(showtimeId) ? Number(showtimeId) : null;
+  const validShowtimeId = parsedShowtimeId && parsedShowtimeId > 0 ? parsedShowtimeId : null;
+  const [mountTimeMs] = useState(() => Date.now());
+
+  const isShowtimeUnavailable = useMemo(() => {
+    if (!showtime) return false;
+    if (showtime.status === 'CANCELLED' || showtime.status === 'ENDED' || showtime.status === 'ONGOING') {
+      return true;
+    }
+    const startMs = showtime.startTime ? new Date(showtime.startTime).getTime() : NaN;
+    return !Number.isNaN(startMs) && startMs <= mountTimeMs;
+  }, [showtime, mountTimeMs]);
+
+  const loadSeats = useCallback(async (stId: number, isCancelled?: () => boolean) => {
     try {
       const data = await seatService.getSeatsByShowtime(stId);
+      if (isCancelled?.()) return;
       const list = Array.isArray(data) ? data : [];
       setSeats(list);
       const byId = new Map(list.map((s) => [s.id, s]));
@@ -81,77 +94,85 @@ const SeatSelectionPage: React.FC = () => {
     } catch { /* silent */ }
   }, []);
 
-  const connectSSERef = useRef<(stId: number) => void>(() => {});
-
-  // Khởi tạo SSE với cơ chế retry và fallback polling
-  const connectSSE = useCallback((stId: number) => {
-    if (!isMountedRef.current) return;
-    if (eventSourceRef.current) {
-      eventSourceRef.current.close();
+  useEffect(() => {
+    if (!validShowtimeId) {
+      const invalidTimer = window.setTimeout(() => {
+        setShowtime(null);
+        setSeats([]);
+        setError('Mã suất chiếu không hợp lệ');
+        setLoading(false);
+      }, 0);
+      return () => window.clearTimeout(invalidTimer);
     }
 
-    const es = new EventSource(`${BASE_URL}/seats/showtime/${stId}/stream`, { withCredentials: true });
-    eventSourceRef.current = es;
-
-    es.addEventListener('seat-update', applySeatUpdate);
-
-    es.addEventListener('connected', () => {
-      sseRetryCountRef.current = 0;
-      if (fallbackPollingRef.current) {
-        clearInterval(fallbackPollingRef.current);
-        fallbackPollingRef.current = null;
-      }
-    });
-
-    es.onerror = () => {
-      es.close();
-      if (!isMountedRef.current) return;
-      sseRetryCountRef.current += 1;
-
-      if (sseRetryCountRef.current >= SSE_MAX_RETRIES) {
-        if (!fallbackPollingRef.current) {
-          fallbackPollingRef.current = setInterval(() => loadSeats(stId), FALLBACK_POLL_INTERVAL);
-        }
-      } else {
-        if (reconnectTimerRef.current) {
-          clearTimeout(reconnectTimerRef.current);
-        }
-        reconnectTimerRef.current = setTimeout(() => {
-          reconnectTimerRef.current = null;
-          if (isMountedRef.current) connectSSERef.current(stId);
-        }, 3000);
-      }
-    };
-  }, [applySeatUpdate, loadSeats]);
-
-  useEffect(() => {
-    connectSSERef.current = connectSSE;
-  }, [connectSSE]);
-
-  useEffect(() => {
-    if (!showtimeId) return;
-    isMountedRef.current = true;
+    let cancelled = false;
     sseRetryCountRef.current = 0;
-    resetBooking();
-    setShowtimeId(Number(showtimeId));
+    const initTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      setLoading(true);
+      setError('');
+      setShowtime(null);
+      setSeats([]);
+      resetBooking();
+      setShowtimeId(validShowtimeId);
+    }, 0);
+
+    const openSSE = () => {
+      if (cancelled) return;
+      if (eventSourceRef.current) {
+        eventSourceRef.current.close();
+      }
+      const es = new EventSource(`${BASE_URL}/seats/showtime/${validShowtimeId}/stream`, { withCredentials: true });
+      eventSourceRef.current = es;
+      es.addEventListener('seat-update', (event) => {
+        if (!cancelled) applySeatUpdate(event as MessageEvent);
+      });
+      es.addEventListener('connected', () => {
+        if (cancelled) return;
+        sseRetryCountRef.current = 0;
+        if (fallbackPollingRef.current) {
+          clearInterval(fallbackPollingRef.current);
+          fallbackPollingRef.current = null;
+        }
+      });
+      es.onerror = () => {
+        es.close();
+        if (cancelled) return;
+        sseRetryCountRef.current += 1;
+        if (sseRetryCountRef.current >= SSE_MAX_RETRIES) {
+          if (!fallbackPollingRef.current) {
+            fallbackPollingRef.current = setInterval(() => {
+              void loadSeats(validShowtimeId, () => cancelled);
+            }, FALLBACK_POLL_INTERVAL);
+          }
+        } else {
+          if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+          reconnectTimerRef.current = setTimeout(() => {
+            reconnectTimerRef.current = null;
+            if (!cancelled) openSSE();
+          }, 3000);
+        }
+      };
+    };
 
     Promise.all([
-      showtimeService.getShowtimeById(Number(showtimeId)).catch(() => null),
-      seatService.getSeatsByShowtime(Number(showtimeId)),
+      showtimeService.getShowtimeById(validShowtimeId).catch(() => null),
+      seatService.getSeatsByShowtime(validShowtimeId),
     ]).then(([st, seatData]) => {
-      if (!isMountedRef.current) return;
+      if (cancelled) return;
       if (st) setShowtime(st);
       setSeats(Array.isArray(seatData) ? seatData : []);
     }).catch(() => {
-      if (isMountedRef.current) setError('Không thể tải sơ đồ ghế');
+      if (!cancelled) setError('Không thể tải sơ đồ ghế');
     }).finally(() => {
-      if (isMountedRef.current) setLoading(false);
+      if (!cancelled) setLoading(false);
     });
 
-    connectSSE(Number(showtimeId));
+    openSSE();
 
     return () => {
-      isMountedRef.current = false;
+      cancelled = true;
+      window.clearTimeout(initTimer);
       if (reconnectTimerRef.current) {
         clearTimeout(reconnectTimerRef.current);
         reconnectTimerRef.current = null;
@@ -165,8 +186,7 @@ const SeatSelectionPage: React.FC = () => {
         fallbackPollingRef.current = null;
       }
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showtimeId]);
+  }, [validShowtimeId, applySeatUpdate, loadSeats, resetBooking, setShowtimeId]);
 
   const gapCheck = useMemo(
     () => validateNoSingleSeatGap(seats, selectedSeats),
@@ -174,6 +194,11 @@ const SeatSelectionPage: React.FC = () => {
   );
 
   const handleContinue = async () => {
+    if (!validShowtimeId || submitting) return;
+    if (isShowtimeUnavailable) {
+      showError('Suất chiếu này đã bắt đầu, kết thúc hoặc bị hủy.');
+      return;
+    }
     if (!selectedSeats.length) { showError('Vui lòng chọn ít nhất 1 ghế'); return; }
     if (!gapCheck.valid) {
       showError(gapCheck.message || 'Không được để trống 1 ghế lẻ khi chọn ghế');
@@ -182,13 +207,14 @@ const SeatSelectionPage: React.FC = () => {
     setSubmitting(true);
     try {
       const booking = await bookingService.createBooking({
-        showtimeId: Number(showtimeId),
+        showtimeId: validShowtimeId,
         seatIds: selectedSeats.map((s) => s.id),
       });
       setBookingId(booking.id);
       navigate(`/booking/${booking.id}/combos`);
     } catch (err) {
       showError(extractError(err));
+      await loadSeats(validShowtimeId);
     } finally {
       setSubmitting(false);
     }
@@ -236,6 +262,12 @@ const SeatSelectionPage: React.FC = () => {
 
       {/* Sidebar */}
       <div className="lg:w-80 p-4 lg:p-6 border-t lg:border-t-0 lg:border-l border-dark-700 bg-dark-950/80 space-y-3">
+        {isShowtimeUnavailable && (
+          <div className="rounded-xl border border-red-500/40 bg-red-950/30 p-3 flex items-start gap-2.5 text-xs text-red-200">
+            <AlertTriangle size={16} className="text-red-400 shrink-0 mt-0.5" />
+            <span>Suất chiếu đã bắt đầu, kết thúc hoặc bị hủy nên không thể đặt vé.</span>
+          </div>
+        )}
         {!gapCheck.valid && (
           <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-3 flex items-start gap-2.5 text-xs text-amber-200">
             <AlertTriangle size={16} className="text-amber-400 shrink-0 mt-0.5" />
@@ -254,7 +286,7 @@ const SeatSelectionPage: React.FC = () => {
           onContinue={handleContinue}
           continueLabel="Tiếp tục đến Combo"
           continueLoading={submitting}
-          continueDisabled={selectedSeats.length === 0 || !gapCheck.valid}
+          continueDisabled={isShowtimeUnavailable || selectedSeats.length === 0 || !gapCheck.valid}
         />
       </div>
     </div>

@@ -103,6 +103,39 @@ describe('axiosClient interceptors (user-web)', () => {
     expect(refreshSpy).not.toHaveBeenCalled();
   });
 
+  it('passes timeout to /auth/refresh and marks queued requests with _retry', async () => {
+    const user = { id: 1, fullName: 'A', email: 'a@cinema.vn', role: 'USER' as const };
+    useAuthStore.getState().setAuth(user, makeJwt('a@cinema.vn', 'old'));
+    const newToken = makeJwt('a@cinema.vn', 'new');
+    const seenRetries: Array<boolean | undefined> = [];
+
+    const refreshSpy = vi.spyOn(axios, 'post').mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+      return { data: { data: { access_token: newToken } } };
+    });
+
+    axiosClient.defaults.adapter = async (config) => {
+      if (config.headers?.Authorization === `Bearer ${newToken}`) {
+        seenRetries.push((config as { _retry?: boolean })._retry);
+        return { data: { ok: true }, status: 200, statusText: 'OK', headers: new AxiosHeaders(), config };
+      }
+      throw make401(config);
+    };
+
+    await Promise.all([
+      axiosClient.get('/bookings/my'),
+      axiosClient.get('/notifications'),
+    ]);
+
+    expect(refreshSpy).toHaveBeenCalledTimes(1);
+    expect(refreshSpy).toHaveBeenCalledWith(
+      expect.stringContaining('/auth/refresh'),
+      {},
+      expect.objectContaining({ withCredentials: true, timeout: 15000 })
+    );
+    expect(seenRetries).toEqual([true, true]);
+  });
+
   it('does not trigger /auth/refresh on 401 when no accessToken is stored', async () => {
     const refreshSpy = vi.spyOn(axios, 'post');
     axiosClient.defaults.adapter = async (config) => {

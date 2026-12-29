@@ -32,10 +32,10 @@ const usePaymentStore = create<PaymentState>((set) => ({
   setOrderCode: (code) => set({ orderCode: code }),
   setSepayData: (data) =>
     set({
-      qrCode: data.qrCode || null,
-      orderCode: data.orderCode || null,
-      amount: data.amount || null,
-      transferContent: data.transferContent || null,
+      qrCode: data.qrCode ?? null,
+      orderCode: data.orderCode ?? null,
+      amount: data.amount ?? null,
+      transferContent: data.transferContent ?? null,
     }),
   setPaymentUrl: (url) => set({ paymentUrl: url }),
   resetPayment: () =>

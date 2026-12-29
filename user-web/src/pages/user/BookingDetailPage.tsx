@@ -204,7 +204,7 @@ const BookingDetailPage: React.FC = () => {
             </div>
             <div className="text-right flex-shrink-0">
               <p className={`font-semibold ${statusColors[booking.status] || 'text-dark-400'}`}>{getStatusLabel(booking.status)}</p>
-              <p className={`text-xs mt-0.5 ${booking.paymentStatus === 'PAID' ? 'text-green-400' : 'text-yellow-400'}`}>{getStatusLabel(booking.paymentStatus)}</p>
+              <p className={`text-xs mt-0.5 ${booking.paymentStatus === 'PAID' ? 'text-green-400' : booking.paymentStatus === 'REFUNDED' ? 'text-cyan-400' : 'text-yellow-400'}`}>{getStatusLabel(booking.paymentStatus)}</p>
             </div>
           </div>
 
@@ -314,7 +314,7 @@ const BookingDetailPage: React.FC = () => {
                 )}
               </div>
 
-              {refundReq.status === 'REJECTED' && (
+              {refundReq.status === 'REJECTED' && booking.refundable && (
                 <Button
                   variant="secondary"
                   size="sm"
@@ -345,8 +345,8 @@ const BookingDetailPage: React.FC = () => {
             {hasIssuedTickets && (
               <Button variant="secondary" fullWidth leftIcon={<Printer size={16} aria-hidden="true" />} onClick={() => printBookingTicket(booking)}>In PDF</Button>
             )}
-            {(booking.status === 'PAID' || booking.status === 'CHECKED_IN' || booking.status === 'COMPLETED') && (
-              <Button variant="secondary" fullWidth leftIcon={<MessageSquare size={16} aria-hidden="true" />} onClick={() => navigate(`/reviews/create/${booking.movieId || booking.id}?bookingId=${booking.id}`)}>Đánh giá</Button>
+            {(booking.status === 'CHECKED_IN' || booking.status === 'COMPLETED') && Boolean(booking.movieId) && (
+              <Button variant="secondary" fullWidth leftIcon={<MessageSquare size={16} aria-hidden="true" />} onClick={() => navigate(`/reviews/create/${booking.movieId}?bookingId=${booking.id}`)}>Đánh giá</Button>
             )}
             {booking.paymentStatus !== 'PAID' && (booking.status === 'PENDING' || booking.status === 'CONFIRMED') && (
               <Button variant="primary" fullWidth leftIcon={<CreditCard size={16} aria-hidden="true" />} onClick={() => navigate(`/booking/${booking.id}/checkout`)}>Thanh toán</Button>

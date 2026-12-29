@@ -22,10 +22,20 @@ const CinemaDetailPage: React.FC = () => {
 
   useEffect(() => {
     if (!id) return;
-    cinemaService.getCinemaById(Number(id))
-      .then(setCinema)
-      .catch(() => setError('Không tìm thấy rạp'))
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      setLoading(true);
+      setError('');
+      cinemaService.getCinemaById(Number(id))
+        .then((c) => { if (!cancelled) setCinema(c); })
+        .catch(() => { if (!cancelled) setError('Không tìm thấy rạp'); })
+        .finally(() => { if (!cancelled) setLoading(false); });
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [id]);
 
   useEffect(() => {
