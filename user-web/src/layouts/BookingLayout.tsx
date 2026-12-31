@@ -10,6 +10,8 @@ const steps = [
   { label: 'Hoàn tất', pattern: /\/payment\/result/ },
 ];
 
+const isDemoMode = import.meta.env.VITE_MOCK_PAYMENT === 'true';
+
 const BookingLayout: React.FC = () => {
   const location = useLocation();
   const currentStep = steps.findIndex((s) => s.pattern.test(location.pathname));
@@ -24,6 +26,11 @@ const BookingLayout: React.FC = () => {
               <Clapperboard size={16} className="text-white" aria-hidden="true" />
             </div>
             <span className="text-white font-semibold text-sm">Cinema Hub</span>
+            {isDemoMode && (
+              <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
+                Demo
+              </span>
+            )}
           </Link>
 
           {/* Stepper */}

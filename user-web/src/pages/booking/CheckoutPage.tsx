@@ -67,6 +67,12 @@ const CheckoutPage: React.FC = () => {
   const timeoutBackoffTimerRef = useRef<number | null>(null);
   const isMockEnabled = import.meta.env.VITE_MOCK_PAYMENT === 'true';
 
+  useEffect(() => {
+    if (isMockEnabled && !paymentMethod) {
+      setPaymentMethod('MOCK');
+    }
+  }, [isMockEnabled, paymentMethod, setPaymentMethod]);
+
   const parsedBookingId = bookingId && /^\d+$/.test(bookingId) ? Number(bookingId) : null;
   const validBookingId = parsedBookingId && parsedBookingId > 0 ? parsedBookingId : null;
 
@@ -531,6 +537,11 @@ const CheckoutPage: React.FC = () => {
           {!showQR && (
             <div className="glass-card p-5">
               <h3 className="text-white font-bold mb-4 inline-flex items-center gap-2"><CreditCard size={18} className="text-primary-400" aria-hidden="true" />Phương thức thanh toán</h3>
+              {isMockEnabled && (
+                <p className="mb-3 text-xs leading-relaxed text-amber-200/90">
+                  Môi trường Demo: Vui lòng chọn <span className="font-semibold text-white">Thanh toán mô phỏng (Demo)</span> để hoàn tất đặt vé. Không phát sinh giao dịch tiền thật.
+                </p>
+              )}
               <PaymentMethodSelector
                 selected={paymentMethod}
                 onSelect={(m: PaymentMethod) => setPaymentMethod(m)}

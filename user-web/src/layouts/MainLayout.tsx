@@ -239,17 +239,38 @@ const Footer: React.FC = () => (
           </ul>
         </div>
       </div>
-      <div className="border-t border-white/10 mt-8 pt-8 text-center text-dark-500 text-sm">
-        © 2024 Cinema Hub. All rights reserved.
+      <div className="border-t border-white/10 mt-8 pt-6 text-center space-y-2">
+        <p className="text-amber-200/80 text-xs max-w-2xl mx-auto leading-relaxed">
+          Dự án cá nhân (Portfolio / Live Demo) phục vụ mục đích học tập và trình diễn kỹ thuật. Website không kinh doanh bán vé thật và không thu tiền thật.
+        </p>
+        <p className="text-dark-500 text-sm">
+          © 2024 Cinema Hub. All rights reserved.
+        </p>
       </div>
     </div>
   </footer>
 );
 
+const isDemoMode = import.meta.env.VITE_MOCK_PAYMENT === 'true';
+
+const DemoBanner: React.FC = () => {
+  if (!isDemoMode) return null;
+  return (
+    <div
+      role="note"
+      className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-1.5 text-center text-xs text-amber-100/90"
+    >
+      <span className="font-semibold text-amber-300 mr-1.5">LIVE DEMO</span>
+      Dự án cá nhân (Portfolio) — không bán vé thật, không phát sinh giao dịch tiền thật.
+    </div>
+  );
+};
+
 const MainLayout: React.FC = () => (
   <div className="min-h-screen flex flex-col">
     <Header />
     <main className="flex-1 pt-16">
+      <DemoBanner />
       <Outlet />
     </main>
     <Footer />
