@@ -1,8 +1,25 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { message } from 'antd';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import RefundsPage from './RefundsPage';
 import { RefundsApis } from '../apis/cores/refunds.apis';
+
+// Prevent Ant Design's static `message` singleton from mounting a detached React root
+// that keeps scheduling work after Vitest tears down jsdom.
+vi.mock('antd', async () => {
+  const actual = await vi.importActual<typeof import('antd')>('antd');
+  return {
+    ...actual,
+    message: {
+      ...actual.message,
+      success: vi.fn(),
+      error: vi.fn(),
+      warning: vi.fn(),
+      info: vi.fn(),
+      loading: vi.fn(),
+      destroy: vi.fn(),
+    },
+  };
+});
 
 vi.mock('../apis/cores/refunds.apis', () => ({
   REJECTION_REASON_OPTIONS: [
@@ -18,10 +35,6 @@ vi.mock('../apis/cores/refunds.apis', () => ({
 }));
 
 describe('RefundsPage (AW-7)', () => {
-  afterEach(() => {
-    message.destroy();
-  });
-
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(RefundsApis.getAll).mockResolvedValue([
