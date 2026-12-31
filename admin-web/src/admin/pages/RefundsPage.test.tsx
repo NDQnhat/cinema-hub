@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { message } from 'antd';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import RefundsPage from './RefundsPage';
 import { RefundsApis } from '../apis/cores/refunds.apis';
 
@@ -17,6 +18,10 @@ vi.mock('../apis/cores/refunds.apis', () => ({
 }));
 
 describe('RefundsPage (AW-7)', () => {
+  afterEach(() => {
+    message.destroy();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(RefundsApis.getAll).mockResolvedValue([
@@ -74,7 +79,11 @@ describe('RefundsPage (AW-7)', () => {
     fireEvent.click(retryBtn);
     await waitFor(() => {
       expect(RefundsApis.approve).toHaveBeenCalledTimes(2);
+      expect(RefundsApis.getAll).toHaveBeenCalledTimes(2);
     });
     expect(RefundsApis.uploadProof).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Xác nhận hoàn tiền' })).not.toBeInTheDocument();
+    });
   });
 });
