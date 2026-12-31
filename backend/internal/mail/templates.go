@@ -63,6 +63,40 @@ func (t *TemplateRenderer) RenderPasswordResetOtp(fullName, otp string, expiryMi
 	return t.wrapLayout("Đặt lại mật khẩu tài khoản", body)
 }
 
+// RenderBookingCreated renders a branded HTML confirmation when a pending booking is created.
+func (t *TemplateRenderer) RenderBookingCreated(fullName, bookingCode, expiresAt, finalAmount string) string {
+	safeSupport := html.EscapeString(t.SupportEmail)
+	formattedExpiry := formatDisplayTimestamp(expiresAt)
+	formattedAmount := formatVNDAmount(finalAmount)
+	body := fmt.Sprintf(`<p style="margin:0 0 16px;color:#e5e7eb;font-size:15px;line-height:1.6;">
+  Xin chào <strong style="color:#ffffff;">%s</strong>,
+</p>
+<p style="margin:0 0 20px;color:#cbd5e1;font-size:14px;line-height:1.6;">
+  Đơn đặt vé của bạn tại <strong style="color:#f59e0b;">%s</strong> đã được khởi tạo và ghế đang được tạm giữ cho bạn.
+  Vui lòng hoàn tất thanh toán trước thời hạn bên dưới để tránh bị hủy giữ chỗ:
+</p>
+<table width="100%%" cellpadding="0" cellspacing="0" style="background:#0f1115;border:1px solid #2a2f3a;border-radius:10px;padding:16px;margin:16px 0;">
+  %s
+  %s
+  %s
+</table>
+<div style="background:#261a10;border:1px solid #78350f;border-radius:10px;padding:14px 16px;margin:18px 0;color:#fde68a;font-size:13px;line-height:1.5;">
+  ⏳ <strong>Lưu ý:</strong> Sau thời hạn giữ ghế, hệ thống sẽ tự động giải phóng ghế để khách hàng khác có thể đặt.
+</div>
+<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;line-height:1.6;">
+  Nếu bạn cần hỗ trợ hoặc gặp sự cố khi thanh toán, vui lòng liên hệ <a href="mailto:%s" style="color:#f59e0b;">%s</a>.
+</p>`,
+		escapeOrDefault(fullName, "Quý khách"),
+		html.EscapeString(t.BrandName),
+		renderRow("Mã đặt vé", bookingCode, "#f59e0b"),
+		renderRow("Hạn thanh toán", formattedExpiry, "#f87171"),
+		renderRow("Tổng thanh toán", formattedAmount, "#10b981"),
+		safeSupport,
+		safeSupport,
+	)
+	return t.wrapLayout("Đơn đặt vé đã được tạo", body)
+}
+
 // RenderBookingSuccess mirrors EmailTemplateService.renderBookingSuccess.
 func (t *TemplateRenderer) RenderBookingSuccess(
 	fullName, bookingCode, movieTitle, cinemaName, roomName, showtime, seatCodes, totalAmount string,
@@ -215,4 +249,52 @@ func escapeOrDefault(value, fallback string) string {
 		return html.EscapeString(fallback)
 	}
 	return html.EscapeString(value)
+}
+
+func formatDisplayTimestamp(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	return strings.Replace(trimmed, "T", " ", 1)
+}
+
+func formatVNDAmount(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	// If already formatted with currency symbol/suffix, keep as-is.
+	lower := strings.ToLower(trimmed)
+	if strings.Contains(trimmed, "đ") || strings.Contains(lower, "vnd") {
+		return trimmed
+	}
+	// Format plain integer strings like "150000" -> "150.000đ".
+	negative := false
+	digits := trimmed
+	if strings.HasPrefix(digits, "-") {
+		negative = true
+		digits = digits[1:]
+	}
+	if digits == "" {
+		return trimmed
+	}
+	for i := range len(digits) {
+		if digits[i] < '0' || digits[i] > '9' {
+			return trimmed + "đ"
+		}
+	}
+	var out strings.Builder
+	if negative {
+		out.WriteByte('-')
+	}
+	n := len(digits)
+	for i := range n {
+		if i > 0 && (n-i)%3 == 0 {
+			out.WriteByte('.')
+		}
+		out.WriteByte(digits[i])
+	}
+	out.WriteString("đ")
+	return out.String()
 }

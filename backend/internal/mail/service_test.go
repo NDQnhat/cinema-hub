@@ -101,8 +101,17 @@ func TestServiceDrainQueueFullAndFromFallback(t *testing.T) {
 	if st.Sent != 2 || st.Dropped != 2 {
 		t.Fatalf("unexpected stats after drain: %+v", st)
 	}
-	if fs.messages[0].From != "smtp@cinemahub.vn" || !strings.Contains(fs.messages[0].Subject, "BK-001") {
+	if fs.messages[0].From != "smtp@cinemahub.vn" || fs.messages[0].FromName != "Cinema Hub" || !strings.Contains(fs.messages[0].Subject, "BK-001") {
 		t.Fatalf("unexpected booking email message: %+v", fs.messages[0])
+	}
+	if !strings.Contains(fs.messages[0].Subject, "Đơn đặt vé đã được tạo") ||
+		!strings.Contains(fs.messages[0].HTMLBody, "150.000đ") ||
+		!strings.Contains(fs.messages[0].HTMLBody, "Đơn đặt vé đã được tạo") ||
+		!strings.Contains(fs.messages[0].PlainBody, "Xin chào Nguyen Van A") {
+		t.Fatalf("expected branded Vietnamese HTML booking-created email, got: %+v", fs.messages[0])
+	}
+	if fs.messages[1].FromName != "Cinema Hub" {
+		t.Fatalf("expected SendEmail to include FromName 'Cinema Hub', got %q", fs.messages[1].FromName)
 	}
 }
 

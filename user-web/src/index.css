@@ -12,6 +12,9 @@
 
   html {
     scroll-behavior: smooth;
+    color-scheme: dark;
+    color-scheme: only dark;
+    background-color: #0d0f14;
   }
 
   body {

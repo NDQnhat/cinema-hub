@@ -52,6 +52,7 @@ type Service struct {
 	appPassword string
 	fromAddress string
 	fromName    string
+	templates   *TemplateRenderer
 	sendTimeout time.Duration
 	log         *slog.Logger
 
@@ -141,6 +142,7 @@ func NewService(cfg *config.Config, log *slog.Logger, opts ...ServiceOption) *Se
 		appPassword: strings.TrimSpace(cfg.MailAppPassword),
 		fromAddress: strings.TrimSpace(cfg.MailFromAddress),
 		fromName:    fromName,
+		templates:   NewTemplateRenderer(fromName, cfg.MailSupportEmail),
 		sendTimeout: so.sendTimeout,
 		log:         log,
 		queue:       make(chan Message, so.queueSize),
@@ -167,6 +169,7 @@ func (s *Service) SendEmail(toEmail, subject, body string) error {
 	}
 	return s.enqueue(Message{
 		From:      s.resolveFromAddress(),
+		FromName:  s.fromName,
 		To:        toEmail,
 		Subject:   subject,
 		PlainBody: body,
@@ -194,20 +197,29 @@ func (s *Service) SendHTMLEmail(toEmail, subject, htmlBody, plainTextFallback st
 	})
 }
 
-// SendBookingCreatedEmail mirrors EmailService.sendBookingCreatedEmail.
+// SendBookingCreatedEmail sends a branded Vietnamese HTML email when a pending booking is created.
 func (s *Service) SendBookingCreatedEmail(info BookingEmailInfo) error {
 	if strings.TrimSpace(info.ToEmail) == "" {
 		return nil
 	}
-	subject := "Booking created - " + info.BookingCode
-	body := fmt.Sprintf(
-		"Xin chao %s,\n\nDon dat ve %s da duoc tao.\nVui long hoan tat thanh toan truoc %s.\nSo tien: %s VND.\n\nCam on ban da su dung Cinema Hub.",
-		info.FullName,
+	recipientName := strings.TrimSpace(info.FullName)
+	if recipientName == "" {
+		recipientName = "Quý khách"
+	}
+	formattedExpiry := formatDisplayTimestamp(info.ExpiresAt)
+	formattedAmount := formatVNDAmount(info.FinalAmount)
+	subject := fmt.Sprintf("[%s] Đơn đặt vé đã được tạo - %s", s.fromName, info.BookingCode)
+	plainBody := fmt.Sprintf(
+		"Xin chào %s,\n\nĐơn đặt vé %s của bạn tại %s đã được khởi tạo và ghế đang được tạm giữ.\nVui lòng hoàn tất thanh toán trước %s.\nTổng thanh toán: %s.\n\nCảm ơn bạn đã sử dụng %s.",
+		recipientName,
 		info.BookingCode,
-		info.ExpiresAt,
-		info.FinalAmount,
+		s.fromName,
+		formattedExpiry,
+		formattedAmount,
+		s.fromName,
 	)
-	return s.SendEmail(info.ToEmail, subject, body)
+	htmlBody := s.templates.RenderBookingCreated(recipientName, info.BookingCode, info.ExpiresAt, info.FinalAmount)
+	return s.SendHTMLEmail(info.ToEmail, subject, htmlBody, plainBody)
 }
 
 // Stats returns current counters and queue depth.

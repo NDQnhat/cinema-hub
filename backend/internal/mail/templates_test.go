@@ -19,6 +19,17 @@ func TestTemplatesEscapeXSSAndApplyVietnameseFallbacks(t *testing.T) {
 		t.Fatalf("password reset template missing fallback/content")
 	}
 
+	bkCreated := r.RenderBookingCreated(xss, "BK0", "2026-12-31T13:15:00", "150000")
+	if strings.Contains(bkCreated, "<script>") || !strings.Contains(bkCreated, "&lt;script&gt;") {
+		t.Fatalf("booking created template failed XSS escaping")
+	}
+	if !strings.Contains(bkCreated, "Đơn đặt vé đã được tạo") ||
+		!strings.Contains(bkCreated, "2026-12-31 13:15:00") ||
+		!strings.Contains(bkCreated, "150.000đ") ||
+		!strings.Contains(bkCreated, "BK0") {
+		t.Fatalf("booking created template missing expected accented content or formatting")
+	}
+
 	bk := r.RenderBookingSuccess("An", "BK1", xss, "", "Room 1", "19:00", "A1, A2", "180.000đ")
 	if strings.Contains(bk, "<script>") || !strings.Contains(bk, "Xác nhận đặt vé thành công") || !strings.Contains(bk, ">-<") {
 		t.Fatalf("booking success template failed escaping or blank-row fallback")

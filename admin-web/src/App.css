@@ -1,1 +1,14 @@
 @import "tailwindcss";
+
+@theme {
+  --color-dark-100: #2a2f3a;
+  --color-dark-200: #1a1d23;
+  --color-dark-300: #0f1115;
+}
+
+:root,
+html {
+  color-scheme: dark;
+  color-scheme: only dark;
+  background-color: #0f1115;
+}
